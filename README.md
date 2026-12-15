@@ -8,13 +8,12 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.1.0 em desenvolvimento**. Já existem o núcleo (modelos, validação e
-persistência) e o backend (QEMU, QMP, discos e ciclo de vida). Ainda faltam o daemon
-`edenvmd`, a CLI `edenvm` e a GUI, previstos para as próximas etapas.
+Versão **0.1.0**. Já existem o núcleo (modelos, validação e persistência) e o backend
+(QEMU, QMP, discos e ciclo de vida). Ainda faltam o daemon `edenvmd`, a CLI `edenvm` e a
+GUI, previstos para as próximas etapas.
 
-Esta versão ainda **não passou por teste em VM de lab com KVM real**. Os testes
-automatizados cobrem a lógica com um QEMU simulado. Siga o roteiro em
-[docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) antes de usar.
+Esta versão foi testada em VM de lab Debian 13 com KVM real. O roteiro está em
+[docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) e você pode repeti-lo no seu ambiente.
 
 ## O que ele faz
 
@@ -105,6 +104,35 @@ pip install -r requirements-dev.txt && pip install -e .
 pytest
 ruff check .
 ```
+
+## Roadmap e onde ajudar
+
+O projeto está no começo e há trabalho de vários tamanhos. Antes de começar, avise numa issue
+qual item você quer pegar, para não duplicar esforço.
+
+- **Teste em VM de lab:** rodar o [roteiro de teste](docs/roteiro-teste-lab.md) em Debian,
+  Ubuntu ou outra distro e relatar o resultado numa issue. Não exige programar.
+- **Daemon `edenvmd`:** API em socket Unix (modo 600) que usa o backend.
+- **CLI `edenvm`:** cliente do daemon para criar, iniciar, parar e fazer snapshots.
+- **GUI em PySide6:** janela principal, assistente "Nova VM" e tela de configurações.
+- **Console embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
+- **Snapshots a quente, exportar e importar VMs.**
+- **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
+- **Windows e macOS como host** (WHPX e HVF).
+- **Documentação:** revisão de texto, exemplos e traduções.
+
+## Como contribuir
+
+1. Veja as issues abertas ou abra uma descrevendo o que você quer fazer, principalmente em
+   mudanças grandes.
+2. Faça um fork, crie uma branch e rode `pytest` e `ruff check .` (comandos no
+   [CONTRIBUTING.md](CONTRIBUTING.md)).
+3. Abra o PR com commits no padrão Conventional Commits e atualize o `CHANGELOG.md`.
+
+Regras que valem para todo código: nada roda como root, toda entrada é validada, nenhuma
+credencial vai em exemplo, e todo módulo que mexe em arquivo, processo ou socket começa com o
+bloco "Segurança por Design". Vulnerabilidade não vai em issue pública: veja
+[SECURITY.md](SECURITY.md).
 
 ## Segurança
 

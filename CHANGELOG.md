@@ -3,9 +3,12 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado] (alvo 0.1.0)
+## [Não lançado]
 
-Ao lançar, renomeie esta seção para `[0.1.0] - AAAA-MM-DD` depois do teste em VM de lab.
+## [0.1.0] - 2026-12-15
+
+Testada em VM de lab Debian 13 com KVM real (instalação, 95 testes, ruff, shellcheck, smoke
+completo, falhas e checklist de segurança).
 
 ### Adicionado
 - Núcleo: modelos validados (`VMConfig`, `DiskConfig`, `NetworkConfig`), validação de
@@ -20,3 +23,4 @@ Ao lançar, renomeie esta seção para `[0.1.0] - AAAA-MM-DD` depois do teste em
   em sessão própria, com log em arquivo e limpeza de pidfile e sockets após falha.
 - `install.sh` idempotente para Debian e Ubuntu.
 - Roteiro de teste em VM de lab e guia de solução de problemas.
+- README: roadmap com áreas onde ajudar e seção "Como contribuir".

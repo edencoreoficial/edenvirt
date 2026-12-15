@@ -224,7 +224,8 @@ stat -c '%a %n' ~/.config/edenvm-manager ~/.config/edenvm-manager/vms/* \
   ~/.local/state/edenvm-manager/* "$XDG_RUNTIME_DIR"/edenvm-manager 2>/dev/null
 ```
 
-Esperado: `700` nos diretórios e `600` nos arquivos.
+Esperado: `700` nos diretórios e `600` nos arquivos. Os sockets do QEMU aparecem como `755`,
+o que é normal: quem protege o acesso é o diretório `700` que os contém.
 
 - [ ] Sandbox do QEMU ativo (com uma VM ligada):
 
