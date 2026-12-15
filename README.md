@@ -2,7 +2,7 @@
 
 Gerenciador de máquinas virtuais da EdenCore, sobre QEMU/KVM, com interface gráfica
 no estilo do VirtualBox. Projeto open source (MIT) para operação real e para uso
-didático com os alunos (Core Masters).
+didático.
 
 > Este README foi escrito com auxílio de inteligência artificial.
 
