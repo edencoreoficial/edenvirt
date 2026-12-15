@@ -1,0 +1,7 @@
+# Fim de linha LF em tudo, para o repositório funcionar igual no Windows e no Linux.
+* text=auto eol=lf
+*.sh text eol=lf
+*.py text eol=lf
+*.qcow2 binary
+*.iso binary
+*.fd binary

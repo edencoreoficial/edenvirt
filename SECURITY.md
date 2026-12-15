@@ -1,0 +1,25 @@
+# Política de segurança
+
+## Como reportar uma vulnerabilidade
+
+Não abra uma issue pública. Use o relato privado do GitHub: na página do repositório,
+aba **Security**, botão **Report a vulnerability**.
+
+Inclua a versão, o sistema operacional, os passos para reproduzir e o impacto que você
+observou. Não inclua credenciais, chaves ou dados reais de clientes.
+
+## O que esperar
+
+- Confirmação de recebimento.
+- Avaliação e correção conforme a gravidade.
+- Crédito no CHANGELOG, se você quiser.
+
+## Escopo
+
+Um gerenciador de VMs é superfície de ataque crítica. São de interesse especial:
+injeção de argumentos no QEMU, travessia de diretório, permissões de sockets e
+arquivos, e qualquer caminho que exija privilégio além do acesso a `/dev/kvm`.
+
+## Versões suportadas
+
+Apenas a versão mais recente.

@@ -1,0 +1,181 @@
+"""Modelos de configuração da VM.
+
+Toda instância é validada na criação (__post_init__): um objeto VMConfig que
+existe é um objeto válido.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from .errors import ValidationError
+from .validation import (
+    DISK_FORMATS,
+    NETWORK_MODES,
+    OS_TYPES,
+    generate_mac,
+    validate_bool,
+    validate_choice,
+    validate_cpus,
+    validate_disk_gb,
+    validate_iface,
+    validate_mac,
+    validate_memory_mb,
+    validate_name,
+    validate_path,
+)
+
+_TOP_KEYS = {"name", "os_type", "memory_mb", "cpus", "uefi", "iso", "disk", "network"}
+_REQUIRED_TOP_KEYS = {"name", "os_type", "memory_mb", "cpus", "disk"}
+
+
+@dataclass(frozen=True)
+class NetworkConfig:
+    mode: str = "nat"
+    mac: str = ""
+    bridge: str = ""
+
+    def __post_init__(self) -> None:
+        mode = validate_choice(self.mode, "network.mode", NETWORK_MODES)
+        mac = validate_mac(self.mac) if self.mac else generate_mac()
+        bridge = ""
+        if mode == "bridge":
+            if not self.bridge:
+                raise ValidationError("network.bridge é obrigatório no modo bridge")
+            bridge = validate_iface(self.bridge)
+        elif self.bridge:
+            raise ValidationError("network.bridge só pode ser usado no modo bridge")
+        object.__setattr__(self, "mode", mode)
+        object.__setattr__(self, "mac", mac)
+        object.__setattr__(self, "bridge", bridge)
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {"mode": self.mode, "mac": self.mac}
+        if self.bridge:
+            data["bridge"] = self.bridge
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> NetworkConfig:
+        _reject_unknown(data, {"mode", "mac", "bridge"}, "network")
+        return cls(
+            mode=data.get("mode", "nat"),
+            mac=data.get("mac", ""),
+            bridge=data.get("bridge", ""),
+        )
+
+
+@dataclass(frozen=True)
+class DiskConfig:
+    path: Path
+    size_gb: int
+    format: str = "qcow2"
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "path", validate_path(self.path, "disk.path"))
+        validate_disk_gb(self.size_gb)
+        validate_choice(self.format, "disk.format", DISK_FORMATS)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"path": str(self.path), "size_gb": self.size_gb, "format": self.format}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> DiskConfig:
+        _reject_unknown(data, {"path", "size_gb", "format"}, "disk")
+        for key in ("path", "size_gb"):
+            if key not in data:
+                raise ValidationError(f"disk.{key} é obrigatório")
+        return cls(path=data["path"], size_gb=data["size_gb"], format=data.get("format", "qcow2"))
+
+
+@dataclass(frozen=True)
+class VMConfig:
+    name: str
+    os_type: str
+    memory_mb: int
+    cpus: int
+    disk: DiskConfig
+    network: NetworkConfig = field(default_factory=NetworkConfig)
+    iso: Path | None = None
+    uefi: bool = True
+
+    def __post_init__(self) -> None:
+        validate_name(self.name)
+        validate_choice(self.os_type, "os_type", OS_TYPES)
+        validate_memory_mb(self.memory_mb)
+        validate_cpus(self.cpus)
+        validate_bool(self.uefi, "uefi")
+        if not isinstance(self.disk, DiskConfig) or not isinstance(self.network, NetworkConfig):
+            raise ValidationError("disk e network devem ser DiskConfig e NetworkConfig")
+        if self.iso is not None:
+            object.__setattr__(self, "iso", validate_path(self.iso, "iso"))
+
+    @classmethod
+    def create(
+        cls,
+        name: str,
+        os_type: str,
+        memory_mb: int,
+        cpus: int,
+        disk_size_gb: int,
+        *,
+        data_root: Path,
+        iso: Path | str | None = None,
+        network_mode: str = "nat",
+        bridge: str = "",
+        uefi: bool = True,
+    ) -> VMConfig:
+        """Cria uma VM nova com o disco no diretório de dados padrão."""
+        validate_name(name)
+        disk = DiskConfig(path=Path(data_root) / "vms" / name / "disk.qcow2", size_gb=disk_size_gb)
+        return cls(
+            name=name,
+            os_type=os_type,
+            memory_mb=memory_mb,
+            cpus=cpus,
+            disk=disk,
+            network=NetworkConfig(mode=network_mode, bridge=bridge),
+            iso=Path(iso) if iso else None,
+            uefi=uefi,
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        data: dict[str, Any] = {
+            "name": self.name,
+            "os_type": self.os_type,
+            "memory_mb": self.memory_mb,
+            "cpus": self.cpus,
+            "uefi": self.uefi,
+        }
+        if self.iso is not None:
+            data["iso"] = str(self.iso)
+        data["disk"] = self.disk.to_dict()
+        data["network"] = self.network.to_dict()
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> VMConfig:
+        _reject_unknown(data, _TOP_KEYS, "VM")
+        missing = _REQUIRED_TOP_KEYS - data.keys()
+        if missing:
+            raise ValidationError(f"campos obrigatórios ausentes: {', '.join(sorted(missing))}")
+        if not isinstance(data["disk"], dict) or not isinstance(data.get("network", {}), dict):
+            raise ValidationError("disk e network devem ser tabelas")
+        return cls(
+            name=data["name"],
+            os_type=data["os_type"],
+            memory_mb=data["memory_mb"],
+            cpus=data["cpus"],
+            uefi=data.get("uefi", True),
+            iso=Path(data["iso"]) if data.get("iso") else None,
+            disk=DiskConfig.from_dict(data["disk"]),
+            network=NetworkConfig.from_dict(data.get("network", {})),
+        )
+
+
+def _reject_unknown(data: dict[str, Any], allowed: set[str], where: str) -> None:
+    unknown = set(data) - allowed
+    if unknown:
+        raise ValidationError(f"campos desconhecidos em {where}: {', '.join(sorted(unknown))}")
