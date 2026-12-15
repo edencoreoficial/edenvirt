@@ -43,3 +43,22 @@ def runtime_dir() -> Path:
             "(systemd-logind) ou defina a variável com um diretório modo 700."
         )
     return Path(value) / APP_NAME
+
+
+_MAX_SOCKET_PATH = 100
+
+
+def daemon_socket() -> Path:
+    """Socket Unix do daemon edenvmd, dentro do diretório de runtime (modo 700)."""
+    path = runtime_dir() / "edenvmd.sock"
+    if len(str(path).encode()) > _MAX_SOCKET_PATH:
+        raise EdenVMError(
+            f"caminho do socket do daemon longo demais ({len(str(path))} caracteres); "
+            "use um XDG_RUNTIME_DIR mais curto"
+        )
+    return path
+
+
+def daemon_lock() -> Path:
+    """Arquivo de trava que garante uma única instância do daemon por usuário."""
+    return runtime_dir() / "edenvmd.lock"

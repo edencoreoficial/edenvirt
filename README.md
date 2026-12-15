@@ -8,12 +8,13 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.1.0**. Já existem o núcleo (modelos, validação e persistência) e o backend
-(QEMU, QMP, discos e ciclo de vida). Ainda faltam o daemon `edenvmd`, a CLI `edenvm` e a
-GUI, previstos para as próximas etapas.
+Última versão publicada: **0.1.0** (núcleo e backend, testada em VM de lab Debian 13 com KVM
+real). Em desenvolvimento para a **0.2.0**: o daemon `edenvmd` e a CLI `edenvm`, já
+funcionando e cobertos por testes automatizados. Falta rodar o
+[roteiro de lab da 0.2.0](docs/roteiro-teste-lab-0.2.md) para lançar. A GUI vem depois.
 
-Esta versão foi testada em VM de lab Debian 13 com KVM real. O roteiro está em
-[docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) e você pode repeti-lo no seu ambiente.
+O roteiro da 0.1.0 está em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md). Você pode
+repeti-los no seu ambiente.
 
 ## O que ele faz
 
@@ -23,12 +24,15 @@ Esta versão foi testada em VM de lab Debian 13 com KVM real. O roteiro está em
 - Controla o QEMU pelo QMP, em socket Unix.
 - Cria disco qcow2 e faz snapshots offline.
 - Guarda a configuração em TOML com backup automático e rollback.
+- Daemon `edenvmd` por usuário (socket Unix modo 600) e CLI `edenvm` para criar, ligar,
+  desligar, pausar, fazer snapshots e abrir o console. Parar o daemon não para as VMs.
 
 ## Requisitos
 
 - Debian 12/13 ou Ubuntu 22.04+, com virtualização ativa (`/dev/kvm`).
 - Python 3.11 ou superior.
-- Pacotes: `qemu-system-x86`, `qemu-system-modules-spice`, `qemu-utils`, `ovmf`, `virt-viewer`.
+- Pacotes: `qemu-system-x86`, `qemu-system-modules-spice`, `qemu-utils`, `ovmf`, `virt-viewer`
+  (e `socat`, opcional, para o console serial).
 - Usuário no grupo `kvm`.
 
 ## Instalação
@@ -43,12 +47,27 @@ cd edenvm-manager
 
 O `install.sh` instala os pacotes que faltam (pede `sudo` só para isso), cria um
 ambiente virtual em `~/.local/share/edenvm-manager/venv` e instala o projeto nele. Rodar
-duas vezes não duplica nada. Ele não adiciona você ao grupo `kvm`: mostra o comando para
-você executar.
+duas vezes não duplica nada. Cria os comandos `edenvm` e `edenvmd` em `~/.local/bin`. Ele não
+adiciona você ao grupo `kvm`: mostra o comando para você executar.
 
-## Uso (núcleo e backend)
+## Uso
 
-Enquanto a CLI e a GUI não existem, o uso é pela biblioteca Python:
+A CLI sobe o daemon sozinha na primeira chamada. Exemplo completo:
+
+```bash
+edenvm create debian13 --memory 2048 --cpus 2 --disk 20 --iso ~/isos/debian-13.iso
+edenvm start debian13
+edenvm console debian13      # abre o remote-viewer (precisa de sessão com tela)
+edenvm list
+edenvm snapshot create debian13 limpo   # com a VM desligada
+edenvm stop debian13
+edenvm delete debian13 --disk           # pede para digitar o nome da VM
+```
+
+Todos os comandos, opções e códigos de saída estão em [docs/uso-cli.md](docs/uso-cli.md). Quem
+for escrever um cliente (como a GUI) encontra a API em [docs/api-daemon.md](docs/api-daemon.md).
+
+Também dá para usar a biblioteca Python direto, sem o daemon:
 
 ```python
 from edenvm_manager.backend import runtime
@@ -59,16 +78,8 @@ from edenvm_manager.core.models import VMConfig
 from edenvm_manager.core.store import VMStore
 
 settings = BackendSettings(accel="kvm", ovmf=find_ovmf())
-
-vm = VMConfig.create(
-    "debian13",
-    "linux",
-    2048,
-    2,
-    20,
-    data_root=paths.data_dir(),
-    iso="/caminho/para/debian-13.iso",
-)
+vm = VMConfig.create("debian13", "linux", 2048, 2, 20, data_root=paths.data_dir(),
+                     iso="/caminho/para/debian-13.iso")
 VMStore(paths.config_dir()).save(vm)
 
 rt = VMRuntime.for_vm(vm.name, runtime_root=paths.runtime_dir(), data_root=paths.data_dir())
@@ -77,20 +88,14 @@ print(runtime.status(rt))  # running
 runtime.stop(rt)  # desligamento ACPI
 ```
 
-Para ver a tela da VM, abra o console SPICE no `remote-viewer`:
-
-```bash
-remote-viewer spice+unix://$XDG_RUNTIME_DIR/edenvm-manager/debian13/spice.sock
-```
-
 ## Estrutura
 
 ```
 src/edenvm_manager/
 ├── core/      modelos, validação, TOML, store com backup, log
 ├── backend/   comando QEMU, cliente QMP, qemu-img, ciclo de vida
-├── daemon/    edenvmd (próxima etapa)
-├── cli/       edenvm (próxima etapa)
+├── daemon/    edenvmd: protocolo, serviço de VMs, servidor em socket Unix, cliente
+├── cli/       edenvm: comandos de linha de comando
 └── gui/       interface PySide6 (próxima etapa)
 ```
 
@@ -112,8 +117,10 @@ qual item você quer pegar, para não duplicar esforço.
 
 - **Teste em VM de lab:** rodar o [roteiro de teste](docs/roteiro-teste-lab.md) em Debian,
   Ubuntu ou outra distro e relatar o resultado numa issue. Não exige programar.
-- **Daemon `edenvmd`:** API em socket Unix (modo 600) que usa o backend.
-- **CLI `edenvm`:** cliente do daemon para criar, iniciar, parar e fazer snapshots.
+- **Teste do daemon e da CLI em outras distros:** rodar o
+  [roteiro da 0.2.0](docs/roteiro-teste-lab-0.2.md) e relatar numa issue.
+- **Unidade systemd de usuário para o daemon:** validar o exemplo de
+  [docs/uso-cli.md](docs/uso-cli.md) e propor melhorias.
 - **GUI em PySide6:** janela principal, assistente "Nova VM" e tela de configurações.
 - **Console embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
 - **Snapshots a quente, exportar e importar VMs.**
@@ -138,6 +145,8 @@ bloco "Segurança por Design". Vulnerabilidade não vai em issue pública: veja
 
 - Tudo roda como usuário comum. O único privilégio é o acesso a `/dev/kvm`.
 - O socket QMP dá controle total da VM e fica em diretório `700`.
+- O socket do daemon tem modo `600`, fica em diretório `700` e o daemon confere o UID de
+  quem conecta.
 - Entradas são validadas antes de chegar ao QEMU. Vírgulas em caminhos são rejeitadas.
 - Para reportar uma vulnerabilidade, veja [SECURITY.md](SECURITY.md).
 

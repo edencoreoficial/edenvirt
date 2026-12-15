@@ -1,0 +1,99 @@
+# API do daemon
+
+Referência para quem for escrever um cliente (a GUI, scripts, integrações). A CLI `edenvm` é
+um cliente desta mesma API.
+
+## Transporte
+
+- Socket Unix em `$XDG_RUNTIME_DIR/edenvm-manager/edenvmd.sock`, modo `600`, dentro de
+  diretório `700`.
+- O daemon confere o UID do outro lado da conexão (`SO_PEERCRED`) e recusa quem não for o
+  dono. Se não conseguir conferir, recusa.
+- Uma mensagem JSON por linha, UTF-8, no máximo 64 KiB por linha. Uma conexão pode enviar
+  vários pedidos em sequência; as respostas voltam na mesma ordem.
+- Limite de 32 conexões simultâneas (acima disso, erro `busy`) e 60 s de inatividade por
+  conexão.
+
+## Formato
+
+Pedido:
+
+```json
+{"id": 1, "method": "vm.start", "params": {"name": "debian13"}}
+```
+
+Sucesso:
+
+```json
+{"id": 1, "ok": true, "result": {"started": true, "state": "running"}}
+```
+
+Falha:
+
+```json
+{"id": 1, "ok": false, "error": {"code": "backend", "message": "..."}}
+```
+
+`id` é opcional (número, texto ou nulo) e volta igual na resposta. Parâmetros desconhecidos
+são recusados, não ignorados.
+
+## Códigos de erro
+
+| Código | Significado |
+|---|---|
+| `bad_request` | Mensagem fora do formato (JSON inválido, grande demais, sem `method`). |
+| `unknown_method` | Método que o daemon não conhece. |
+| `invalid` | Parâmetro inválido (nome, caminho, tamanho, tipo). |
+| `store` | VM não encontrada, já existe, ou configuração corrompida. |
+| `backend` | Falha ao falar com QEMU, `qemu-img` ou o sistema (ex.: VM não está ligada). |
+| `busy` | Muitas conexões. |
+| `internal` | Erro inesperado; os detalhes ficam só no log do daemon. |
+
+## Métodos
+
+| Método | Parâmetros | Resultado |
+|---|---|---|
+| `hello` | nenhum | `daemon`, `version`, `protocol`, `accel`, `pid` |
+| `vm.list` | nenhum | lista de `{name, os_type, memory_mb, cpus, state}`; configuração corrompida aparece com `state: "error"` e `error` |
+| `vm.get` | `name` | configuração completa e `state` |
+| `vm.status` | `name` | `{name, state}` |
+| `vm.create` | `name`, `os_type`, `memory_mb`, `cpus`, `disk_gb`; opcionais `iso`, `network_mode`, `bridge`, `uefi` | configuração criada |
+| `vm.delete` | `name`; opcional `delete_disk` (padrão falso) | `{deleted, disk_deleted}` |
+| `vm.start` | `name` | `{started, state}` (`started` é falso se já estava ligada) |
+| `vm.stop` | `name`; opcionais `force`, `timeout` (1 a 600 s, padrão 60) | `{stopped, state}` |
+| `vm.pause` / `vm.resume` | `name` | `{state}` |
+| `vm.console` | `name` | `{spice, serial}` (caminhos dos sockets; a VM precisa estar ligada) |
+| `snapshot.list` | `name` | lista de `{name, id, created_at, vm_state_size}` |
+| `snapshot.create` / `apply` / `delete` | `name`, `snapshot` | `{name, snapshot}` |
+
+Estados de uma VM: `stopped`, `running`, `paused`, `unknown` (QMP não respondeu) e, na
+listagem, `error`.
+
+## Comportamentos que o cliente deve conhecer
+
+- Operações que alteram uma VM são serializadas por VM: duas chamadas `vm.start` ao mesmo
+  tempo resultam em um QEMU só (uma delas recebe `started: false`).
+- `vm.start` pode levar até 15 s e `vm.stop` até o `timeout` pedido mais 10 s. Use um
+  tempo limite de leitura maior que isso.
+- `vm.stop` sem `force` devolve erro `backend` se o sistema da VM não desligar no prazo.
+  O cliente decide se repete com `force: true`, que pode perder dados não gravados.
+- `vm.delete` recusa VM ligada e só apaga o disco quando `delete_disk` é verdadeiro.
+- Snapshots exigem a VM desligada.
+- Parar o daemon não para as VMs. Ao voltar, ele reconhece as que seguem ligadas pelo
+  pidfile conferido contra `/proc/<pid>/cmdline`.
+
+## Exemplo em Python
+
+```python
+from edenvm_manager.daemon.client import Client
+
+client = Client()
+print(client.call("hello"))
+client.call("vm.start", {"name": "debian13"})
+```
+
+Sem Python, para depuração:
+
+```bash
+printf '{"id":1,"method":"hello"}\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/edenvm-manager/edenvmd.sock"
+```

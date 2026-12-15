@@ -94,3 +94,59 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** desligue pelo sistema convidado. Se não houver jeito, repita com
   `force=True`, ciente de que dados não gravados no convidado são perdidos.
 - **Prevenção:** no convidado Linux, mantenha o `acpid` ou o `systemd-logind` ativo.
+
+## O daemon não está em execução
+
+- **Sintoma:** `não consegui iniciar o daemon; veja ...edenvmd.out`, ou `o daemon edenvmd não
+  está em execução`.
+- **Causa raiz:** o daemon morreu ao subir (sem `XDG_RUNTIME_DIR`, rodando como root, outro
+  daemon já em uso) ou o início automático está desativado (`EDENVM_NO_AUTOSTART`).
+- **Ação corretiva:** leia a causa em `~/.local/state/edenvm-manager/edenvmd.out` e o log em
+  `~/.local/state/edenvm-manager/edenvm-manager.log`. Para ver o erro direto, rode
+  `edenvmd` num terminal.
+- **Prevenção:** entre por login normal (sem `su` ou `sudo -u`) e não rode como root.
+
+## O socket não pertence ao seu usuário
+
+- **Sintoma:** `... não pertence ao seu usuário; recusando`.
+- **Causa raiz:** o `XDG_RUNTIME_DIR` aponta para um diretório compartilhado, ou há um socket
+  de outro usuário no caminho.
+- **Ação corretiva:** confira com `echo "$XDG_RUNTIME_DIR"` e `ls -l "$XDG_RUNTIME_DIR"/edenvm-manager`.
+  O diretório deve ser seu, com modo `700`.
+- **Prevenção:** use o `XDG_RUNTIME_DIR` criado pelo sistema (`/run/user/<uid>`).
+
+## O edenvmd já está em execução
+
+- **Sintoma:** `o edenvmd já está em execução para este usuário` ao rodar `edenvmd` à mão.
+- **Causa raiz:** há um daemon ativo (iniciado pela CLI ou pelo systemd). Só pode haver um
+  por usuário.
+- **Ação corretiva:** use a CLI normalmente, ou encerre o atual com
+  `pkill -TERM -u "$USER" -f 'edenvm_manager.daemon|bin/edenvmd'`.
+- **Prevenção:** se usa systemd, defina `EDENVM_NO_AUTOSTART=1` para a CLI não iniciar outro.
+
+## A VM não desliga com o stop
+
+- **Sintoma:** `a VM 'x' não desligou em 60s; ... Para forçar agora: edenvm stop x --force`.
+- **Causa raiz:** o `stop` envia um pedido ACPI e o sistema convidado o ignora (sem sistema
+  instalado, sem serviço ACPI, travado ou ainda inicializando).
+- **Ação corretiva:** desligue pelo próprio sistema da VM e repita. Se não for possível, use
+  `edenvm stop x --force`, que encerra o QEMU e pode perder dados não gravados.
+- **Prevenção:** instale `acpid` (ou equivalente) no sistema convidado.
+
+## Console gráfico não abre
+
+- **Sintoma:** `remote-viewer não encontrado` ou `sem ambiente gráfico nesta sessão`.
+- **Causa raiz:** falta o pacote `virt-viewer`, ou a sessão (por exemplo SSH sem encaminhamento
+  de tela) não tem `DISPLAY` nem `WAYLAND_DISPLAY`.
+- **Ação corretiva:** `sudo apt-get install -y virt-viewer`, ou use o console serial:
+  `edenvm console NOME --serial` (precisa do `socat`).
+- **Prevenção:** o `install.sh` instala o `virt-viewer`.
+
+## Criar VM recusado: já existe um disco
+
+- **Sintoma:** `já existe um disco em ...; remova-o ou escolha outro nome`.
+- **Causa raiz:** uma VM com esse nome foi apagada sem `--disk`, e o disco antigo ficou.
+  A criação recusa para não reaproveitar dados antigos sem você pedir.
+- **Ação corretiva:** escolha outro nome, ou apague o disco antigo conferindo o caminho:
+  `rm -r ~/.local/share/edenvm-manager/vms/<nome>`.
+- **Prevenção:** use `edenvm delete NOME --disk` quando não precisar mais do disco.

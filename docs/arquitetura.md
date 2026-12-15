@@ -10,7 +10,8 @@ CLI (edenvm)   ─┘                                             │
 ```
 
 A GUI e a CLI são clientes do mesmo daemon. O núcleo funciona sem tela, o que permite
-testar e automatizar em servidor. Nesta versão (0.1.0) existem `core` e `backend`.
+testar e automatizar em servidor. Nesta versão (0.2.0 em desenvolvimento) existem `core`,
+`backend`, o daemon `edenvmd` e a CLI `edenvm`. A GUI vem depois.
 
 ## Módulos
 
@@ -25,6 +26,11 @@ testar e automatizar em servidor. Nesta versão (0.1.0) existem `core` e `backen
 | `backend/disk.py` | `qemu-img`: criar disco e snapshots offline. |
 | `backend/runtime.py` | Iniciar, consultar, pausar, retomar e desligar. Idempotente. |
 | `backend/layout.py` | Caminhos de sockets, pidfile e variáveis UEFI de cada VM. |
+| `daemon/protocol.py` | Formato das mensagens (JSON por linha), limites e códigos de erro. |
+| `daemon/service.py` | Operações expostas (criar, iniciar, snapshots...), com validação e trava por VM. Sem código de socket. |
+| `daemon/server.py` | Socket Unix modo 600, conferência do UID do cliente, limites de conexão, instância única. |
+| `daemon/client.py` | Cliente usado pela CLI e pela GUI; inicia o daemon se preciso. |
+| `cli/main.py` | Comandos `edenvm`. Só formata entrada e saída; a lógica está no daemon. |
 
 ## Fluxo de início de uma VM
 
@@ -37,11 +43,30 @@ testar e automatizar em servidor. Nesta versão (0.1.0) existem `core` e `backen
 6. O backend espera o QMP responder. Se o QEMU morrer antes, devolve o fim do log como
    erro e limpa pidfile e sockets velhos.
 
+## Daemon e CLI
+
+O `VMService` concentra as regras e não conhece sockets, o que o deixa testável direto. O
+`DaemonServer` só recebe linhas JSON, chama o serviço e devolve a resposta. A API completa
+está em [api-daemon.md](api-daemon.md) e o uso da CLI em [uso-cli.md](uso-cli.md).
+
+O daemon não guarda estado de VM: o estado vem do pidfile e do QMP. Por isso reiniciar o
+daemon não afeta as VMs, e a CLI pode subir um novo sem perder nada.
+
 ## Decisões
 
+- **Daemon por usuário, sem root.** Socket modo 600 em diretório 700, com conferência do UID
+  do cliente (`SO_PEERCRED`) como terceira camada.
+- **Uma instância por usuário**, garantida por `flock` num arquivo de trava; o socket velho
+  só é removido depois de obter a trava.
+- **Operações serializadas por VM.** Um `Lock` por nome de VM impede dois `start` simultâneos
+  e um `delete` durante um `start`. Leituras (`list`, `status`) não esperam.
+- **Erros internos não vazam.** O cliente recebe `internal`; o traceback fica no log.
+- **Apagar disco é explícito.** `delete` mantém o disco por padrão; com `--disk` só atua no
+  diretório fixo da VM e recusa link simbólico.
+
 - **QEMU/KVM como motor.** Reescrever um hypervisor não compensa: o KVM já está no kernel.
-- **Console no MVP:** botão "Mostrar" abre o `remote-viewer` no socket SPICE. Console
-  embutido na janela fica para a 0.2.
+- **Console no MVP:** o comando `edenvm console` (e, depois, o botão "Mostrar" da GUI) abre
+  o `remote-viewer` no socket SPICE. Console embutido na janela fica para depois da GUI.
 - **Sem `-daemonize`.** O fork dele é bloqueado pelo sandbox seccomp (`spawn=deny` e
   `elevateprivileges=deny`) e o QEMU morre com SIGSYS. Por isso o runtime inicia o QEMU
   em primeiro plano, numa sessão própria, e mantém o sandbox completo.

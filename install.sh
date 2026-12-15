@@ -5,10 +5,12 @@
 # - Privilégios: roda como usuário comum. O sudo é pedido só para o apt-get, e só
 #   se faltar pacote. O script recusa rodar como root.
 # - Arquivos sensíveis: cria ~/.local/share/edenvm-manager (modo 700) com o
-#   ambiente virtual Python. Não altera /etc, grupos nem serviços.
+#   ambiente virtual Python e links simbólicos edenvm e edenvmd em ~/.local/bin.
+#   Não altera /etc, grupos nem serviços.
 # - Mitigação: não adiciona o usuário ao grupo kvm sozinho (mostra o comando),
 #   não baixa nada fora dos repositórios da distribuição e do projeto local.
-# - Rollback: apt-get remove dos pacotes listados e rm -rf do diretório do venv.
+# - Rollback: apt-get remove dos pacotes listados, rm -rf do diretório do venv e
+#   rm ~/.local/bin/edenvm ~/.local/bin/edenvmd.
 #
 # Idempotente: pode ser executado quantas vezes quiser.
 
@@ -20,6 +22,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
 readonly DATA_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/${APP}"
 readonly VENV_DIR="${DATA_DIR}/venv"
+readonly BIN_DIR="${HOME}/.local/bin"
 
 log() { printf '[%s] %s\n' "${APP}" "$*"; }
 warn() { printf '[%s] AVISO: %s\n' "${APP}" "$*" >&2; }
@@ -79,6 +82,23 @@ setup_venv() {
   "${VENV_DIR}/bin/pip" install --quiet --upgrade "${SCRIPT_DIR}"
 }
 
+link_commands() {
+  mkdir -p "${BIN_DIR}"
+  local cmd
+  for cmd in edenvm edenvmd; do
+    if [[ -e "${BIN_DIR}/${cmd}" && ! -L "${BIN_DIR}/${cmd}" ]]; then
+      warn "${BIN_DIR}/${cmd} já existe e não é um link; não vou sobrescrever."
+      continue
+    fi
+    ln -sfn "${VENV_DIR}/bin/${cmd}" "${BIN_DIR}/${cmd}"
+  done
+  log "comandos edenvm e edenvmd em ${BIN_DIR}."
+  if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
+    warn "${BIN_DIR} não está no PATH. Adicione ao seu ~/.profile e abra uma nova sessão:"
+    warn "  export PATH=\"\${HOME}/.local/bin:\${PATH}\""
+  fi
+}
+
 check_kvm() {
   if [[ ! -e /dev/kvm ]]; then
     warn "/dev/kvm não existe. Ative a virtualização na BIOS (ou a virtualização aninhada, se for VM)."
@@ -97,6 +117,7 @@ main() {
   check_os
   install_packages
   setup_venv
+  link_commands
   check_kvm
   log "instalação concluída."
 }

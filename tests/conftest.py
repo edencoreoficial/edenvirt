@@ -102,3 +102,62 @@ def env(tmp_path: Path):
     except Exception:  # noqa: BLE001, S110
         pass
     shutil.rmtree(run_root, ignore_errors=True)
+
+
+@dataclass
+class ServiceEnv:
+    service: object
+    config_root: Path
+    data_root: Path
+    run_root: Path
+    settings: BackendSettings
+
+
+@pytest.fixture
+def svc(tmp_path: Path):
+    """VMService com o QEMU falso, sem socket."""
+    from edenvm_manager.daemon.service import VMService
+
+    fake = tmp_path / "fake-qemu"
+    fake.write_text(FAKE_QEMU, encoding="utf-8")
+    fake.chmod(0o755)
+    ovmf_dir = tmp_path / "ovmf"
+    ovmf_dir.mkdir()
+    (ovmf_dir / "CODE.fd").write_bytes(b"code")
+    (ovmf_dir / "VARS.fd").write_bytes(b"vars")
+
+    config_root = tmp_path / "config"
+    data_root = tmp_path / "data"
+    run_root = Path(tempfile.mkdtemp(prefix="evm", dir="/tmp"))
+    settings = BackendSettings(
+        qemu_binary=str(fake),
+        accel="tcg",
+        ovmf=OVMFFiles(code=ovmf_dir / "CODE.fd", vars_template=ovmf_dir / "VARS.fd"),
+    )
+    service = VMService(
+        config_root=config_root,
+        data_root=data_root,
+        runtime_root=run_root / "r",
+        settings=settings,
+    )
+    env = ServiceEnv(service, config_root, data_root, run_root, settings)
+    yield env
+
+    for name in ("vm1", "vm2"):
+        try:
+            rt = VMRuntime.for_vm(name, runtime_root=run_root / "r", data_root=data_root)
+            stop(rt, timeout=2, force=True)
+        except Exception:  # noqa: BLE001, S110
+            pass
+    shutil.rmtree(run_root, ignore_errors=True)
+
+
+def create_vm_with_disk(env: ServiceEnv, name: str = "vm1", **extra) -> dict:
+    """Cria a VM pelo serviço e coloca um disco vazio, para não depender do qemu-img."""
+    params = {"name": name, "os_type": "linux", "memory_mb": 1024, "cpus": 2, "disk_gb": 10}
+    params.update(extra)
+    info = env.service.handle("vm.create", params)
+    disk_path = Path(info["disk"]["path"])
+    disk_path.parent.mkdir(parents=True, exist_ok=True)
+    disk_path.write_bytes(b"")
+    return info

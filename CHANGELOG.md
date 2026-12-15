@@ -5,6 +5,26 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo 0.2.0. Só vira versão depois do roteiro de lab (`docs/roteiro-teste-lab-0.2.md`).
+
+### Adicionado
+- Daemon `edenvmd`: API em socket Unix modo 600 (JSON por linha), com conferência do UID do
+  cliente, limite de tamanho de mensagem e de conexões, instância única por usuário e
+  encerramento limpo em SIGTERM e SIGINT. Parar o daemon não para as VMs.
+- Serviço de VMs com trava por VM: criar, listar, mostrar, apagar (disco só com pedido
+  explícito), iniciar, desligar, pausar, retomar, console e snapshots.
+- Cliente do daemon, com início automático em segundo plano (desative com
+  `EDENVM_NO_AUTOSTART=1`) e recusa de socket que não pertence ao usuário.
+- CLI `edenvm`: `list`, `show`, `create`, `delete`, `start`, `stop`, `pause`, `resume`,
+  `status`, `snapshot` e `console` (SPICE no `remote-viewer` ou serial com `socat`), com
+  `--json` onde faz sentido.
+- `install.sh` cria os links `edenvm` e `edenvmd` em `~/.local/bin` sem sobrescrever
+  arquivos do usuário.
+- Documentação: `docs/uso-cli.md`, `docs/api-daemon.md`, entradas novas em
+  `docs/solucao-de-problemas.md` e roteiro `docs/roteiro-teste-lab-0.2.md`.
+- `scripts/lab_cli_smoke.sh`: teste de fumaça da CLI com KVM real.
+- Variável `EDENVM_ACCEL` para escolher a aceleração do daemon (`kvm` ou `tcg`).
+
 ## [0.1.0] - 2026-12-15
 
 Testada em VM de lab Debian 13 com KVM real (instalação, 95 testes, ruff, shellcheck, smoke
