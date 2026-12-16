@@ -145,8 +145,20 @@ def format_created(created_at: float) -> str:
 def stop_error_hint(code: str, message: str) -> str:
     """Acrescenta a dica de forçar quando o desligamento por ACPI foi ignorado."""
     if code == "backend" and "não desligou" in message:
-        return f"{message}. Use 'Forçar desligamento' para cortar agora."
+        base = message.split(";")[0].rstrip(". ")
+        return f"{base}. Use 'Forçar desligamento' para cortar agora."
     return message
+
+
+def daemon_summary(info: dict[str, Any], gui_version: str) -> str:
+    """Texto da barra de status. Avisa se o daemon em execução é de outra versão."""
+    text = f"edenvmd {info['version']} (aceleração {info['accel']})"
+    if info["version"] != gui_version:
+        text += (
+            f"  |  AVISO: o daemon é de outra versão que a GUI ({gui_version}). "
+            "Para trocar: pkill -f edenvm_manager.daemon (as VMs não são afetadas)"
+        )
+    return text
 
 
 def spice_uri(socket_path: str) -> str:

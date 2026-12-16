@@ -164,3 +164,24 @@ def test_viewer_command(runtime, monkeypatch):
     monkeypatch.setattr(logic.shutil, "which", lambda _n: None)
     with pytest.raises(EdenVMError, match="virt-viewer"):
         logic.viewer_command(sock)
+
+
+def test_stop_error_hint_does_not_repeat_force_advice():
+    msg = (
+        "a VM 'vm1' não desligou em 30s; repita com encerramento forçado se aceitar "
+        "perder dados não gravados."
+    )
+    text = logic.stop_error_hint("backend", msg)
+    assert text == "a VM 'vm1' não desligou em 30s. Use 'Forçar desligamento' para cortar agora."
+    assert "repita" not in text
+
+
+def test_daemon_summary_same_version():
+    info = {"version": "0.3.0", "accel": "kvm"}
+    assert logic.daemon_summary(info, "0.3.0") == "edenvmd 0.3.0 (aceleração kvm)"
+
+
+def test_daemon_summary_warns_on_version_mismatch():
+    text = logic.daemon_summary({"version": "0.2.1", "accel": "kvm"}, "0.3.0")
+    assert text.startswith("edenvmd 0.2.1 (aceleração kvm)")
+    assert "AVISO" in text and "pkill -f edenvm_manager.daemon" in text

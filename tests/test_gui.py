@@ -479,3 +479,28 @@ def test_delete_dialog_requires_name_for_disk(qapp):
     assert ok.isEnabled() and dialog.delete_disk()
     dialog.also_disk.setChecked(False)
     assert ok.isEnabled() and not dialog.delete_disk()
+
+
+def test_status_bar_warns_when_daemon_version_differs(harness, svc):
+    old = {"daemon": "edenvmd", "version": "0.0.1", "protocol": 1, "accel": "tcg", "pid": 1}
+    h = harness({"hello": lambda _p: old}).open()
+    message = h.window.statusBar().currentMessage()
+    assert "edenvmd 0.0.1" in message and "AVISO" in message
+
+
+def test_interrupt_handler_closes_windows(harness, svc, qapp):
+    import signal
+
+    from edenvm_manager.gui.app import install_interrupt_handler
+
+    h = harness().open()
+    previous = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))
+    timer = install_interrupt_handler(qapp)
+    try:
+        assert h.window.isVisible()
+        signal.getsignal(signal.SIGINT)(signal.SIGINT, None)
+        assert not h.window.isVisible()
+    finally:
+        timer.stop()
+        signal.signal(signal.SIGINT, previous[0])
+        signal.signal(signal.SIGTERM, previous[1])

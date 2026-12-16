@@ -35,11 +35,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from .. import __version__
 from ..core.errors import EdenVMError
 from .backend import Backend
 from .dialogs import DeleteDialog, NewVMDialog
 from .logic import (
     available_actions,
+    daemon_summary,
     default_snapshot_name,
     describe_vm,
     format_created,
@@ -189,7 +191,7 @@ class MainWindow(QMainWindow):
         def ok(info: dict[str, Any]) -> None:
             self._starting = False
             self._ready = True
-            self._daemon_text = f"edenvmd {info['version']} (aceleração {info['accel']})"
+            self._daemon_text = daemon_summary(info, __version__)
             self.statusBar().showMessage(self._daemon_text)
             self.refresh()
 

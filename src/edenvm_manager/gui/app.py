@@ -11,9 +11,32 @@ from __future__ import annotations
 
 import argparse
 import os
+import signal
 import sys
+from typing import Any
 
 from .. import __version__
+
+
+def install_interrupt_handler(app: Any) -> Any:
+    """Faz Ctrl+C e SIGTERM fecharem a janela de forma limpa.
+
+    O Qt só devolve o controle ao Python de tempos em tempos; o timer vazio garante que o
+    handler do sinal rode logo. Devolve o timer, que precisa ficar referenciado.
+    """
+    from PySide6.QtCore import QTimer
+
+    def close_all(*_: object) -> None:
+        app.closeAllWindows()
+        app.quit()
+
+    signal.signal(signal.SIGINT, close_all)
+    signal.signal(signal.SIGTERM, close_all)
+    timer = QTimer()
+    timer.setInterval(250)
+    timer.timeout.connect(lambda: None)
+    timer.start()
+    return timer
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -46,12 +69,18 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
 
+    # O Qt procura um serviço de tema do GNOME que não existe em outros desktops (XFCE) e
+    # avisa no terminal a cada abertura. O aviso é inofensivo; só vira ruído.
+    os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.theme.gnome=false")
     app = QApplication([sys.argv[0]])
     app.setApplicationName("EdenCore VM Manager")
+    interrupt_timer = install_interrupt_handler(app)
     window = MainWindow(Backend())
     window.show()
     window.begin()
-    return app.exec()
+    code = app.exec()
+    interrupt_timer.stop()
+    return code
 
 
 if __name__ == "__main__":

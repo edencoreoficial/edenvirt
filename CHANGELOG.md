@@ -19,6 +19,13 @@ Alvo 0.3.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.3.md` n
   clareza se o PySide6 não estiver instalado.
 - Documentação: `docs/uso-gui.md` e `docs/roteiro-teste-lab-0.3.md`.
 
+- A barra de status avisa quando o daemon em execução é de outra versão que a GUI (acontece
+  depois de atualizar o código sem reiniciar o daemon) e mostra o comando para trocá-lo.
+- `Ctrl+C` e `SIGTERM` no terminal fecham a janela de forma limpa (antes o `Ctrl+C` não fazia
+  nada e o `Ctrl+Z` deixava a janela congelada).
+- O aviso do portal GNOME do Qt, inofensivo em XFCE e outros desktops, deixou de poluir o terminal.
+- O aviso de desligamento ignorado não repete mais a recomendação de forçar.
+
 ### Segurança
 - A GUI roda sem root e se recusa a rodar como root ou sem ambiente gráfico.
 - O `remote-viewer` só é aberto se o caminho do socket SPICE informado pelo daemon for absoluto,
@@ -28,7 +35,12 @@ Alvo 0.3.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.3.md` n
   no log da aplicação.
 
 ### Validado no lab
-- Console gráfico no `remote-viewer` (`edenvm console`): abre com o UEFI Shell numa sessão XFCE.
+Debian 13 com KVM real, sessão XFCE por `xrdp`: instalação com `--gui` duas vezes, 249 testes,
+`ruff` e `shellcheck`; criar VM, detalhes, iniciar, pausar e retomar; console gráfico
+(`edenvm console` e botão "Mostrar", com teclado e a VM seguindo ligada ao fechar o
+`remote-viewer`); desligar com o shell do UEFI ignorando o ACPI (aviso e janela responsiva);
+forçar desligamento; snapshots (criar, restaurar, apagar, e bloqueio com a VM ligada); daemon
+morto com a VM em execução (o QEMU segue vivo); apagar sem e com disco.
 
 ## [0.2.1] - 2026-12-15
 

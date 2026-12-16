@@ -22,7 +22,12 @@ edenvm-gui
 ```
 
 A GUI recusa rodar como root e sem ambiente gráfico. Ela sobe o daemon sozinha, se preciso, e a
-barra de status mostra a versão do daemon e a aceleração em uso.
+barra de status mostra a versão do daemon e a aceleração em uso. Se o daemon em execução for de
+outra versão que a GUI (comum depois de atualizar o código), a barra avisa e mostra o comando
+`pkill -f edenvm_manager.daemon` para trocá-lo; as VMs ligadas não são afetadas.
+
+Para fechar, use o X da janela ou `Ctrl+C` no terminal onde ela foi aberta. Evite `Ctrl+Z`: ele
+suspende o processo e a janela fica congelada (retome com `fg` ou encerre com `kill %1`).
 
 ## A janela
 

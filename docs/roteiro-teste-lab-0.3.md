@@ -90,6 +90,17 @@ vazia ou mostra as VMs que já existem; só **Nova VM** está ativo.
 4. Teste também: crie `lab-gui2`, **Apagar** com "Apagar também o disco": o botão só liga ao
    digitar o nome da VM. Confirme e verifique que a pasta não existe mais.
 
+## 8.1 Ajustes da revisão (rodar depois do passo 8)
+
+1. O aviso de daemon de outra versão é coberto por teste automatizado (não há como simular
+   um daemon antigo sem instalar outra versão); confira só que, com tudo na mesma versão, a barra
+   mostra `edenvmd 0.3.0 (aceleração kvm)` sem aviso.
+2. Com a GUI aberta, pelo terminal de onde foi iniciada, aperte `Ctrl+C`. Esperado: a janela
+   fecha e o terminal volta ao prompt, sem mensagem de erro.
+3. Abra a GUI de novo: o terminal não deve mostrar a linha `qt.qpa.theme.gnome ... portal`.
+4. Com a VM ligada que ignora o ACPI (shell do UEFI), **Desligar**: o aviso aparece uma vez só,
+   com "Use 'Forçar desligamento' para cortar agora", sem repetir "repita com encerramento forçado".
+
 ## 9. Recusas do comando
 
 ```bash
