@@ -10,8 +10,8 @@ CLI (edenvm)   ─┘                                             │
 ```
 
 A GUI e a CLI são clientes do mesmo daemon. O núcleo funciona sem tela, o que permite
-testar e automatizar em servidor. Nesta versão (0.2.0) existem `core`,
-`backend`, o daemon `edenvmd` e a CLI `edenvm`. A GUI vem depois.
+testar e automatizar em servidor. Existem `core`, `backend`, o daemon `edenvmd`, a CLI
+`edenvm` e, a partir da 0.3.0, a GUI `edenvm-gui`.
 
 ## Módulos
 
@@ -31,6 +31,11 @@ testar e automatizar em servidor. Nesta versão (0.2.0) existem `core`,
 | `daemon/server.py` | Socket Unix modo 600, conferência do UID do cliente, limites de conexão, instância única. |
 | `daemon/client.py` | Cliente usado pela CLI e pela GUI; inicia o daemon se preciso. |
 | `cli/main.py` | Comandos `edenvm`. Só formata entrada e saída; a lógica está no daemon. |
+| `gui/logic.py` | Regras da GUI sem Qt: ações por estado, validação do formulário, URI do console. Testável sem tela. |
+| `gui/backend.py` | Chamadas ao daemon em threads (QThreadPool), com resposta de volta na thread da interface. |
+| `gui/models.py`, `gui/dialogs.py` | Modelo da tabela de VMs, diálogos "Nova VM" e "Apagar". |
+| `gui/main_window.py` | Janela principal: lista, barra de ações, detalhes e snapshots. |
+| `gui/app.py` | Ponto de entrada `edenvm-gui`: recusa root e falta de tela, importa o Qt só aqui. |
 
 ## Fluxo de início de uma VM
 
@@ -51,6 +56,13 @@ está em [api-daemon.md](api-daemon.md) e o uso da CLI em [uso-cli.md](uso-cli.m
 
 O daemon não guarda estado de VM: o estado vem do pidfile e do QMP. Por isso reiniciar o
 daemon não afeta as VMs, e a CLI pode subir um novo sem perder nada.
+
+## GUI
+
+A janela nunca chama o daemon na thread da interface: `Backend` roda cada chamada numa thread com
+um `Client` novo e devolve o resultado por sinal. A lista é atualizada por um timer (3 s), com
+uma chamada por vez, e a seleção é mantida pelo nome da VM. As ações liberadas vêm só do estado
+informado pelo daemon (`gui/logic.py`). O daemon continua sendo quem valida e decide.
 
 ## Decisões
 

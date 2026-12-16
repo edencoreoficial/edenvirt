@@ -8,13 +8,14 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.2.1**: núcleo, backend, daemon `edenvmd` e CLI `edenvm`, testados em VM de lab
-Debian 13 com KVM real. Ainda não foram validados no lab o console gráfico (`remote-viewer`) e
-o exemplo de unidade systemd; o console serial foi. A GUI é a próxima etapa.
+Versão **0.2.1** publicada: núcleo, backend, daemon `edenvmd` e CLI `edenvm`, testados em VM de
+lab Debian 13 com KVM real. Em desenvolvimento: a interface gráfica `edenvm-gui` (0.3.0), ainda
+sem teste em lab. O exemplo de unidade systemd do daemon também não foi validado no lab.
 
 Os roteiros de teste estão em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) (0.1.0) e
-[docs/roteiro-teste-lab-0.2.md](docs/roteiro-teste-lab-0.2.md) (0.2.0). Você pode repeti-los no
-seu ambiente.
+[docs/roteiro-teste-lab-0.2.md](docs/roteiro-teste-lab-0.2.md) (0.2.0). O da GUI está em
+[docs/roteiro-teste-lab-0.3.md](docs/roteiro-teste-lab-0.3.md). Você pode repeti-los no seu
+ambiente.
 
 ## O que ele faz
 
@@ -24,6 +25,8 @@ seu ambiente.
 - Controla o QEMU pelo QMP, em socket Unix.
 - Cria disco qcow2 e faz snapshots offline.
 - Guarda a configuração em TOML com backup automático e rollback.
+- Interface gráfica `edenvm-gui` (em desenvolvimento): lista de VMs, nova VM, iniciar, desligar,
+  pausar, snapshots e botão para abrir o console.
 - Daemon `edenvmd` por usuário (socket Unix modo 600) e CLI `edenvm` para criar, ligar,
   desligar, pausar, fazer snapshots e abrir o console. Parar o daemon não para as VMs.
 
@@ -49,6 +52,10 @@ O `install.sh` instala os pacotes que faltam (pede `sudo` só para isso), cria u
 ambiente virtual em `~/.local/share/edenvm-manager/venv` e instala o projeto nele. Rodar
 duas vezes não duplica nada. Cria os comandos `edenvm` e `edenvmd` em `~/.local/bin`. Ele não
 adiciona você ao grupo `kvm`: mostra o comando para você executar.
+
+Para instalar também a interface gráfica, use `./install.sh --gui` (instala o PySide6 e as
+bibliotecas do Qt) e abra com `edenvm-gui` numa sessão com tela. Veja
+[docs/uso-gui.md](docs/uso-gui.md).
 
 ## Uso
 
@@ -97,7 +104,7 @@ src/edenvm_manager/
 ├── backend/   comando QEMU, cliente QMP, qemu-img, ciclo de vida
 ├── daemon/    edenvmd: protocolo, serviço de VMs, servidor em socket Unix, cliente
 ├── cli/       edenvm: comandos de linha de comando
-└── gui/       interface PySide6 (próxima etapa)
+└── gui/       edenvm-gui: interface PySide6 (janela, diálogos, ponte com o daemon)
 ```
 
 Detalhes em [docs/arquitetura.md](docs/arquitetura.md).
@@ -106,7 +113,7 @@ Detalhes em [docs/arquitetura.md](docs/arquitetura.md).
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements-dev.txt && pip install -e .
+pip install -r requirements-dev.txt && pip install -e ".[gui]"
 pytest
 ruff check .
 ```
@@ -122,7 +129,8 @@ qual item você quer pegar, para não duplicar esforço.
   [roteiro da 0.2.0](docs/roteiro-teste-lab-0.2.md) e relatar numa issue.
 - **Unidade systemd de usuário para o daemon:** validar o exemplo de
   [docs/uso-cli.md](docs/uso-cli.md) e propor melhorias.
-- **GUI em PySide6:** janela principal, assistente "Nova VM" e tela de configurações.
+- **GUI em PySide6:** assistente "Nova VM" passo a passo, edição de VM existente e tela de
+  configurações (a janela principal já existe na 0.3.0).
 - **Console embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
 - **Snapshots a quente, exportar e importar VMs.**
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.

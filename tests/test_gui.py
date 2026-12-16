@@ -1,0 +1,481 @@
+"""GUI com Qt em modo offscreen e o serviço real com QEMU falso no lugar do daemon."""
+
+from __future__ import annotations
+
+import os
+import time
+from pathlib import Path
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+pytest.importorskip("PySide6.QtWidgets")
+
+from conftest import create_vm_with_disk  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialogButtonBox  # noqa: E402
+
+from edenvm_manager.core.errors import EdenVMError  # noqa: E402
+from edenvm_manager.daemon.client import DaemonError, DaemonUnavailableError  # noqa: E402
+from edenvm_manager.daemon.server import _error_code  # noqa: E402
+from edenvm_manager.gui import logic  # noqa: E402
+from edenvm_manager.gui.backend import Backend  # noqa: E402
+from edenvm_manager.gui.dialogs import DeleteDialog, NewVMDialog  # noqa: E402
+from edenvm_manager.gui.main_window import MainWindow  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+class FakeClient:
+    """Client que chama o VMService direto e traduz erros como o daemon faz."""
+
+    def __init__(self, service, overrides=None):
+        self.service = service
+        self.overrides = overrides or {}
+        self.calls: list[tuple[str, dict | None]] = []
+
+    def call(self, method, params=None, *, timeout=None):
+        self.calls.append((method, params))
+        try:
+            if method in self.overrides:
+                return self.overrides[method](params)
+            return self.service.handle(method, params or {})
+        except DaemonError:
+            raise
+        except EdenVMError as exc:
+            code, message = _error_code(exc)
+            raise DaemonError(code, message) from exc
+
+
+def wait_until(cond, timeout=5.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        QCoreApplication.processEvents()
+        if cond():
+            return
+        time.sleep(0.01)
+    raise AssertionError("condição não atendida a tempo")
+
+
+def settle(window, timeout=5.0):
+    """Espera as chamadas em andamento (e as respostas já enfileiradas) terminarem."""
+    window.backend.wait(int(timeout * 1000))
+    for _ in range(5):
+        QCoreApplication.processEvents()
+
+
+class Harness:
+    def __init__(self, qapp, svc, overrides=None, ensure=None):
+        self.client = FakeClient(svc.service, overrides)
+        backend = Backend(lambda: self.client, ensure or (lambda: self.client))
+        self.launched: list[list[str]] = []
+        self.warnings: list[str] = []
+        self.answers: list[object] = []
+        self.window = MainWindow(backend, launcher=self._launch, refresh_ms=50)
+        self.window._warn = self.warnings.append
+        self.window._confirm = lambda _t: self.answers.pop(0) if self.answers else True
+        self.window._ask_text = lambda _t, _l, _d: self.answers.pop(0)
+
+    def _launch(self, cmd):
+        self.launched.append(cmd)
+
+    def open(self):
+        self.window.show()
+        self.window.begin()
+        wait_until(lambda: self.window._ready)
+        return self
+
+    def select(self, name):
+        wait_until(lambda: self.window.model.row_of(name) >= 0)
+        self.window.table.selectRow(self.window.model.row_of(name))
+        wait_until(lambda: self.window._current == name)
+        settle(self.window)
+
+    def close(self):
+        self.window.close()
+        self.window.deleteLater()
+        self.window.backend.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+        QCoreApplication.processEvents()
+
+
+@pytest.fixture
+def harness(qapp, svc):
+    created: list[Harness] = []
+
+    def make(overrides=None, ensure=None):
+        h = Harness(qapp, svc, overrides, ensure)
+        created.append(h)
+        return h
+
+    yield make
+    for h in created:
+        h.close()
+
+
+def enabled(window):
+    return {k for k, a in window.act.items() if a.isEnabled()}
+
+
+def trigger(window, key):
+    """Espera a ação liberar (a lista atualiza antes de a operação terminar) e dispara."""
+    wait_until(lambda: window.act[key].isEnabled())
+    window.act[key].trigger()
+
+
+def wait_actions(window, expected):
+    wait_until(lambda: enabled(window) == expected)
+
+
+def names_in_table(window):
+    return [window.model.name_at(r) for r in range(window.model.rowCount())]
+
+
+def test_lists_vms_and_shows_daemon_in_status_bar(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    create_vm_with_disk(svc, "vm2")
+    h = harness().open()
+    wait_until(lambda: names_in_table(h.window) == ["vm1", "vm2"])
+    assert "edenvmd" in h.window.statusBar().currentMessage()
+    assert h.window.model.data(h.window.model.index(0, 4)) == "parada"
+
+
+def test_actions_follow_selected_state(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    w = h.window
+    assert enabled(w) == {"new"}
+    h.select("vm1")
+    wait_actions(w, {"new", "start", "delete"})
+    assert "Memória:   1024 MB" in w.details.toPlainText()
+
+
+def test_start_pause_resume_stop_cycle(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    w = h.window
+    h.select("vm1")
+
+    trigger(w, "start")
+    wait_until(lambda: w.model.state_of("vm1") == "running")
+    wait_actions(
+        w,
+        {
+            "new",
+            "stop",
+            "force",
+            "pause",
+            "show",
+        },
+    )
+
+    trigger(w, "pause")
+    wait_until(lambda: w.model.state_of("vm1") == "paused")
+    wait_actions(w, {"new", "resume", "force"})
+
+    trigger(w, "resume")
+    wait_until(lambda: w.model.state_of("vm1") == "running")
+
+    trigger(w, "stop")
+    wait_until(lambda: w.model.state_of("vm1") == "stopped")
+    assert h.warnings == []
+
+
+def test_force_stop_asks_for_confirmation(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    w = h.window
+    h.select("vm1")
+    trigger(w, "start")
+    wait_until(lambda: w.model.state_of("vm1") == "running")
+
+    h.answers.append(False)
+    trigger(w, "force")
+    settle(w)
+    assert w.model.state_of("vm1") == "running"
+    assert not any(m == "vm.stop" for m, _ in h.client.calls)
+
+    h.answers.append(True)
+    trigger(w, "force")
+    wait_until(lambda: w.model.state_of("vm1") == "stopped")
+    stop_calls = [p for m, p in h.client.calls if m == "vm.stop"]
+    assert stop_calls and stop_calls[-1]["force"] is True
+
+
+def test_error_from_daemon_is_shown_and_ui_recovers(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+
+    def refuse(_params):
+        raise DaemonError("backend", "a VM 'vm1' não desligou a tempo")
+
+    h = harness({"vm.stop": refuse}).open()
+    w = h.window
+    h.select("vm1")
+    trigger(w, "start")
+    wait_until(lambda: w.model.state_of("vm1") == "running")
+    trigger(w, "stop")
+    wait_until(lambda: bool(h.warnings))
+    assert "Forçar desligamento" in h.warnings[0]
+    wait_until(lambda: "stop" in {k for k, a in w.act.items() if a.isEnabled()})
+    assert w._busy == set()
+
+
+def test_start_error_does_not_leave_vm_busy(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+
+    def boom(_params):
+        raise DaemonError("backend", "qemu não encontrado")
+
+    h = harness({"vm.start": boom}).open()
+    h.select("vm1")
+    trigger(h.window, "start")
+    wait_until(lambda: bool(h.warnings))
+    wait_until(lambda: h.window.act["start"].isEnabled())
+    assert h.warnings == ["qemu não encontrado"]
+
+
+def test_unexpected_exception_is_masked(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+
+    def boom(_params):
+        raise RuntimeError("segredo interno /home/x")
+
+    h = harness({"vm.start": boom}).open()
+    h.select("vm1")
+    trigger(h.window, "start")
+    wait_until(lambda: bool(h.warnings))
+    assert "segredo" not in h.warnings[0] and "inesperado" in h.warnings[0]
+
+
+def test_daemon_down_shows_message_and_recovers(harness, svc):
+    state = {"up": False}
+    client_holder = {}
+
+    def ensure():
+        if not state["up"]:
+            raise DaemonUnavailableError("não consegui iniciar o daemon")
+        return client_holder["c"]
+
+    h = harness(ensure=ensure)
+    client_holder["c"] = h.client
+    h.window.show()
+    h.window.begin()
+    wait_until(lambda: "Daemon indisponível" in h.window.statusBar().currentMessage())
+    assert h.warnings == []  # sem diálogo repetido a cada ciclo
+    state["up"] = True
+    wait_until(lambda: h.window._ready)
+
+
+def test_delete_keeps_disk_by_default(harness, svc):
+    info = create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    h.select("vm1")
+
+    class Accepting(DeleteDialog):
+        def exec(self):
+            return self.DialogCode.Accepted
+
+    import edenvm_manager.gui.main_window as mw
+
+    mw.DeleteDialog = Accepting
+    try:
+        trigger(h.window, "delete")
+        wait_until(lambda: names_in_table(h.window) == [])
+    finally:
+        mw.DeleteDialog = DeleteDialog
+    assert Path(info["disk"]["path"]).exists()
+    assert h.window._current is None
+    assert h.window.details.toPlainText() == "Selecione uma VM."
+
+
+def test_show_opens_viewer_for_running_vm(harness, svc, monkeypatch):
+    create_vm_with_disk(svc, "vm1")
+    monkeypatch.setattr(logic.shutil, "which", lambda _n: "/usr/bin/remote-viewer")
+    monkeypatch.setattr(logic.paths, "runtime_dir", lambda: svc.run_root / "r")
+    h = harness().open()
+    h.select("vm1")
+    trigger(h.window, "start")
+    wait_until(lambda: h.window.model.state_of("vm1") == "running")
+    trigger(h.window, "show")
+    wait_until(lambda: bool(h.launched))
+    cmd = h.launched[0]
+    assert cmd[0] == "/usr/bin/remote-viewer"
+    assert cmd[1].startswith("spice+unix://") and cmd[1].endswith("spice.sock")
+
+
+def test_show_refuses_socket_outside_runtime(harness, svc, monkeypatch):
+    create_vm_with_disk(svc, "vm1")
+    monkeypatch.setattr(logic.shutil, "which", lambda _n: "/usr/bin/remote-viewer")
+    monkeypatch.setattr(logic.paths, "runtime_dir", lambda: svc.run_root / "r")
+    h = harness({"vm.console": lambda _p: {"spice": "/tmp/alheio/spice.sock", "serial": "x"}})
+    h.open()
+    h.select("vm1")
+    h.window._show_vm()
+    wait_until(lambda: bool(h.warnings))
+    assert h.launched == [] and "fora do diretório" in h.warnings[0]
+
+
+def snapshot_overrides():
+    store: list[dict] = [{"name": "base", "created_at": 1_700_000_000}]
+
+    def create(p):
+        store.append({"name": p["snapshot"], "created_at": 1_700_000_100})
+        return {"snapshot": p["snapshot"]}
+
+    def apply(p):
+        return {"snapshot": p["snapshot"]}
+
+    def delete(p):
+        store[:] = [s for s in store if s["name"] != p["snapshot"]]
+        return {"snapshot": p["snapshot"]}
+
+    return store, {
+        "snapshot.list": lambda _p: list(store),
+        "snapshot.create": create,
+        "snapshot.apply": apply,
+        "snapshot.delete": delete,
+    }
+
+
+def test_snapshots_disabled_while_running(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    _, overrides = snapshot_overrides()
+    h = harness(overrides).open()
+    w = h.window
+    h.select("vm1")
+    wait_until(lambda: w.snapshot_list.count() == 1 and w.snapshot_list.item(0).text() != "")
+    assert not w.btn_snap_create.isEnabled() or w.snapshot_list.item(0).data(256) is not None
+    trigger(w, "start")
+    wait_until(lambda: w.model.state_of("vm1") == "running")
+    wait_until(lambda: "Desligue a VM" in w.snapshot_list.item(0).text())
+    assert not w.btn_snap_create.isEnabled()
+
+
+def test_snapshot_create_apply_delete(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    store, overrides = snapshot_overrides()
+    h = harness(overrides).open()
+    w = h.window
+    h.select("vm1")
+    wait_until(lambda: w.snapshot_list.count() == 1 and "base" in w.snapshot_list.item(0).text())
+    assert w.btn_snap_create.isEnabled() and not w.btn_snap_apply.isEnabled()
+
+    h.answers.append("antes-update")
+    w.btn_snap_create.click()
+    wait_until(lambda: w.snapshot_list.count() == 2)
+    assert [s["name"] for s in store] == ["base", "antes-update"]
+
+    w.snapshot_list.setCurrentRow(1)
+    assert w.btn_snap_apply.isEnabled() and w.btn_snap_delete.isEnabled()
+    h.answers.append(False)
+    w.btn_snap_apply.click()
+    settle(w)
+    assert not any(m == "snapshot.apply" for m, _ in h.client.calls)
+    h.answers.append(True)
+    w.btn_snap_apply.click()
+    wait_until(lambda: any(m == "snapshot.apply" for m, _ in h.client.calls))
+    wait_until(lambda: w._busy == set() and w.snapshot_list.count() == 2)
+    settle(w)
+
+    w.snapshot_list.setCurrentRow(1)
+    wait_until(lambda: w.btn_snap_delete.isEnabled())
+    h.answers.append(True)
+    w.btn_snap_delete.click()
+    wait_until(lambda: [s["name"] for s in store] == ["base"])
+
+
+def test_snapshot_invalid_name_is_rejected_before_calling_daemon(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    _, overrides = snapshot_overrides()
+    h = harness(overrides).open()
+    h.select("vm1")
+    h.answers.append("nome inválido")
+    h.window.btn_snap_create.click()
+    settle(h.window)
+    assert h.warnings and not any(m == "snapshot.create" for m, _ in h.client.calls)
+
+
+def test_selection_survives_refresh_and_names_change(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    w = h.window
+    h.select("vm1")
+    create_vm_with_disk(svc, "vm2")
+    wait_until(lambda: names_in_table(w) == ["vm1", "vm2"])
+    settle(w)
+    assert w._current == "vm1"
+    assert [i.row() for i in w.table.selectionModel().selectedRows()] == [0]
+
+
+# -- diálogos ------------------------------------------------------------------
+def test_new_vm_dialog_enables_create_only_when_valid(qapp):
+    dialog = NewVMDialog({"existente"})
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert not ok.isEnabled()
+    dialog.name.setText("Inválido!")
+    assert not ok.isEnabled() and "nome inválido" in dialog.message.text()
+    dialog.name.setText("existente")
+    assert not ok.isEnabled() and "já existe" in dialog.message.text()
+    dialog.name.setText("minha-vm")
+    assert ok.isEnabled() and dialog.message.text() == ""
+    params = dialog.params()
+    assert params["name"] == "minha-vm" and params["memory_mb"] == 2048
+    assert params["uefi"] is True and params["network_mode"] == "nat"
+
+
+def test_new_vm_dialog_bridge_and_iso(qapp, tmp_path):
+    dialog = NewVMDialog(set())
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    dialog.name.setText("vm-b")
+    assert not dialog.bridge.isEnabled()
+    dialog.network.setCurrentIndex(1)
+    assert dialog.bridge.isEnabled() and not ok.isEnabled()
+    dialog.bridge.setText("br0")
+    assert ok.isEnabled()
+    dialog.iso.setText(str(tmp_path / "faltando.iso"))
+    assert not ok.isEnabled() and "ISO não encontrada" in dialog.message.text()
+    iso = tmp_path / "ok.iso"
+    iso.write_bytes(b"x")
+    dialog.iso.setText(str(iso))
+    dialog.firmware.setCurrentIndex(1)
+    params = dialog.params()
+    assert params["bridge"] == "br0" and params["iso"] == str(iso) and params["uefi"] is False
+
+
+def test_new_vm_dialog_params_refuses_invalid(qapp):
+    with pytest.raises(ValueError, match="inválido"):
+        NewVMDialog(set()).params()
+
+
+def test_create_vm_through_window(harness, svc, monkeypatch):
+    import edenvm_manager.gui.main_window as mw
+
+    class Prefilled(NewVMDialog):
+        def exec(self):
+            self.name.setText("criada-gui")
+            self.memory.setValue(512)
+            return self.DialogCode.Accepted
+
+    monkeypatch.setattr(mw, "NewVMDialog", Prefilled)
+    h = harness().open()
+    trigger(h.window, "new")
+    wait_until(lambda: names_in_table(h.window) == ["criada-gui"])
+    assert h.warnings == []
+    assert svc.service.handle("vm.get", {"name": "criada-gui"})["memory_mb"] == 512
+
+
+def test_delete_dialog_requires_name_for_disk(qapp):
+    dialog = DeleteDialog("vm1")
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert ok.isEnabled() and not dialog.delete_disk()
+    dialog.also_disk.setChecked(True)
+    assert not ok.isEnabled()
+    dialog.confirm.setText("outra")
+    assert not ok.isEnabled()
+    dialog.confirm.setText(" vm1 ")
+    assert ok.isEnabled() and dialog.delete_disk()
+    dialog.also_disk.setChecked(False)
+    assert ok.isEnabled() and not dialog.delete_disk()

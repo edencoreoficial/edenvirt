@@ -159,3 +159,28 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** escolha outro nome, ou apague o disco antigo conferindo o caminho:
   `rm -r ~/.local/share/edenvm-manager/vms/<nome>`.
 - **Prevenção:** use `edenvm delete NOME --disk` quando não precisar mais do disco.
+
+## A GUI não abre: PySide6 ausente
+
+- **Sintoma:** `edenvm-gui: PySide6 não está instalado`.
+- **Causa raiz:** o `install.sh` foi rodado sem `--gui`, então o PySide6 não entrou no ambiente
+  virtual.
+- **Ação corretiva:** `./install.sh --gui`.
+- **Prevenção:** use `--gui` em toda instalação que precise da interface gráfica.
+
+## A GUI não abre: plugin xcb do Qt
+
+- **Sintoma:** `Could not load the Qt platform plugin "xcb"` (ou `xcb-cursor0`) ao rodar
+  `edenvm-gui`.
+- **Causa raiz:** falta uma biblioteca do sistema que o Qt usa. A mais comum é `libxcb-cursor0`.
+- **Ação corretiva:** `./install.sh --gui` instala a lista conhecida. Se a mensagem citar outro
+  nome, instale o pacote correspondente com `sudo apt-get install` e relate numa issue.
+- **Prevenção:** instale com `./install.sh --gui`.
+
+## A GUI mostra "Daemon indisponível"
+
+- **Sintoma:** a barra de status mostra "Daemon indisponível: ..." e a lista não atualiza.
+- **Causa raiz:** o `edenvmd` parou ou não subiu (as VMs continuam ligadas).
+- **Ação corretiva:** a GUI tenta subir o daemon de novo a cada poucos segundos. Se persistir,
+  veja `~/.local/state/edenvm-manager/edenvmd.out` e a seção "O daemon não está em execução".
+- **Prevenção:** não desative o início automático (`EDENVM_NO_AUTOSTART`) em quem usa a GUI.

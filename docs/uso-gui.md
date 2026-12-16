@@ -1,0 +1,73 @@
+# Uso da interface gráfica (edenvm-gui)
+
+A GUI é mais um cliente do daemon `edenvmd`, igual à CLI. Tudo o que ela faz passa pela mesma
+API, com as mesmas validações, e as VMs que você cria numa aparecem na outra.
+
+## Instalação
+
+```bash
+./install.sh --gui
+```
+
+A opção `--gui` instala, além do padrão, o PySide6 no ambiente virtual e as bibliotecas do
+sistema que o Qt precisa (pede `sudo` só para isso). Cria também o comando `edenvm-gui` em
+`~/.local/bin`. Sem `--gui`, o comando existe mas avisa que falta o PySide6.
+
+## Abrir
+
+Numa sessão com tela (desktop, ou área de trabalho remota):
+
+```bash
+edenvm-gui
+```
+
+A GUI recusa rodar como root e sem ambiente gráfico. Ela sobe o daemon sozinha, se preciso, e a
+barra de status mostra a versão do daemon e a aceleração em uso.
+
+## A janela
+
+- **Lista de VMs:** nome, sistema, memória, CPUs e estado. Atualiza a cada 3 segundos, então
+  mudanças feitas pela CLI aparecem sozinhas.
+- **Barra de ações:** só ficam ativas as ações que fazem sentido para o estado da VM
+  selecionada.
+
+| Estado | Ações liberadas |
+|---|---|
+| parada | Iniciar, Apagar, snapshots |
+| ligada | Desligar, Forçar desligamento, Pausar, Mostrar |
+| pausada | Retomar, Forçar desligamento |
+
+Durante uma operação em andamento, as ações daquela VM ficam desativadas até ela terminar.
+
+- **Detalhes:** configuração da VM selecionada (disco, rede, firmware, ISO).
+- **Snapshots:** criar, restaurar e apagar. Só com a VM desligada, porque o `qemu-img` recusa
+  alterar um disco em uso. Restaurar pede confirmação, pois substitui o estado atual do disco.
+
+## Nova VM
+
+O formulário valida enquanto você digita e só libera **Criar** quando tudo está correto: nome
+(1 a 32 caracteres entre a-z, 0-9, `-` e `_`), memória, CPUs, disco, ISO existente (opcional),
+firmware UEFI ou BIOS, e rede NAT ou bridge (a bridge pede o nome da interface). A validação
+repete a do daemon, que confere tudo de novo ao receber o pedido.
+
+## Mostrar (console gráfico)
+
+Abre o `remote-viewer` no socket SPICE da VM. Precisa do pacote `virt-viewer`. Fechar a janela
+do `remote-viewer` não desliga a VM. Por segurança, a GUI só abre o visualizador se o caminho do
+socket estiver dentro do diretório de runtime do seu usuário.
+
+## Desligar e Forçar desligamento
+
+**Desligar** envia o pedido ACPI e espera até 30 segundos. Se o sistema da VM ignorar, a GUI avisa
+e sugere **Forçar desligamento**, que pede confirmação porque equivale a tirar da tomada.
+
+## Apagar
+
+Por padrão o disco é mantido. Marcar "Apagar também o disco" pede que você digite o nome da VM,
+como na CLI (`--disk`).
+
+## Limites desta versão
+
+- O console gráfico abre numa janela do `remote-viewer`; ainda não é embutido.
+- Não há console serial na GUI; use `edenvm console NOME --serial`.
+- Não há edição de uma VM existente (memória, CPUs, rede); por enquanto, recrie a VM.

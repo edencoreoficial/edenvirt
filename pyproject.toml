@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "edenvm-manager"
-version = "0.2.1"
+version = "0.3.0.dev0"
 description = "Gerenciador de máquinas virtuais da EdenCore sobre QEMU/KVM"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -15,9 +15,10 @@ dependencies = []
 [project.scripts]
 edenvm = "edenvm_manager.cli.main:main"
 edenvmd = "edenvm_manager.daemon.__main__:main"
+edenvm-gui = "edenvm_manager.gui.app:main"
 
 [project.optional-dependencies]
-gui = ["PySide6>=6.6"]
+gui = ["PySide6-Essentials>=6.6"]
 dev = ["pytest", "ruff"]
 
 [tool.setuptools.packages.find]

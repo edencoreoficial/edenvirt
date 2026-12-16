@@ -5,6 +5,31 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo 0.3.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.3.md` no lab.
+
+### Adicionado
+- Interface gráfica `edenvm-gui` (PySide6), cliente do mesmo daemon da CLI: lista de VMs
+  atualizada sozinha, formulário único "Nova VM" com validação ao digitar, iniciar, desligar,
+  forçar desligamento (com confirmação), pausar, retomar, apagar (disco só com confirmação digitando
+  o nome), detalhes e snapshots (criar, restaurar, apagar, com a VM parada) e o botão "Mostrar", que
+  abre o `remote-viewer`.
+- `./install.sh --gui`: instala o PySide6 no ambiente virtual e as bibliotecas do sistema do Qt, e
+  cria o comando `edenvm-gui`. Sem a opção, nada muda para quem usa só a CLI.
+- Extra `gui` no `pyproject.toml` (`PySide6-Essentials`) e comando `edenvm-gui`, que avisa com
+  clareza se o PySide6 não estiver instalado.
+- Documentação: `docs/uso-gui.md` e `docs/roteiro-teste-lab-0.3.md`.
+
+### Segurança
+- A GUI roda sem root e se recusa a rodar como root ou sem ambiente gráfico.
+- O `remote-viewer` só é aberto se o caminho do socket SPICE informado pelo daemon for absoluto,
+  tiver só caracteres seguros e ficar dentro do diretório de runtime do usuário (links simbólicos
+  são resolvidos antes de conferir).
+- Erros inesperados nas chamadas ao daemon viram uma mensagem genérica na tela; o detalhe fica só
+  no log da aplicação.
+
+### Validado no lab
+- Console gráfico no `remote-viewer` (`edenvm console`): abre com o UEFI Shell numa sessão XFCE.
+
 ## [0.2.1] - 2026-12-15
 
 Testado em lab (Debian 13, KVM real): `--escape 'ctrl-\'` e `EDENVM_ESCAPE=ctrl-q` saem do console; `ctrl-[` é recusado.

@@ -1,0 +1,170 @@
+"""Regras da GUI que não dependem de Qt: ações por estado, validação e comandos externos.
+
+Segurança por Design
+- Privilégios: nenhum.
+- Arquivos sensíveis: nenhum acessado. Só confere se a ISO escolhida existe.
+- Mitigação: reaproveita as validações do núcleo antes de enviar ao daemon (que valida
+  de novo). O caminho do socket SPICE que o daemon informa só vira argumento do
+  remote-viewer se for absoluto, estiver dentro do diretório de runtime do usuário e
+  tiver só caracteres seguros. O programa externo é chamado com lista de argumentos,
+  sem shell.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import time
+from pathlib import Path
+from typing import Any
+
+from ..core import paths
+from ..core.errors import EdenVMError, ValidationError
+from ..core.validation import (
+    NETWORK_MODES,
+    OS_TYPES,
+    validate_choice,
+    validate_cpus,
+    validate_disk_gb,
+    validate_iface,
+    validate_memory_mb,
+    validate_name,
+    validate_snapshot_name,
+)
+
+STATE_LABELS = {
+    "stopped": "parada",
+    "running": "ligada",
+    "paused": "pausada",
+    "error": "erro",
+    "unknown": "desconhecido",
+}
+
+# Ações por estado. "snapshots" libera criar, restaurar e apagar (o daemon só aceita com a
+# VM parada). Estado "error" ou desconhecido não libera nada.
+_ACTIONS_BY_STATE: dict[str, frozenset[str]] = {
+    "stopped": frozenset({"start", "delete", "snapshots"}),
+    "running": frozenset({"stop", "force", "pause", "show"}),
+    "paused": frozenset({"resume", "force"}),
+}
+
+_SAFE_SOCKET_PATH = re.compile(r"^/[A-Za-z0-9_./-]+$")
+
+
+def state_label(state: str) -> str:
+    return STATE_LABELS.get(state, state)
+
+
+def available_actions(state: str, *, busy: bool = False) -> frozenset[str]:
+    """Ações liberadas para uma VM no estado dado. Com operação em andamento, nenhuma."""
+    if busy:
+        return frozenset()
+    return _ACTIONS_BY_STATE.get(state, frozenset())
+
+
+def validate_new_vm(
+    *,
+    name: str,
+    os_type: str,
+    memory_mb: int,
+    cpus: int,
+    disk_gb: int,
+    iso: str = "",
+    uefi: bool = True,
+    network_mode: str = "nat",
+    bridge: str = "",
+    existing_names: frozenset[str] | set[str] = frozenset(),
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Valida o formulário. Devolve (parâmetros para vm.create, erros por campo)."""
+    errors: dict[str, str] = {}
+    params: dict[str, Any] = {}
+
+    def check(field: str, fn: Any, *args: Any) -> Any:
+        try:
+            return fn(*args)
+        except ValidationError as exc:
+            errors[field] = str(exc)
+            return None
+
+    name = name.strip()
+    value = check("name", validate_name, name)
+    if value is not None and name in existing_names:
+        errors["name"] = f"já existe uma VM chamada '{name}'"
+    params["name"] = name
+    params["os_type"] = check("os_type", validate_choice, os_type, "sistema", OS_TYPES)
+    params["memory_mb"] = check("memory_mb", validate_memory_mb, memory_mb)
+    params["cpus"] = check("cpus", validate_cpus, cpus)
+    params["disk_gb"] = check("disk_gb", validate_disk_gb, disk_gb)
+    params["uefi"] = bool(uefi)
+    params["network_mode"] = check(
+        "network_mode", validate_choice, network_mode, "rede", NETWORK_MODES
+    )
+    if network_mode == "bridge":
+        bridge = bridge.strip()
+        params["bridge"] = check("bridge", validate_iface, bridge)
+    iso = iso.strip()
+    if iso:
+        path = Path(iso)
+        if not path.is_file():
+            errors["iso"] = f"ISO não encontrada: {iso}"
+        params["iso"] = os.path.abspath(iso)
+    return params, errors
+
+
+def validate_snapshot(name: str) -> str:
+    return validate_snapshot_name(name.strip())
+
+
+def default_snapshot_name(now: float | None = None) -> str:
+    return time.strftime("snap-%Y%m%d-%H%M", time.localtime(now))
+
+
+def describe_vm(info: dict[str, Any]) -> str:
+    """Texto de detalhes de uma VM (resposta de vm.get)."""
+    net = info["network"]
+    network = net["mode"] + (f" ({net['bridge']})" if net.get("bridge") else "")
+    lines = [
+        f"Nome:      {info['name']}",
+        f"Estado:    {state_label(info['state'])}",
+        f"Sistema:   {info['os_type']}",
+        f"Memória:   {info['memory_mb']} MB",
+        f"CPUs:      {info['cpus']}",
+        f"Firmware:  {'UEFI' if info['uefi'] else 'BIOS'}",
+        f"Disco:     {info['disk']['path']} ({info['disk']['size_gb']} GB)",
+        f"ISO:       {info.get('iso', '-')}",
+        f"Rede:      {network}, MAC {net['mac']}",
+    ]
+    return "\n".join(lines)
+
+
+def format_created(created_at: float) -> str:
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(created_at))
+
+
+def stop_error_hint(code: str, message: str) -> str:
+    """Acrescenta a dica de forçar quando o desligamento por ACPI foi ignorado."""
+    if code == "backend" and "não desligou" in message:
+        return f"{message}. Use 'Forçar desligamento' para cortar agora."
+    return message
+
+
+def spice_uri(socket_path: str) -> str:
+    """URI para o remote-viewer. Recusa caminho fora do runtime do usuário ou com
+    caractere que mudaria o sentido da URI."""
+    if not _SAFE_SOCKET_PATH.fullmatch(socket_path):
+        raise EdenVMError("caminho do socket SPICE com caractere inesperado; recusando")
+    real = os.path.realpath(socket_path)
+    base = os.path.realpath(paths.runtime_dir())
+    if os.path.commonpath([real, base]) != base:
+        raise EdenVMError("o socket SPICE está fora do diretório de runtime; recusando")
+    return f"spice+unix://{socket_path}"
+
+
+def viewer_command(socket_path: str) -> list[str]:
+    viewer = shutil.which("remote-viewer")
+    if viewer is None:
+        raise EdenVMError(
+            "remote-viewer não encontrado; instale com: sudo apt-get install virt-viewer"
+        )
+    return [viewer, spice_uri(socket_path)]

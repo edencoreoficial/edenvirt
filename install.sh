@@ -10,7 +10,11 @@
 # - Mitigação: não adiciona o usuário ao grupo kvm sozinho (mostra o comando),
 #   não baixa nada fora dos repositórios da distribuição e do projeto local.
 # - Rollback: apt-get remove dos pacotes listados, rm -rf do diretório do venv e
-#   rm ~/.local/bin/edenvm ~/.local/bin/edenvmd.
+#   rm ~/.local/bin/edenvm ~/.local/bin/edenvmd ~/.local/bin/edenvm-gui.
+#
+# Uso: ./install.sh [--gui]
+#   --gui  instala também a interface gráfica (PySide6 no ambiente virtual e as
+#          bibliotecas do sistema que o Qt precisa). Sem a opção, só CLI e daemon.
 #
 # Idempotente: pode ser executado quantas vezes quiser.
 
@@ -18,6 +22,8 @@ set -euo pipefail
 
 readonly APP="edenvm-manager"
 readonly REQUIRED_PACKAGES=(qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf virt-viewer python3 python3-venv)
+readonly GUI_PACKAGES=(libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 libdbus-1-3)
+WITH_GUI=0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
 readonly DATA_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/${APP}"
@@ -29,6 +35,20 @@ warn() { printf '[%s] AVISO: %s\n' "${APP}" "$*" >&2; }
 die() {
   printf '[%s] ERRO: %s\n' "${APP}" "$*" >&2
   exit 1
+}
+
+parse_args() {
+  local arg
+  for arg in "$@"; do
+    case "${arg}" in
+      --gui) WITH_GUI=1 ;;
+      -h | --help)
+        printf 'Uso: %s [--gui]\n' "$0"
+        exit 0
+        ;;
+      *) die "opção desconhecida: ${arg}. Uso: $0 [--gui]" ;;
+    esac
+  done
 }
 
 check_not_root() {
@@ -55,7 +75,11 @@ package_installed() {
 install_packages() {
   local missing=()
   local pkg
-  for pkg in "${REQUIRED_PACKAGES[@]}"; do
+  local wanted=("${REQUIRED_PACKAGES[@]}")
+  if ((WITH_GUI == 1)); then
+    wanted+=("${GUI_PACKAGES[@]}")
+  fi
+  for pkg in "${wanted[@]}"; do
     package_installed "${pkg}" || missing+=("${pkg}")
   done
 
@@ -78,21 +102,26 @@ setup_venv() {
     python3 -m venv "${VENV_DIR}"
   fi
 
-  log "instalando o ${APP} no ambiente virtual"
-  "${VENV_DIR}/bin/pip" install --quiet --upgrade "${SCRIPT_DIR}"
+  if ((WITH_GUI == 1)); then
+    log "instalando o ${APP} com a interface gráfica no ambiente virtual"
+    "${VENV_DIR}/bin/pip" install --quiet --upgrade "${SCRIPT_DIR}[gui]"
+  else
+    log "instalando o ${APP} no ambiente virtual"
+    "${VENV_DIR}/bin/pip" install --quiet --upgrade "${SCRIPT_DIR}"
+  fi
 }
 
 link_commands() {
   mkdir -p "${BIN_DIR}"
   local cmd
-  for cmd in edenvm edenvmd; do
+  for cmd in edenvm edenvmd edenvm-gui; do
     if [[ -e "${BIN_DIR}/${cmd}" && ! -L "${BIN_DIR}/${cmd}" ]]; then
       warn "${BIN_DIR}/${cmd} já existe e não é um link; não vou sobrescrever."
       continue
     fi
     ln -sfn "${VENV_DIR}/bin/${cmd}" "${BIN_DIR}/${cmd}"
   done
-  log "comandos edenvm e edenvmd em ${BIN_DIR}."
+  log "comandos edenvm, edenvmd e edenvm-gui em ${BIN_DIR}."
   if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
     warn "${BIN_DIR} não está no PATH. Adicione ao seu ~/.profile e abra uma nova sessão:"
     warn "  export PATH=\"\${HOME}/.local/bin:\${PATH}\""
@@ -113,6 +142,7 @@ check_kvm() {
 }
 
 main() {
+  parse_args "$@"
   check_not_root
   check_os
   install_packages
