@@ -5,7 +5,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Alvo 0.2.1. Só vira versão depois do passo 4.2 do roteiro de lab.
+## [0.2.1] - 2026-12-15
+
+Testado em lab (Debian 13, KVM real): `--escape 'ctrl-\'` e `EDENVM_ESCAPE=ctrl-q` saem do console; `ctrl-[` é recusado.
 
 ### Adicionado
 - `edenvm console --serial --escape TECLA` e variável `EDENVM_ESCAPE`: escolhem a tecla de saída

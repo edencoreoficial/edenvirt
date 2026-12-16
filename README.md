@@ -8,7 +8,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.2.0**: núcleo, backend, daemon `edenvmd` e CLI `edenvm`, testados em VM de lab
+Versão **0.2.1**: núcleo, backend, daemon `edenvmd` e CLI `edenvm`, testados em VM de lab
 Debian 13 com KVM real. Ainda não foram validados no lab o console gráfico (`remote-viewer`) e
 o exemplo de unidade systemd; o console serial foi. A GUI é a próxima etapa.
 
@@ -78,8 +78,9 @@ from edenvm_manager.core.models import VMConfig
 from edenvm_manager.core.store import VMStore
 
 settings = BackendSettings(accel="kvm", ovmf=find_ovmf())
-vm = VMConfig.create("debian13", "linux", 2048, 2, 20, data_root=paths.data_dir(),
-                     iso="/caminho/para/debian-13.iso")
+vm = VMConfig.create(
+    "debian13", "linux", 2048, 2, 20, data_root=paths.data_dir(), iso="/caminho/para/debian-13.iso"
+)
 VMStore(paths.config_dir()).save(vm)
 
 rt = VMRuntime.for_vm(vm.name, runtime_root=paths.runtime_dir(), data_root=paths.data_dir())
