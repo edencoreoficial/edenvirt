@@ -27,19 +27,23 @@ from ..core.validation import (
     MAX_MEMORY_MB,
     MIN_DISK_GB,
     MIN_MEMORY_MB,
-    NETWORK_MODES,
     OS_TYPES,
 )
 from .logic import validate_new_vm
 
 OS_LABELS = {"linux": "Linux", "windows": "Windows", "other": "Outro"}
-NETWORK_LABELS = {"nat": "NAT (padrão)", "bridge": "Bridge"}
+NETWORK_LABELS = {"nat": "NAT (padrão)", "tap": "Rede de laboratório (tap)"}
 
 
 class NewVMDialog(QDialog):
     """Formulário único de criação. O botão Criar só liga com tudo válido."""
 
-    def __init__(self, existing_names: set[str], parent: QWidget | None = None) -> None:
+    def __init__(
+        self,
+        existing_names: set[str],
+        parent: QWidget | None = None,
+        taps: list[str] | None = None,
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Nova VM")
         self.setMinimumWidth(460)
@@ -74,11 +78,16 @@ class NewVMDialog(QDialog):
         self.firmware.addItem("UEFI (padrão)", True)
         self.firmware.addItem("BIOS", False)
         self.network = QComboBox()
-        for key in NETWORK_MODES:
+        for key in NETWORK_LABELS:
             self.network.addItem(NETWORK_LABELS[key], key)
-        self.bridge = QLineEdit()
-        self.bridge.setPlaceholderText("nome da bridge, ex.: br0")
-        self.bridge.setEnabled(False)
+        self.tap = QComboBox()
+        self.tap.setEditable(True)
+        self.tap.addItems(taps or [])
+        self.tap.setCurrentIndex(0 if taps else -1)
+        self.tap.lineEdit().setPlaceholderText(
+            "tap do seu usuário" if taps else "nenhum tap: rode 'sudo edenvm-net setup'"
+        )
+        self.tap.setEnabled(False)
 
         form = QFormLayout()
         form.addRow("Nome", self.name)
@@ -89,7 +98,7 @@ class NewVMDialog(QDialog):
         form.addRow("ISO", iso_row)
         form.addRow("Firmware", self.firmware)
         form.addRow("Rede", self.network)
-        form.addRow("Bridge", self.bridge)
+        form.addRow("Tap", self.tap)
 
         self.message = QLabel()
         self.message.setWordWrap(True)
@@ -106,7 +115,7 @@ class NewVMDialog(QDialog):
         layout.addWidget(self.message)
         layout.addWidget(self.buttons)
 
-        for widget in (self.name, self.iso, self.bridge):
+        for widget in (self.name, self.iso, self.tap.lineEdit()):
             widget.textChanged.connect(self._revalidate)
         for spin in (self.memory, self.cpus, self.disk):
             spin.valueChanged.connect(self._revalidate)
@@ -122,7 +131,7 @@ class NewVMDialog(QDialog):
             self.iso.setText(path)
 
     def _on_network(self) -> None:
-        self.bridge.setEnabled(self.network.currentData() == "bridge")
+        self.tap.setEnabled(self.network.currentData() == "tap")
         self._revalidate()
 
     def _validate(self) -> tuple[dict[str, Any], dict[str, str]]:
@@ -135,7 +144,7 @@ class NewVMDialog(QDialog):
             iso=self.iso.text(),
             uefi=bool(self.firmware.currentData()),
             network_mode=self.network.currentData(),
-            bridge=self.bridge.text(),
+            tap=self.tap.currentText(),
             existing_names=self._existing,
         )
 

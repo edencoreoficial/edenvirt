@@ -62,19 +62,28 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** entre por login normal ou SSH direto como o usuário.
 - **Prevenção:** não rode o gerenciador via `su`/`sudo -u`.
 
-## Rede em bridge falha
+## Rede em modo tap falha
 
-- **Sintoma:** `bridge helper failed`, `failed to parse default acl file` ou "access denied by
-  acl file" no erro de início.
-- **Causa raiz:** o arquivo `/etc/qemu/bridge.conf` não existe, a bridge não está liberada
-  nele, a bridge não existe ou o helper não tem as permissões necessárias.
-- **Ação corretiva:** crie a bridge e libere só ela:
+- **Sintoma:** `o tap 'X' não existe`, `não é um tap` ou `não pertence ao seu usuário` ao ligar
+  a VM; ou `Device or resource busy` do QEMU.
+- **Causa raiz:** o tap não foi criado, é de outro usuário, ou já está em uso por outra VM
+  (cada tap atende um QEMU por vez).
+- **Ação corretiva:** crie a rede de laboratório e confira o tap do seu usuário:
   ```bash
-  echo 'allow br0' | sudo tee -a /etc/qemu/bridge.conf
+  ./install.sh --net
+  sudo edenvm-net setup
+  edenvm net
   ```
-  Confirme as permissões do helper com `ls -l /usr/lib/qemu/qemu-bridge-helper`.
-- **Prevenção:** libere somente as bridges necessárias. Uma lista permissiva no
-  `bridge.conf` deixa qualquer usuário do host plugar VMs nessa rede.
+  Para outra VM ao mesmo tempo: `sudo edenvm-net add-tap --tap tap-vm2`.
+- **Prevenção:** um tap por VM ligada. Veja [rede-tap.md](rede-tap.md).
+
+## VM em modo bridge antigo não inicia
+
+- **Sintoma:** `a VM usa o modo bridge antigo, que não funciona com o sandbox do QEMU`.
+- **Causa raiz:** o modo bridge dependia do `qemu-bridge-helper`, que não ganha privilégio sob
+  o sandbox (`failed to create tun device: Operation not permitted`).
+- **Ação corretiva:** recrie a VM com `--network tap --tap NOME` (veja [rede-tap.md](rede-tap.md)).
+- **Prevenção:** use sempre o modo tap para rede de laboratório.
 
 ## Configuração da VM corrompida
 

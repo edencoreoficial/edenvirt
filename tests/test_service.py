@@ -62,14 +62,32 @@ def test_create_refuses_existing_disk(svc, tmp_path):
     assert Path(info["disk"]["path"]).exists()
 
 
-def test_create_with_iso_and_bridge(svc, tmp_path):
+def test_create_with_iso_and_tap(svc, tmp_path):
     iso = tmp_path / "boot.iso"
     iso.write_bytes(b"iso")
     info = call(
         svc, "vm.create", name="vm2", os_type="windows", memory_mb=4096, cpus=4, disk_gb=40,
-        iso=str(iso), network_mode="bridge", bridge="br0", uefi=False,
+        iso=str(iso), network_mode="tap", tap="tap-lab", uefi=False,
     )  # fmt: skip
-    assert info["iso"] == str(iso) and info["network"]["bridge"] == "br0" and info["uefi"] is False
+    assert info["iso"] == str(iso) and info["network"]["tap"] == "tap-lab"
+    assert info["uefi"] is False
+
+
+def test_create_refuses_obsolete_bridge(svc):
+    with pytest.raises(ValidationError, match="--network tap"):
+        call(
+            svc, "vm.create", name="vm3", os_type="linux", memory_mb=1024, cpus=1, disk_gb=5,
+            network_mode="bridge", bridge="br0",
+        )  # fmt: skip
+
+
+def test_net_list_and_params(svc, monkeypatch, tmp_path):
+    from edenvm_manager.backend import nettap
+
+    monkeypatch.setattr(nettap, "SYSFS_NET", tmp_path)
+    assert call(svc, "net.list") == []
+    with pytest.raises(ValidationError, match="desconhecidos"):
+        call(svc, "net.list", x=1)
 
 
 def test_list_marks_corrupt_config_instead_of_failing(svc):

@@ -5,7 +5,8 @@ Segurança por Design
   via grupo "kvm". Nunca é executado por shell: a saída é uma lista de argumentos.
 - Arquivos sensíveis: disco, variáveis UEFI e sockets de controle (ver layout.py).
 - Mitigação: -nodefaults e -no-user-config reduzem a superfície; -sandbox ativa
-  seccomp (spawn=deny, exceto no modo bridge, que precisa do helper do QEMU);
+  seccomp completo (inclui spawn=deny) em todos os modos de rede; o modo tap
+  só abre um tap que o administrador já criou, sem helper e sem root;
   caminhos têm a vírgula duplicada como defesa extra, além da validação que já
   a rejeita; sockets sem ticket só existem em diretório 700 do próprio usuário.
 
@@ -66,11 +67,13 @@ def _esc(path: Path) -> str:
 def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> list[str]:
     windows = vm.os_type == "windows"
     cpu = "host" if settings.accel == "kvm" else "max"
-    bridge = vm.network.mode == "bridge"
+    if vm.network.mode == "bridge":
+        raise BackendError(
+            "a VM usa o modo bridge antigo, que não funciona com o sandbox do QEMU; "
+            "recrie-a com '--network tap --tap NOME' (veja docs/rede-tap.md)"
+        )
 
-    sandbox = "on,obsolete=deny,elevateprivileges=deny,resourcecontrol=deny"
-    if not bridge:
-        sandbox += ",spawn=deny"
+    sandbox = "on,obsolete=deny,elevateprivileges=deny,resourcecontrol=deny,spawn=deny"
 
     cmd: list[str] = [
         settings.qemu_binary,
@@ -116,8 +119,8 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
             "ide-cd,drive=cd0,bootindex=1",
         ]
 
-    if bridge:
-        netdev = f"bridge,id=net0,br={vm.network.bridge}"
+    if vm.network.mode == "tap":
+        netdev = f"tap,id=net0,ifname={vm.network.tap},script=no,downscript=no"
     else:
         netdev = "user,id=net0"
     nic = "e1000e" if windows else "virtio-net-pci"

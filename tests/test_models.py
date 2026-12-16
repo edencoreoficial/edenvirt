@@ -21,8 +21,34 @@ def test_create_defaults():
 
 
 def test_roundtrip_dict():
-    vm = make(iso="/srv/iso/debian.iso", network_mode="bridge", bridge="br0", uefi=False)
+    vm = make(iso="/srv/iso/debian.iso", network_mode="tap", tap="tap-lab", uefi=False)
     assert VMConfig.from_dict(vm.to_dict()) == vm
+    assert vm.network.to_dict()["tap"] == "tap-lab"
+
+
+def test_create_refuses_obsolete_bridge_mode():
+    with pytest.raises(ValidationError, match="modo tap|--network tap"):
+        make(network_mode="bridge", bridge="br0")
+
+
+def test_legacy_bridge_config_still_loads():
+    net = NetworkConfig.from_dict({"mode": "bridge", "bridge": "br0", "mac": "52:54:00:00:00:01"})
+    assert net.mode == "bridge" and net.bridge == "br0" and net.tap == ""
+
+
+@pytest.mark.parametrize(
+    "kw",
+    [
+        {"mode": "tap"},
+        {"mode": "tap", "tap": "tap lab"},
+        {"mode": "tap", "tap": "t0", "bridge": "br0"},
+        {"mode": "nat", "tap": "t0"},
+        {"mode": "bridge", "bridge": "br0", "tap": "t0"},
+    ],
+)
+def test_tap_mode_rules(kw):
+    with pytest.raises(ValidationError):
+        NetworkConfig(**kw)
 
 
 def test_mac_is_stable_across_roundtrip():
@@ -30,7 +56,7 @@ def test_mac_is_stable_across_roundtrip():
     assert VMConfig.from_dict(vm.to_dict()).network.mac == vm.network.mac
 
 
-def test_bridge_requires_interface():
+def test_legacy_bridge_requires_interface():
     with pytest.raises(ValidationError):
         NetworkConfig(mode="bridge")
     with pytest.raises(ValidationError):

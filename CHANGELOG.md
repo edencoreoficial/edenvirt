@@ -5,6 +5,47 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo 0.4.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.4.md` no lab.
+
+### Adicionado
+- Modo de rede `tap`: `edenvm create NOME --network tap --tap TAP`. O QEMU abre um tap que já é do
+  usuário, sem helper e sem root, com o sandbox completo (`spawn=deny` incluído).
+- `edenvm net` (e o método `net.list` do daemon): lista os taps do usuário e a bridge de cada um.
+- `edenvm-net` (`scripts/edenvm-net`): único componente que roda como root. `sudo edenvm-net setup`
+  cria uma bridge de laboratório isolada e um tap do usuário, de forma idempotente, e a rede volta
+  sozinha depois do boot (`edenvm-net.service`). Também `add-tap`, `list`, `remove` e `apply`.
+- `./install.sh --net`: instala o `edenvm-net` em `/usr/local/sbin` (root:root) e a unidade systemd.
+- Na GUI, "Rede de laboratório (tap)" com a lista dos taps do usuário.
+- Antes de iniciar, o `edenvm start` confere que o tap existe, é um tap e é do usuário, com a ação
+  corretiva na mensagem.
+- Documentação: `docs/rede-tap.md` e `docs/roteiro-teste-lab-0.4.md` (inclui a validação do ponteiro do mouse no console).
+
+### Corrigido
+- O modo `bridge` nunca funcionou com o sandbox do QEMU: o `no_new_privs` do `-sandbox on` impede o
+  `qemu-bridge-helper` de ganhar privilégio ("failed to create tun device: Operation not
+  permitted"), mesmo com setuid ou `cap_net_admin`. Achado no lab (Debian 13, KVM real). Criar VM
+  em modo bridge agora é recusado com a orientação de usar `tap`; VMs antigas em bridge continuam
+  carregando, mas o `start` explica a migração.
+- O sandbox agora é completo em todos os modos de rede (antes o modo bridge omitia `spawn=deny`).
+- O comando sugerido na barra de status da GUI para trocar o daemon agora também encontra o daemon
+  iniciado pelo systemd (`pkill -f 'edenvm_manager.daemon|bin/edenvmd'`).
+
+### Segurança
+- O `edenvm-net` valida nomes de interface, de usuário e CIDR com padrões estritos, lê o
+  `net.conf` sem `source` nem `eval` e o recusa se não for do root ou se outros puderem gravar,
+  faz backup antes de gravar, só mexe em interfaces que ele mesmo registrou, recusa dono root ou
+  UID de sistema e nunca coloca a placa física numa bridge. A opção `--conf` só vale com
+  `--dry-run`.
+
+### Validado no lab
+- Unidade systemd de usuário do daemon com `KillMode=process` (Debian 13, KVM real): `stop`,
+  `start`, `restart` e `kill -9` no daemon mantiveram a VM ligada com o mesmo processo QEMU, e o
+  `Restart=on-failure` subiu um daemon novo. Ver `docs/roteiro-teste-lab-0.3.1.md`.
+
+### Documentação
+- `docs/uso-cli.md`: unidade systemd validada, efeito do `KillMode=process` no `status` e aviso
+  sobre a CLI subir um daemon fora do systemd com o serviço parado.
+
 ## [0.3.0] - 2026-12-15
 
 Testada em VM de lab Debian 13 com KVM real, sessão XFCE por `xrdp` (detalhes em "Validado no lab").

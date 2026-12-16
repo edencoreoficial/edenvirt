@@ -1,0 +1,450 @@
+#!/usr/bin/env bash
+# edenvm-net: prepara redes de laboratório (bridge isolada e taps) para o edenvm-manager.
+#
+# Segurança por Design
+# - Privilégios: precisa de root, e só para isto. O daemon, a CLI, a GUI e o QEMU
+#   continuam sem root. Depois do `setup`, o QEMU apenas abre um tap que já é do seu
+#   usuário, com o sandbox completo. Instalado por `./install.sh --net` em
+#   /usr/local/sbin (root:root, 0755), fora de qualquer pasta que o usuário possa
+#   alterar. NUNCA rode este script com sudo a partir de uma pasta gravável por
+#   outras pessoas: quem pudesse alterá-lo ganharia root.
+# - Arquivos sensíveis: /etc/edenvm-manager/net.conf (root, 0644), lido linha a linha,
+#   sem `source` nem `eval`, e recusado se não pertencer ao root ou se outros puderem
+#   gravar nele. Cada alteração faz backup em net.conf.bak antes de gravar.
+# - Mitigação: nomes de interface, de usuário e CIDR são validados por padrão estrito
+#   antes de qualquer comando `ip`; os comandos recebem argumentos separados (sem
+#   shell). Só mexe em interfaces que ele mesmo registrou no net.conf e recusa nome de
+#   interface que já exista sem ser dele. Recusa dono root ou UID de sistema. Nunca
+#   coloca a placa física numa bridge (isso derrubaria o SSH). Não abre portas nem
+#   ativa roteamento ou NAT.
+# - Rollback: `edenvm-net remove --tap NOME` e `edenvm-net remove --bridge NOME`;
+#   `systemctl disable edenvm-net.service`; restaurar /etc/edenvm-manager/net.conf.bak.
+#
+# Uso:
+#   edenvm-net setup [--user USUARIO] [--bridge BR] [--tap TAP] [--ip CIDR]
+#   edenvm-net add-tap [--user USUARIO] [--bridge BR] --tap TAP
+#   edenvm-net list
+#   edenvm-net remove --tap TAP | --bridge BR
+#   edenvm-net apply            recria o que está no net.conf (usado no boot)
+#   Opções globais: --dry-run (só mostra os comandos), -h/--help.
+#
+# Idempotente: pode ser executado quantas vezes quiser.
+
+set -euo pipefail
+umask 022
+
+readonly PROG="edenvm-net"
+readonly DEFAULT_CONF="/etc/edenvm-manager/net.conf"
+readonly DEFAULT_BRIDGE="br-eden"
+readonly DEFAULT_TAP="tap-eden"
+readonly IFACE_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$'
+readonly USER_RE='^[a-z_][a-z0-9_-]{0,31}$'
+readonly CIDR_RE='^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/([0-9]{1,2})$'
+readonly MIN_UID=1000
+
+DRY_RUN=0
+CONF="${DEFAULT_CONF}"
+
+log() { printf '[%s] %s\n' "${PROG}" "$*"; }
+die() {
+  printf '[%s] ERRO: %s\n' "${PROG}" "$*" >&2
+  exit 1
+}
+
+usage() {
+  cat <<EOF
+Uso:
+  ${PROG} setup [--user USUARIO] [--bridge BR] [--tap TAP] [--ip CIDR]
+  ${PROG} add-tap [--user USUARIO] [--bridge BR] --tap TAP
+  ${PROG} list
+  ${PROG} remove --tap TAP | --bridge BR
+  ${PROG} apply
+Opções globais: --dry-run (só mostra os comandos), -h/--help
+
+setup cria a bridge de laboratório (isolada, sem placa física) e um tap do seu usuário.
+Padrões: bridge ${DEFAULT_BRIDGE}, tap ${DEFAULT_TAP}, usuário = quem rodou o sudo.
+Depois, como usuário comum: edenvm net
+EOF
+}
+
+# ---- validação ------------------------------------------------------------
+valid_iface() { [[ "$1" =~ ${IFACE_RE} ]]; }
+
+valid_cidr() {
+  local value="$1" i
+  [[ "${value}" =~ ${CIDR_RE} ]] || return 1
+  for i in 1 2 3 4; do
+    ((10#${BASH_REMATCH[i]} <= 255)) || return 1
+  done
+  ((10#${BASH_REMATCH[1]} != 0 && 10#${BASH_REMATCH[1]} != 127)) || return 1
+  ((10#${BASH_REMATCH[5]} >= 8 && 10#${BASH_REMATCH[5]} <= 30)) || return 1
+}
+
+check_user() {
+  local name="$1" uid
+  [[ "${name}" =~ ${USER_RE} ]] || die "nome de usuário inválido: '${name}'"
+  uid="$(id -u -- "${name}" 2>/dev/null)" || die "o usuário '${name}' não existe"
+  ((uid != 0)) || die "recuso criar tap para o root: use um usuário comum"
+  ((uid >= MIN_UID)) || die "recuso usuário de sistema (UID ${uid} < ${MIN_UID})"
+}
+
+require_root() {
+  if ((DRY_RUN)); then
+    return 0
+  fi
+  [[ "$(id -u)" -eq 0 ]] || die "precisa de root: rode com sudo"
+  command -v ip >/dev/null 2>&1 || die "comando 'ip' não encontrado: instale o pacote iproute2"
+}
+
+# ---- execução dos comandos ----------------------------------------------
+run() {
+  if ((DRY_RUN)); then
+    printf '+ %s\n' "$*"
+  else
+    "$@"
+  fi
+}
+
+iface_exists() {
+  # Em --dry-run não há estado real: considera que a interface não existe.
+  ((DRY_RUN)) && return 1
+  ip link show dev "$1" >/dev/null 2>&1
+}
+
+# ---- net.conf ---------------------------------------------------------------
+# Linhas:  bridge NOME CIDR|-      tap NOME USUARIO BRIDGE
+declare -a BRIDGES=() TAPS=()
+
+check_conf_file() {
+  [[ -e "${CONF}" ]] || return 0
+  ((DRY_RUN)) && return 0
+  local owner mode
+  owner="$(stat -c '%u' -- "${CONF}")"
+  mode="$(stat -c '%a' -- "${CONF}")"
+  [[ "${owner}" == "0" ]] || die "${CONF} não pertence ao root; recuso ler"
+  ((8#${mode} & 8#022)) && die "${CONF} é gravável por outros (modo ${mode}); recuso ler"
+  return 0
+}
+
+load_conf() {
+  BRIDGES=()
+  TAPS=()
+  [[ -e "${CONF}" ]] || return 0
+  check_conf_file
+  local kind a b c extra line_no=0
+  while read -r kind a b c extra || [[ -n "${kind:-}" ]]; do
+    line_no=$((line_no + 1))
+    [[ -z "${kind:-}" || "${kind}" == \#* ]] && continue
+    [[ -z "${extra:-}" ]] || die "${CONF}:${line_no}: campos demais"
+    case "${kind}" in
+      bridge)
+        valid_iface "${a:-}" || die "${CONF}:${line_no}: nome de bridge inválido"
+        if [[ "${b:-}" != "-" ]]; then
+          valid_cidr "${b:-}" || die "${CONF}:${line_no}: CIDR inválido"
+        fi
+        [[ -z "${c:-}" ]] || die "${CONF}:${line_no}: campos demais"
+        BRIDGES+=("${a} ${b}")
+        ;;
+      tap)
+        valid_iface "${a:-}" || die "${CONF}:${line_no}: nome de tap inválido"
+        [[ "${b:-}" =~ ${USER_RE} ]] || die "${CONF}:${line_no}: usuário inválido"
+        valid_iface "${c:-}" || die "${CONF}:${line_no}: nome de bridge inválido"
+        TAPS+=("${a} ${b} ${c}")
+        ;;
+      *) die "${CONF}:${line_no}: tipo de linha desconhecido" ;;
+    esac
+  done <"${CONF}"
+}
+
+save_conf() {
+  local dir tmp
+  dir="$(dirname -- "${CONF}")"
+  if ((DRY_RUN)); then
+    log "(dry-run) gravaria ${CONF}:"
+    print_conf | sed 's/^/    /'
+    return 0
+  fi
+  mkdir -p -- "${dir}"
+  chmod 755 -- "${dir}"
+  if [[ -e "${CONF}" ]]; then
+    cp -p -- "${CONF}" "${CONF}.bak"
+  fi
+  tmp="$(mktemp -- "${dir}/.net.conf.XXXXXX")"
+  print_conf >"${tmp}"
+  chmod 644 -- "${tmp}"
+  chown 0:0 -- "${tmp}"
+  mv -f -- "${tmp}" "${CONF}"
+}
+
+print_conf() {
+  local entry
+  printf '# Gerado pelo edenvm-net. Não edite à mão.\n'
+  for entry in "${BRIDGES[@]}"; do printf 'bridge %s\n' "${entry}"; done
+  for entry in "${TAPS[@]}"; do printf 'tap %s\n' "${entry}"; done
+}
+
+has_bridge() {
+  local entry
+  for entry in "${BRIDGES[@]}"; do
+    [[ "${entry%% *}" == "$1" ]] && return 0
+  done
+  return 1
+}
+
+has_tap() {
+  local entry
+  for entry in "${TAPS[@]}"; do
+    [[ "${entry%% *}" == "$1" ]] && return 0
+  done
+  return 1
+}
+
+drop_bridge() {
+  local entry keep=()
+  for entry in "${BRIDGES[@]}"; do
+    [[ "${entry%% *}" == "$1" ]] || keep+=("${entry}")
+  done
+  BRIDGES=("${keep[@]}")
+}
+
+drop_tap() {
+  local entry keep=()
+  for entry in "${TAPS[@]}"; do
+    [[ "${entry%% *}" == "$1" ]] || keep+=("${entry}")
+  done
+  TAPS=("${keep[@]}")
+}
+
+# ---- ações sobre a rede -----------------------------------------------------
+ensure_bridge() {
+  local name="$1" cidr="$2"
+  if ! iface_exists "${name}"; then
+    run ip link add name "${name}" type bridge
+  fi
+  if [[ "${cidr}" != "-" ]]; then
+    if ((DRY_RUN)) || ! ip -o addr show dev "${name}" | grep -qF -- " ${cidr} "; then
+      run ip addr add "${cidr}" dev "${name}"
+    fi
+  fi
+  run ip link set dev "${name}" up
+}
+
+ensure_tap() {
+  local name="$1" user="$2" bridge="$3"
+  if ! iface_exists "${name}"; then
+    run ip tuntap add dev "${name}" mode tap user "${user}"
+  fi
+  if iface_exists "${bridge}" || ((DRY_RUN)); then
+    run ip link set dev "${name}" master "${bridge}"
+  else
+    log "AVISO: a bridge '${bridge}' não existe; o tap '${name}' ficou sem bridge"
+  fi
+  run ip link set dev "${name}" up
+}
+
+apply_all() {
+  local entry name cidr user bridge
+  for entry in "${BRIDGES[@]}"; do
+    read -r name cidr <<<"${entry}"
+    ensure_bridge "${name}" "${cidr}"
+  done
+  for entry in "${TAPS[@]}"; do
+    read -r name user bridge <<<"${entry}"
+    check_user "${user}"
+    ensure_tap "${name}" "${user}" "${bridge}"
+  done
+}
+
+refuse_foreign() {
+  # Recusa tocar numa interface que existe e não foi registrada por este script.
+  local kind="$1" name="$2"
+  if iface_exists "${name}"; then
+    if [[ "${kind}" == "bridge" ]] && has_bridge "${name}"; then return 0; fi
+    if [[ "${kind}" == "tap" ]] && has_tap "${name}"; then return 0; fi
+    die "a interface '${name}' já existe e não foi criada pelo ${PROG}; escolha outro nome"
+  fi
+}
+
+# ---- comandos -------------------------------------------------------------
+default_user() {
+  local candidate="${SUDO_USER:-}"
+  [[ -n "${candidate}" ]] || die "não sei para qual usuário criar o tap: use --user USUARIO"
+  printf '%s\n' "${candidate}"
+}
+
+parse_opts() {
+  # Preenche OPT_USER, OPT_BRIDGE, OPT_TAP e OPT_IP.
+  OPT_USER="" OPT_BRIDGE="" OPT_TAP="" OPT_IP=""
+  while (($#)); do
+    case "$1" in
+      --user | --bridge | --tap | --ip)
+        (($# >= 2)) || die "a opção $1 precisa de um valor"
+        [[ -n "$2" ]] || die "a opção $1 não aceita valor vazio"
+        case "$1" in
+          --user) OPT_USER="$2" ;;
+          --bridge) OPT_BRIDGE="$2" ;;
+          --tap) OPT_TAP="$2" ;;
+          --ip) OPT_IP="$2" ;;
+        esac
+        shift 2
+        ;;
+      *) die "opção desconhecida: $1" ;;
+    esac
+  done
+}
+
+cmd_setup() {
+  parse_opts "$@"
+  local user="${OPT_USER:-}" bridge="${OPT_BRIDGE:-${DEFAULT_BRIDGE}}"
+  local tap="${OPT_TAP:-${DEFAULT_TAP}}" cidr="${OPT_IP:--}"
+  [[ -n "${user}" ]] || user="$(default_user)"
+  check_user "${user}"
+  valid_iface "${bridge}" || die "nome de bridge inválido: '${bridge}'"
+  valid_iface "${tap}" || die "nome de tap inválido: '${tap}'"
+  [[ "${bridge}" != "${tap}" ]] || die "a bridge e o tap precisam ter nomes diferentes"
+  if [[ "${cidr}" != "-" ]]; then
+    valid_cidr "${cidr}" || die "CIDR inválido: '${cidr}' (exemplo: 10.99.0.1/24)"
+  fi
+  require_root
+  load_conf
+  refuse_foreign bridge "${bridge}"
+  refuse_foreign tap "${tap}"
+  has_bridge "${bridge}" || BRIDGES+=("${bridge} ${cidr}")
+  has_tap "${tap}" || TAPS+=("${tap} ${user} ${bridge}")
+  save_conf
+  apply_all
+  enable_unit
+  log "pronto: bridge '${bridge}' e tap '${tap}' do usuário '${user}'."
+  log "Agora, como usuário comum: edenvm net"
+  log "Crie a VM com: edenvm create NOME --network tap --tap ${tap}"
+}
+
+cmd_add_tap() {
+  parse_opts "$@"
+  local user="${OPT_USER:-}" bridge="${OPT_BRIDGE:-${DEFAULT_BRIDGE}}" tap="${OPT_TAP:-}"
+  [[ -n "${tap}" ]] || die "informe o tap com --tap NOME"
+  [[ -n "${user}" ]] || user="$(default_user)"
+  check_user "${user}"
+  valid_iface "${bridge}" || die "nome de bridge inválido: '${bridge}'"
+  valid_iface "${tap}" || die "nome de tap inválido: '${tap}'"
+  require_root
+  load_conf
+  refuse_foreign tap "${tap}"
+  has_tap "${tap}" || TAPS+=("${tap} ${user} ${bridge}")
+  save_conf
+  apply_all
+  enable_unit
+  log "tap '${tap}' do usuário '${user}' ligado à bridge '${bridge}'."
+}
+
+cmd_list() {
+  load_conf
+  local entry name cidr user bridge state
+  if ((${#BRIDGES[@]} + ${#TAPS[@]} == 0)); then
+    log "nada configurado. Rode: sudo ${PROG} setup"
+    return 0
+  fi
+  for entry in "${BRIDGES[@]}"; do
+    read -r name cidr <<<"${entry}"
+    state="ausente"
+    iface_exists "${name}" && state="ativa"
+    printf 'bridge %-16s ip %-18s %s\n' "${name}" "${cidr}" "${state}"
+  done
+  for entry in "${TAPS[@]}"; do
+    read -r name user bridge <<<"${entry}"
+    state="ausente"
+    iface_exists "${name}" && state="ativo"
+    printf 'tap    %-16s usuário %-12s bridge %-12s %s\n' "${name}" "${user}" "${bridge}" "${state}"
+  done
+}
+
+cmd_remove() {
+  parse_opts "$@"
+  local tap="${OPT_TAP:-}" bridge="${OPT_BRIDGE:-}" entry
+  [[ -n "${tap}" || -n "${bridge}" ]] || die "informe --tap NOME ou --bridge NOME"
+  [[ -z "${tap}" || -z "${bridge}" ]] || die "remova um de cada vez: --tap ou --bridge"
+  require_root
+  load_conf
+  if [[ -n "${tap}" ]]; then
+    valid_iface "${tap}" || die "nome de tap inválido: '${tap}'"
+    has_tap "${tap}" || die "o tap '${tap}' não foi criado pelo ${PROG}; não vou removê-lo"
+    if iface_exists "${tap}"; then
+      run ip tuntap del dev "${tap}" mode tap
+    fi
+    drop_tap "${tap}"
+    save_conf
+    log "tap '${tap}' removido."
+  else
+    valid_iface "${bridge}" || die "nome de bridge inválido: '${bridge}'"
+    has_bridge "${bridge}" || die "a bridge '${bridge}' não foi criada pelo ${PROG}; não vou removê-la"
+    for entry in "${TAPS[@]}"; do
+      [[ "${entry##* }" == "${bridge}" ]] && die "ainda há taps na bridge '${bridge}': remova-os antes (edenvm-net list)"
+    done
+    if iface_exists "${bridge}"; then
+      run ip link delete dev "${bridge}" type bridge
+    fi
+    drop_bridge "${bridge}"
+    save_conf
+    log "bridge '${bridge}' removida."
+  fi
+}
+
+cmd_apply() {
+  require_root
+  load_conf
+  apply_all
+}
+
+enable_unit() {
+  ((DRY_RUN)) && return 0
+  if command -v systemctl >/dev/null 2>&1 && [[ -e /etc/systemd/system/edenvm-net.service ]]; then
+    systemctl enable edenvm-net.service >/dev/null 2>&1 || log "AVISO: não consegui ativar edenvm-net.service"
+  else
+    log "AVISO: unidade edenvm-net.service não instalada; a rede não volta sozinha após o boot (rode ./install.sh --net)"
+  fi
+}
+
+main() {
+  local args=() cmd=""
+  while (($#)); do
+    case "$1" in
+      --dry-run)
+        DRY_RUN=1
+        shift
+        ;;
+      --conf)
+        (($# >= 2)) || die "a opção --conf precisa de um valor"
+        CONF="$2"
+        shift 2
+        ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      *)
+        args+=("$1")
+        shift
+        ;;
+    esac
+  done
+  # --conf só vale com --dry-run: uma variável de ambiente ou opção nunca pode
+  # redirecionar um script rodando como root para outro arquivo.
+  if [[ "${CONF}" != "${DEFAULT_CONF}" ]] && ((!DRY_RUN)); then
+    die "--conf só é aceito junto com --dry-run"
+  fi
+  [[ ${#args[@]} -ge 1 ]] || {
+    usage >&2
+    exit 1
+  }
+  cmd="${args[0]}"
+  case "${cmd}" in
+    setup) cmd_setup "${args[@]:1}" ;;
+    add-tap) cmd_add_tap "${args[@]:1}" ;;
+    list) cmd_list ;;
+    remove) cmd_remove "${args[@]:1}" ;;
+    apply) cmd_apply ;;
+    *) die "comando desconhecido: ${cmd}. Use --help" ;;
+  esac
+}
+
+main "$@"

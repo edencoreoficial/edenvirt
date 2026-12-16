@@ -73,7 +73,7 @@ def validate_new_vm(
     iso: str = "",
     uefi: bool = True,
     network_mode: str = "nat",
-    bridge: str = "",
+    tap: str = "",
     existing_names: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Valida o formulário. Devolve (parâmetros para vm.create, erros por campo)."""
@@ -101,8 +101,13 @@ def validate_new_vm(
         "network_mode", validate_choice, network_mode, "rede", NETWORK_MODES
     )
     if network_mode == "bridge":
-        bridge = bridge.strip()
-        params["bridge"] = check("bridge", validate_iface, bridge)
+        errors["network_mode"] = "o modo bridge foi substituído pelo modo tap"
+    elif network_mode == "tap":
+        tap = tap.strip()
+        if not tap:
+            errors["tap"] = "escolha um tap (crie com 'sudo edenvm-net setup')"
+        else:
+            params["tap"] = check("tap", validate_iface, tap)
     iso = iso.strip()
     if iso:
         path = Path(iso)
@@ -123,7 +128,8 @@ def default_snapshot_name(now: float | None = None) -> str:
 def describe_vm(info: dict[str, Any]) -> str:
     """Texto de detalhes de uma VM (resposta de vm.get)."""
     net = info["network"]
-    network = net["mode"] + (f" ({net['bridge']})" if net.get("bridge") else "")
+    extra = net.get("tap") or net.get("bridge")
+    network = net["mode"] + (f" ({extra})" if extra else "")
     lines = [
         f"Nome:      {info['name']}",
         f"Estado:    {state_label(info['state'])}",
@@ -156,7 +162,7 @@ def daemon_summary(info: dict[str, Any], gui_version: str) -> str:
     if info["version"] != gui_version:
         text += (
             f"  |  AVISO: o daemon é de outra versão que a GUI ({gui_version}). "
-            "Para trocar: pkill -f edenvm_manager.daemon (as VMs não são afetadas)"
+            "Para trocar: pkill -f 'edenvm_manager.daemon|bin/edenvmd' (as VMs não são afetadas)"
         )
     return text
 

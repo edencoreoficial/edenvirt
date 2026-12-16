@@ -426,14 +426,16 @@ def test_new_vm_dialog_enables_create_only_when_valid(qapp):
     assert params["uefi"] is True and params["network_mode"] == "nat"
 
 
-def test_new_vm_dialog_bridge_and_iso(qapp, tmp_path):
-    dialog = NewVMDialog(set())
+def test_new_vm_dialog_tap_and_iso(qapp, tmp_path):
+    dialog = NewVMDialog(set(), None, ["tap-lab", "tap-b"])
     ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
     dialog.name.setText("vm-b")
-    assert not dialog.bridge.isEnabled()
+    assert not dialog.tap.isEnabled()
     dialog.network.setCurrentIndex(1)
-    assert dialog.bridge.isEnabled() and not ok.isEnabled()
-    dialog.bridge.setText("br0")
+    assert dialog.tap.isEnabled() and dialog.tap.currentText() == "tap-lab" and ok.isEnabled()
+    dialog.tap.setEditText("")
+    assert not ok.isEnabled()
+    dialog.tap.setEditText("tap-b")
     assert ok.isEnabled()
     dialog.iso.setText(str(tmp_path / "faltando.iso"))
     assert not ok.isEnabled() and "ISO não encontrada" in dialog.message.text()
@@ -442,7 +444,7 @@ def test_new_vm_dialog_bridge_and_iso(qapp, tmp_path):
     dialog.iso.setText(str(iso))
     dialog.firmware.setCurrentIndex(1)
     params = dialog.params()
-    assert params["bridge"] == "br0" and params["iso"] == str(iso) and params["uefi"] is False
+    assert params["tap"] == "tap-b" and params["iso"] == str(iso) and params["uefi"] is False
 
 
 def test_new_vm_dialog_params_refuses_invalid(qapp):

@@ -6,15 +6,20 @@
 #   se faltar pacote. O script recusa rodar como root.
 # - Arquivos sensíveis: cria ~/.local/share/edenvm-manager (modo 700) com o
 #   ambiente virtual Python e links simbólicos edenvm e edenvmd em ~/.local/bin.
-#   Não altera /etc, grupos nem serviços.
+#   Sem --net, não altera /etc, grupos nem serviços.
 # - Mitigação: não adiciona o usuário ao grupo kvm sozinho (mostra o comando),
 #   não baixa nada fora dos repositórios da distribuição e do projeto local.
 # - Rollback: apt-get remove dos pacotes listados, rm -rf do diretório do venv e
 #   rm ~/.local/bin/edenvm ~/.local/bin/edenvmd ~/.local/bin/edenvm-gui.
 #
-# Uso: ./install.sh [--gui]
+# Uso: ./install.sh [--gui] [--net]
 #   --gui  instala também a interface gráfica (PySide6 no ambiente virtual e as
 #          bibliotecas do sistema que o Qt precisa). Sem a opção, só CLI e daemon.
+#   --net  instala o `edenvm-net` (rede de laboratório com tap) em /usr/local/sbin
+#          (root:root, 0755) e a unidade edenvm-net.service em /etc/systemd/system,
+#          com sudo, só para copiar esses dois arquivos. A unidade não é ativada aqui:
+#          o `sudo edenvm-net setup` a ativa. Rollback: sudo rm /usr/local/sbin/edenvm-net
+#          /etc/systemd/system/edenvm-net.service e sudo systemctl daemon-reload.
 #
 # Idempotente: pode ser executado quantas vezes quiser.
 
@@ -24,6 +29,7 @@ readonly APP="edenvm-manager"
 readonly REQUIRED_PACKAGES=(qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf virt-viewer python3 python3-venv)
 readonly GUI_PACKAGES=(libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 libdbus-1-3)
 WITH_GUI=0
+WITH_NET=0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly SCRIPT_DIR
 readonly DATA_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/${APP}"
@@ -42,11 +48,12 @@ parse_args() {
   for arg in "$@"; do
     case "${arg}" in
       --gui) WITH_GUI=1 ;;
+      --net) WITH_NET=1 ;;
       -h | --help)
-        printf 'Uso: %s [--gui]\n' "$0"
+        printf 'Uso: %s [--gui] [--net]\n' "$0"
         exit 0
         ;;
-      *) die "opção desconhecida: ${arg}. Uso: $0 [--gui]" ;;
+      *) die "opção desconhecida: ${arg}. Uso: $0 [--gui] [--net]" ;;
     esac
   done
 }
@@ -141,6 +148,23 @@ check_kvm() {
   log "acesso ao KVM confirmado."
 }
 
+install_net() {
+  [[ "${WITH_NET}" -eq 1 ]] || return 0
+  local script="${SCRIPT_DIR}/scripts/edenvm-net"
+  local unit="${SCRIPT_DIR}/packaging/edenvm-net.service"
+  [[ -f "${script}" && -f "${unit}" ]] || die "arquivos do edenvm-net não encontrados em ${SCRIPT_DIR}"
+  command -v sudo >/dev/null 2>&1 || die "preciso do sudo para instalar o edenvm-net"
+  if ! command -v ip >/dev/null 2>&1; then
+    log "instalando iproute2 (comando 'ip')..."
+    sudo apt-get install -y iproute2
+  fi
+  log "instalando edenvm-net em /usr/local/sbin (root:root) e a unidade systemd..."
+  sudo install -m 0755 -o root -g root "${script}" /usr/local/sbin/edenvm-net
+  sudo install -m 0644 -o root -g root "${unit}" /etc/systemd/system/edenvm-net.service
+  sudo systemctl daemon-reload
+  log "edenvm-net instalado. Para criar a rede de laboratório: sudo edenvm-net setup"
+}
+
 main() {
   parse_args "$@"
   check_not_root
@@ -149,6 +173,7 @@ main() {
   setup_venv
   link_commands
   check_kvm
+  install_net
   log "instalação concluída."
 }
 

@@ -307,3 +307,30 @@ def test_autostart_can_be_disabled(tmp_path, monkeypatch):
             ensure_daemon()
     finally:
         subprocess.run(["rm", "-rf", str(run_root)], check=False)  # noqa: S603, S607
+
+
+def test_net_lists_taps_or_explains(edenvm, monkeypatch, tmp_path):
+    from edenvm_manager.backend import nettap
+
+    monkeypatch.setattr(nettap, "SYSFS_NET", tmp_path)
+    code, out, _ = edenvm("net")
+    assert code == 0 and "edenvm-net setup" in out
+    d = tmp_path / "tap-lab"
+    d.mkdir()
+    (d / "tun_flags").write_text("0x1002\n")
+    (d / "owner").write_text(f"{os.getuid()}\n")
+    code, out, _ = edenvm("net")
+    assert code == 0 and "tap-lab" in out and "TAP" in out
+    code, out, _ = edenvm("net", "--json")
+    assert json.loads(out) == [{"name": "tap-lab", "bridge": ""}]
+
+
+def test_create_with_tap_and_obsolete_bridge(edenvm):
+    code, out, _ = edenvm("create", "vm-tap", "--network", "tap", "--tap", "tap-lab", "--disk", "5")
+    assert code == 0
+    code, out, _ = edenvm("show", "vm-tap")
+    assert "tap (tap-lab)" in out
+    code, _, err = edenvm(
+        "create", "vm-br", "--network", "bridge", "--bridge", "br0", "--disk", "5"
+    )
+    assert code == 1 and "--network tap" in err

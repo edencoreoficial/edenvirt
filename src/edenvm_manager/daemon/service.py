@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import __version__
-from ..backend import disk, runtime
+from ..backend import disk, nettap, runtime
 from ..backend.layout import VMRuntime
 from ..backend.qemu import BackendSettings, find_ovmf
 from ..core.errors import BackendError, EdenVMError, StoreError, ValidationError
@@ -80,6 +80,7 @@ class VMService:
         self._methods: dict[str, Callable[[dict[str, Any]], Any]] = {
             "hello": self._hello,
             "vm.list": self._list,
+            "net.list": self._net_list,
             "vm.get": self._get,
             "vm.create": self._create,
             "vm.delete": self._delete,
@@ -162,6 +163,10 @@ class VMService:
             )
         return items
 
+    def _net_list(self, params: dict[str, Any]) -> list[dict[str, Any]]:
+        _only(params, set())
+        return nettap.list_taps(os.getuid())
+
     def _get(self, params: dict[str, Any]) -> dict[str, Any]:
         vm, rt = self._load(params, {"name"})
         return self._describe(vm, runtime.status(rt))
@@ -180,6 +185,7 @@ class VMService:
             "iso",
             "network_mode",
             "bridge",
+            "tap",
             "uefi",
         }
         _only(params, allowed, {"name", "os_type", "memory_mb", "cpus", "disk_gb"})
@@ -203,6 +209,7 @@ class VMService:
                 iso=iso,
                 network_mode=params.get("network_mode", "nat"),
                 bridge=params.get("bridge", ""),
+                tap=params.get("tap", ""),
                 uefi=uefi,
             )
             if vm.disk.path.exists():

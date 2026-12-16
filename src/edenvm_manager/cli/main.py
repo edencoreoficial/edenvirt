@@ -123,7 +123,9 @@ def cmd_show(client: Client, args: argparse.Namespace) -> int:
     print(f"Firmware:  {'UEFI' if info['uefi'] else 'BIOS'}")
     print(f"Disco:     {info['disk']['path']} ({info['disk']['size_gb']} GB)")
     print(f"ISO:       {info.get('iso', '-')}")
-    rede = net["mode"] + (f" ({net['bridge']})" if net.get("bridge") else "")
+    rede = net["mode"] + (
+        f" ({net.get('tap') or net['bridge']})" if net.get("tap") or net.get("bridge") else ""
+    )
     print(f"Rede:      {rede}, MAC {net['mac']}")
     return 0
 
@@ -142,12 +144,28 @@ def cmd_create(client: Client, args: argparse.Namespace) -> int:
         params["iso"] = os.path.abspath(args.iso)
     if args.bridge:
         params["bridge"] = args.bridge
+    if args.tap:
+        params["tap"] = args.tap
     info = client.call("vm.create", params)
     print(
         f"VM '{info['name']}' criada ({info['memory_mb']} MB, {info['cpus']} CPUs, "
         f"disco de {info['disk']['size_gb']} GB)."
     )
     print(f"Para ligar: edenvm start {info['name']}")
+    return 0
+
+
+def cmd_net(client: Client, args: argparse.Namespace) -> int:
+    items = client.call("net.list")
+    if args.json:
+        _print_json(items)
+        return 0
+    if not items:
+        print(
+            "Nenhum tap seu encontrado. Crie um com: sudo edenvm-net setup (veja docs/rede-tap.md)"
+        )
+        return 0
+    _table(["TAP", "BRIDGE"], [[item["name"], item["bridge"] or "-"] for item in items])
     return 0
 
 
@@ -304,10 +322,17 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--iso", metavar="ARQUIVO", help="imagem ISO de instalação")
     p.add_argument(
-        "--network", choices=NETWORK_MODES, default="nat", help="modo de rede (padrão: nat)"
+        "--network",
+        choices=NETWORK_MODES,
+        default="nat",
+        help="modo de rede: nat (padrão) ou tap; bridge é obsoleto (use tap)",
     )
-    p.add_argument("--bridge", metavar="INTERFACE", help="interface bridge (modo bridge)")
+    p.add_argument("--tap", metavar="NOME", help="tap do seu usuário (modo tap; veja 'edenvm net')")
+    p.add_argument("--bridge", metavar="INTERFACE", help=argparse.SUPPRESS)
     p.add_argument("--bios", action="store_true", help="usa BIOS em vez de UEFI")
+
+    p = add("net", "lista os taps do seu usuário (rede em modo tap)", cmd_net, vm=False)
+    p.add_argument("--json", action="store_true", help="saída em JSON")
 
     p = add("delete", "apaga uma VM (o disco é mantido, salvo com --disk)", cmd_delete)
     p.add_argument("--disk", action="store_true", help="apaga também o disco")

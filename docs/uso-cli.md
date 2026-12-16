@@ -16,7 +16,8 @@ edenvm console debian13
 ```
 
 Padrões: Linux, 2048 MB, 2 CPUs, disco de 20 GB, UEFI, rede NAT. Use `--bios` para BIOS e
-`--network bridge --bridge br0` para rede em bridge (exige `/etc/qemu/bridge.conf`).
+`--network tap --tap NOME` para rede de laboratório (veja [rede-tap.md](rede-tap.md); `edenvm net`
+lista os seus taps).
 
 O disco é criado na primeira vez que a VM liga, em
 `~/.local/share/edenvm-manager/vms/<nome>/disk.qcow2`.
@@ -67,11 +68,16 @@ edenvmd --help
 - Encerrar: `pkill -TERM -u "$USER" -f 'edenvm_manager.daemon|bin/edenvmd'`. As VMs seguem
   ligadas.
 
-### Daemon sob systemd (opcional, ainda não validado no lab)
+### Daemon sob systemd (opcional)
 
 Por padrão o systemd encerra **todos** os processos do serviço ao pará-lo, e isso incluiria
 os QEMU das suas VMs. Por isso o exemplo usa `KillMode=process`: só o daemon é encerrado e as
-VMs seguem ligadas.
+VMs seguem ligadas. Validado no lab (Debian 13, KVM real): com a VM ligada, `stop`, `start`,
+`restart` e `kill -9` no daemon mantiveram o mesmo processo QEMU; o `Restart=on-failure` sobe um
+daemon novo depois do `kill -9`.
+
+Efeito esperado: com o serviço parado, o `systemctl --user status edenvmd` ainda lista os QEMU
+em execução no grupo do serviço. É assim que o `KillMode=process` funciona, não é erro.
 
 Arquivo `~/.config/systemd/user/edenvmd.service`:
 
@@ -95,6 +101,10 @@ WantedBy=default.target
 systemctl --user daemon-reload
 systemctl --user enable --now edenvmd
 ```
+
+Fora do serviço, a CLI não conhece o `EDENVM_NO_AUTOSTART` da unidade: com o serviço parado, um
+`edenvm` digitado no terminal sobe um daemon próprio, fora do systemd. Para evitar, exporte
+`EDENVM_NO_AUTOSTART=1` também no seu shell, ou deixe o serviço sempre ligado.
 
 Aviso: ao encerrar a última sessão do usuário, o systemd de usuário para e leva junto os
 processos dele, VMs incluídas. Para as VMs sobreviverem ao logout, use

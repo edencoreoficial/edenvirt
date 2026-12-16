@@ -27,6 +27,11 @@ from .validation import (
     validate_path,
 )
 
+BRIDGE_OBSOLETE = (
+    "o modo bridge com helper não funciona com o sandbox do QEMU; use "
+    "'--network tap --tap NOME' (veja docs/rede-tap.md)"
+)
+
 _TOP_KEYS = {"name", "os_type", "memory_mb", "cpus", "uefi", "iso", "disk", "network"}
 _REQUIRED_TOP_KEYS = {"name", "os_type", "memory_mb", "cpus", "disk"}
 
@@ -35,35 +40,49 @@ _REQUIRED_TOP_KEYS = {"name", "os_type", "memory_mb", "cpus", "disk"}
 class NetworkConfig:
     mode: str = "nat"
     mac: str = ""
-    bridge: str = ""
+    bridge: str = ""  # só para ler configurações antigas; o modo não inicia mais
+    tap: str = ""
 
     def __post_init__(self) -> None:
         mode = validate_choice(self.mode, "network.mode", NETWORK_MODES)
         mac = validate_mac(self.mac) if self.mac else generate_mac()
         bridge = ""
+        tap = ""
         if mode == "bridge":
             if not self.bridge:
                 raise ValidationError("network.bridge é obrigatório no modo bridge")
+            if self.tap:
+                raise ValidationError("network.tap só pode ser usado no modo tap")
             bridge = validate_iface(self.bridge)
-        elif self.bridge:
-            raise ValidationError("network.bridge só pode ser usado no modo bridge")
+        elif mode == "tap":
+            if not self.tap:
+                raise ValidationError("network.tap é obrigatório no modo tap")
+            if self.bridge:
+                raise ValidationError("network.bridge só pode ser usado no modo bridge")
+            tap = validate_iface(self.tap)
+        elif self.bridge or self.tap:
+            raise ValidationError("network.bridge e network.tap exigem o modo bridge ou tap")
         object.__setattr__(self, "mode", mode)
         object.__setattr__(self, "mac", mac)
         object.__setattr__(self, "bridge", bridge)
+        object.__setattr__(self, "tap", tap)
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {"mode": self.mode, "mac": self.mac}
         if self.bridge:
             data["bridge"] = self.bridge
+        if self.tap:
+            data["tap"] = self.tap
         return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> NetworkConfig:
-        _reject_unknown(data, {"mode", "mac", "bridge"}, "network")
+        _reject_unknown(data, {"mode", "mac", "bridge", "tap"}, "network")
         return cls(
             mode=data.get("mode", "nat"),
             mac=data.get("mac", ""),
             bridge=data.get("bridge", ""),
+            tap=data.get("tap", ""),
         )
 
 
@@ -125,10 +144,13 @@ class VMConfig:
         iso: Path | str | None = None,
         network_mode: str = "nat",
         bridge: str = "",
+        tap: str = "",
         uefi: bool = True,
     ) -> VMConfig:
         """Cria uma VM nova com o disco no diretório de dados padrão."""
         validate_name(name)
+        if network_mode == "bridge" or bridge:
+            raise ValidationError(BRIDGE_OBSOLETE)
         disk = DiskConfig(path=Path(data_root) / "vms" / name / "disk.qcow2", size_gb=disk_size_gb)
         return cls(
             name=name,
@@ -136,7 +158,7 @@ class VMConfig:
             memory_mb=memory_mb,
             cpus=cpus,
             disk=disk,
-            network=NetworkConfig(mode=network_mode, bridge=bridge),
+            network=NetworkConfig(mode=network_mode, tap=tap),
             iso=Path(iso) if iso else None,
             uefi=uefi,
         )

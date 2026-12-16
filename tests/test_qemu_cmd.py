@@ -42,13 +42,28 @@ def test_kvm_uses_host_cpu(env):
     assert value_after(build_command(env.vm, env.rt, env.settings), "-cpu") == "max"
 
 
-def test_bridge_allows_helper_spawn(env):
+def test_tap_keeps_full_sandbox(env):
     vm = VMConfig.create(
-        "vm1", "linux", 1024, 2, 10, data_root=env.data_root, network_mode="bridge", bridge="br0"
+        "vm1", "linux", 1024, 2, 10, data_root=env.data_root, network_mode="tap", tap="tap-lab"
     )
     cmd = build_command(vm, env.rt, env.settings)
-    assert "spawn=deny" not in value_after(cmd, "-sandbox")
-    assert value_after(cmd, "-netdev") == "bridge,id=net0,br=br0"
+    assert "spawn=deny" in value_after(cmd, "-sandbox")
+    assert "elevateprivileges=deny" in value_after(cmd, "-sandbox")
+    assert value_after(cmd, "-netdev") == "tap,id=net0,ifname=tap-lab,script=no,downscript=no"
+
+
+def test_nat_keeps_full_sandbox(env):
+    cmd = build_command(env.vm, env.rt, env.settings)
+    assert "spawn=deny" in value_after(cmd, "-sandbox")
+    assert value_after(cmd, "-netdev") == "user,id=net0"
+
+
+def test_legacy_bridge_vm_refuses_to_start(env):
+    from edenvm_manager.core.models import NetworkConfig
+
+    vm = replace(env.vm, network=NetworkConfig(mode="bridge", bridge="br0"))
+    with pytest.raises(BackendError, match="bridge antigo.*--network tap"):
+        build_command(vm, env.rt, env.settings)
 
 
 def test_windows_devices(env):

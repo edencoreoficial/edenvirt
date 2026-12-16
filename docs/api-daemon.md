@@ -55,9 +55,10 @@ são recusados, não ignorados.
 |---|---|---|
 | `hello` | nenhum | `daemon`, `version`, `protocol`, `accel`, `pid` |
 | `vm.list` | nenhum | lista de `{name, os_type, memory_mb, cpus, state}`; configuração corrompida aparece com `state: "error"` e `error` |
+| `net.list` | nenhum | lista de `{name, bridge}` com os taps do usuário do daemon (`bridge` vazio se o tap não estiver ligado a nenhuma) |
 | `vm.get` | `name` | configuração completa e `state` |
 | `vm.status` | `name` | `{name, state}` |
-| `vm.create` | `name`, `os_type`, `memory_mb`, `cpus`, `disk_gb`; opcionais `iso`, `network_mode`, `bridge`, `uefi` | configuração criada |
+| `vm.create` | `name`, `os_type`, `memory_mb`, `cpus`, `disk_gb`; opcionais `iso`, `network_mode` (`nat` ou `tap`), `tap`, `uefi` (`bridge` foi desativado: recusado com a orientação de usar `tap`) | configuração criada |
 | `vm.delete` | `name`; opcional `delete_disk` (padrão falso) | `{deleted, disk_deleted}` |
 | `vm.start` | `name` | `{started, state}` (`started` é falso se já estava ligada) |
 | `vm.stop` | `name`; opcionais `force`, `timeout` (1 a 600 s, padrão 60) | `{stopped, state}` |

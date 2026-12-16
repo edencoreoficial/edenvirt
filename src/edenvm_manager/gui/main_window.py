@@ -360,7 +360,18 @@ class MainWindow(QMainWindow):
         self.backend.call(method, params, ok, fail, timeout=timeout)
 
     def _new_vm(self) -> None:
-        dialog = NewVMDialog(self.model.names(), self)
+        """Busca os taps do usuário e só então abre o formulário (sem travar a janela)."""
+
+        def ok(result: Any) -> None:
+            self._open_new_vm([item["name"] for item in result])
+
+        def fail(_code: str, _message: str) -> None:
+            self._open_new_vm([])
+
+        self.backend.call("net.list", {}, ok, fail)
+
+    def _open_new_vm(self, taps: list[str]) -> None:
+        dialog = NewVMDialog(self.model.names(), self, taps)
         if dialog.exec() != NewVMDialog.DialogCode.Accepted:
             return
         params = dialog.params()

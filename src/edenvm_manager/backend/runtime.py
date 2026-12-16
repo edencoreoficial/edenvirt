@@ -21,7 +21,7 @@ from pathlib import Path
 
 from ..core.errors import BackendError, QMPError
 from ..core.models import VMConfig
-from . import disk
+from . import disk, nettap
 from .layout import VMRuntime
 from .qemu import BackendSettings, build_command
 from .qmp import QMPClient
@@ -132,8 +132,10 @@ def start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: float
             "e que seu usuário está no grupo 'kvm' (depois, saia e entre na sessão)"
         )
 
-    prepare(vm, rt, settings)
     cmd = build_command(vm, rt, settings)
+    if vm.network.mode == "tap":
+        nettap.check_tap(vm.network.tap, os.getuid())
+    prepare(vm, rt, settings)
     log.info("iniciando VM %s", vm.name)
 
     fd = os.open(rt.log_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)

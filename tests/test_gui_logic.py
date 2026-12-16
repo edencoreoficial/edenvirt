@@ -64,8 +64,9 @@ def test_validate_new_vm_trims_name_and_keeps_bios():
         ("cpus", {"cpus": 0}),
         ("disk_gb", {"disk_gb": 0}),
         ("network_mode", {"network_mode": "host"}),
-        ("bridge", {"network_mode": "bridge", "bridge": ""}),
-        ("bridge", {"network_mode": "bridge", "bridge": "br 0; rm"}),
+        ("tap", {"network_mode": "tap", "tap": ""}),
+        ("tap", {"network_mode": "tap", "tap": "t 0; rm"}),
+        ("network_mode", {"network_mode": "bridge"}),
     ],
 )
 def test_validate_new_vm_errors(field, over):
@@ -78,9 +79,9 @@ def test_validate_new_vm_duplicate_name():
     assert "já existe" in errors["name"]
 
 
-def test_validate_new_vm_bridge_ok():
-    params, errors = logic.validate_new_vm(**good(network_mode="bridge", bridge="br0"))
-    assert errors == {} and params["bridge"] == "br0"
+def test_validate_new_vm_tap_ok():
+    params, errors = logic.validate_new_vm(**good(network_mode="tap", tap=" tap-lab "))
+    assert errors == {} and params["tap"] == "tap-lab"
 
 
 def test_validate_new_vm_iso(tmp_path):
@@ -112,11 +113,11 @@ def test_describe_vm():
             "cpus": 2,
             "uefi": True,
             "disk": {"path": "/d/vm1.qcow2", "size_gb": 10},
-            "network": {"mode": "bridge", "bridge": "br0", "mac": "52:54:00:00:00:01"},
+            "network": {"mode": "tap", "tap": "tap-lab", "mac": "52:54:00:00:00:01"},
         }
     )
     assert "Estado:    ligada" in text and "UEFI" in text
-    assert "bridge (br0)" in text and "ISO:       -" in text
+    assert "tap (tap-lab)" in text and "ISO:       -" in text
 
 
 def test_stop_error_hint():
@@ -184,4 +185,4 @@ def test_daemon_summary_same_version():
 def test_daemon_summary_warns_on_version_mismatch():
     text = logic.daemon_summary({"version": "0.2.1", "accel": "kvm"}, "0.3.0")
     assert text.startswith("edenvmd 0.2.1 (aceleração kvm)")
-    assert "AVISO" in text and "pkill -f edenvm_manager.daemon" in text
+    assert "AVISO" in text and "pkill -f 'edenvm_manager.daemon|bin/edenvmd'" in text

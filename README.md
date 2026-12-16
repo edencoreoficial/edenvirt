@@ -9,17 +9,21 @@ didático.
 ## Estado do projeto
 
 Versão **0.3.0** publicada: núcleo, backend, daemon `edenvmd`, CLI `edenvm` e interface gráfica
-`edenvm-gui`, testados em VM de lab Debian 13 com KVM real. O exemplo de unidade systemd do
-daemon não foi validado no lab.
+`edenvm-gui`, testados em VM de lab Debian 13 com KVM real. Em desenvolvimento (0.4.0): rede de
+laboratório em modo `tap` com o `edenvm-net`, que substitui o modo bridge (este nunca funcionou
+com o sandbox do QEMU). O exemplo de unidade systemd do daemon foi validado no lab depois da
+0.3.0.
 
 Os roteiros de teste estão em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) (0.1.0) e
 [docs/roteiro-teste-lab-0.2.md](docs/roteiro-teste-lab-0.2.md) (0.2.0). O da GUI está em
-[docs/roteiro-teste-lab-0.3.md](docs/roteiro-teste-lab-0.3.md). Você pode repeti-los no seu
+[docs/roteiro-teste-lab-0.3.md](docs/roteiro-teste-lab-0.3.md) e o da rede tap em
+[docs/roteiro-teste-lab-0.4.md](docs/roteiro-teste-lab-0.4.md). Você pode repeti-los no seu
 ambiente.
 
 ## O que ele faz
 
-- Cria e valida configurações de VM (nome, CPU, memória, disco qcow2, ISO, rede NAT ou bridge).
+- Cria e valida configurações de VM (nome, CPU, memória, disco qcow2, ISO, rede NAT ou tap para
+  laboratório, veja [docs/rede-tap.md](docs/rede-tap.md)).
 - Monta a linha de comando do QEMU com sandbox, sem shell e sem root.
 - Inicia, pausa, retoma e desliga VMs, de forma idempotente.
 - Controla o QEMU pelo QMP, em socket Unix.
@@ -56,6 +60,10 @@ adiciona você ao grupo `kvm`: mostra o comando para você executar.
 Para instalar também a interface gráfica, use `./install.sh --gui` (instala o PySide6 e as
 bibliotecas do Qt) e abra com `edenvm-gui` numa sessão com tela. Veja
 [docs/uso-gui.md](docs/uso-gui.md).
+
+Para rede de laboratório (VMs conversando entre si e com o host), use `./install.sh --net` e
+depois `sudo edenvm-net setup`. A rede padrão (NAT) não precisa de nada disso. Veja
+[docs/rede-tap.md](docs/rede-tap.md).
 
 ## Uso
 
@@ -105,6 +113,8 @@ src/edenvm_manager/
 ├── daemon/    edenvmd: protocolo, serviço de VMs, servidor em socket Unix, cliente
 ├── cli/       edenvm: comandos de linha de comando
 └── gui/       edenvm-gui: interface PySide6 (janela, diálogos, ponte com o daemon)
+scripts/       edenvm-net (único script que roda como root) e testes de fumaça de lab
+packaging/     unidade systemd edenvm-net.service
 ```
 
 Detalhes em [docs/arquitetura.md](docs/arquitetura.md).
@@ -127,8 +137,10 @@ qual item você quer pegar, para não duplicar esforço.
   Ubuntu ou outra distro e relatar o resultado numa issue. Não exige programar.
 - **Teste do daemon e da CLI em outras distros:** rodar o
   [roteiro da 0.2.0](docs/roteiro-teste-lab-0.2.md) e relatar numa issue.
-- **Unidade systemd de usuário para o daemon:** validar o exemplo de
-  [docs/uso-cli.md](docs/uso-cli.md) e propor melhorias.
+- **Unidade systemd de usuário para o daemon:** validada no Debian 13; testar em outras
+  distros ([docs/uso-cli.md](docs/uso-cli.md)).
+- **Redes nomeadas:** além de NAT e tap, redes "host-only" e "interna" criadas e escolhidas
+  pelo nome, como no VirtualBox ([docs/rede-tap.md](docs/rede-tap.md)).
 - **GUI em PySide6:** assistente "Nova VM" passo a passo, edição de VM existente e tela de
   configurações (a janela principal já existe na 0.3.0).
 - **Console embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
