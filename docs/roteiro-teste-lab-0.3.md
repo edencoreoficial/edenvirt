@@ -15,6 +15,10 @@ git pull
 ~/.local/bin/edenvm-gui --version
 ```
 
+O `git pull` não atualiza o comando `edenvm-gui` do `~/.local/bin`: é o `install.sh --gui` que
+troca a cópia instalada. Se o daemon já estava rodando, troque-o com
+`pkill -f edenvm_manager.daemon` (as VMs não são afetadas).
+
 Esperado: "instalação concluída" nas duas execuções e `edenvm-gui 0.3.0`. Se faltar alguma
 biblioteca do Qt no passo 3 (erro "Could not load the Qt platform plugin xcb"), anote o nome
 que a mensagem citar: a lista do `install.sh` precisa ser ajustada.

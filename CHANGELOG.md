@@ -5,7 +5,11 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Alvo 0.3.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.3.md` no lab.
+## [0.3.0] - 2026-12-15
+
+Testada em VM de lab Debian 13 com KVM real, sessão XFCE por `xrdp` (detalhes em "Validado no lab").
+Limites desta versão: console gráfico só pelo `remote-viewer`, sem console serial, sem edição de
+VM existente. O exemplo de unidade systemd do daemon continua sem validação no lab.
 
 ### Adicionado
 - Interface gráfica `edenvm-gui` (PySide6), cliente do mesmo daemon da CLI: lista de VMs
@@ -18,7 +22,6 @@ Alvo 0.3.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.3.md` n
 - Extra `gui` no `pyproject.toml` (`PySide6-Essentials`) e comando `edenvm-gui`, que avisa com
   clareza se o PySide6 não estiver instalado.
 - Documentação: `docs/uso-gui.md` e `docs/roteiro-teste-lab-0.3.md`.
-
 - A barra de status avisa quando o daemon em execução é de outra versão que a GUI (acontece
   depois de atualizar o código sem reiniciar o daemon) e mostra o comando para trocá-lo.
 - `Ctrl+C` e `SIGTERM` no terminal fecham a janela de forma limpa (antes o `Ctrl+C` não fazia
@@ -36,11 +39,13 @@ Alvo 0.3.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.3.md` n
 
 ### Validado no lab
 Debian 13 com KVM real, sessão XFCE por `xrdp`: instalação com `--gui` duas vezes, 249 testes,
-`ruff` e `shellcheck`; criar VM, detalhes, iniciar, pausar e retomar; console gráfico
+`ruff` e `shellcheck` (254 testes após os ajustes da revisão); criar VM, detalhes, iniciar, pausar e retomar; console gráfico
 (`edenvm console` e botão "Mostrar", com teclado e a VM seguindo ligada ao fechar o
 `remote-viewer`); desligar com o shell do UEFI ignorando o ACPI (aviso e janela responsiva);
-forçar desligamento; snapshots (criar, restaurar, apagar, e bloqueio com a VM ligada); daemon
-morto com a VM em execução (o QEMU segue vivo); apagar sem e com disco.
+forçar desligamento (com a pergunta de confirmação); snapshots (criar, restaurar, apagar, e bloqueio com a VM ligada); daemon
+morto com a VM em execução (o QEMU segue vivo e a janela segue funcionando); apagar sem e com
+disco (o botão só habilita depois de digitar o nome); `Ctrl+C` fechando a janela sem erro, barra
+de status sem aviso de versão e terminal sem a linha `qt.qpa.theme.gnome`.
 
 ## [0.2.1] - 2026-12-15
 

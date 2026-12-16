@@ -8,9 +8,9 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.2.1** publicada: núcleo, backend, daemon `edenvmd` e CLI `edenvm`, testados em VM de
-lab Debian 13 com KVM real. Em desenvolvimento: a interface gráfica `edenvm-gui` (0.3.0), ainda
-sem teste em lab. O exemplo de unidade systemd do daemon também não foi validado no lab.
+Versão **0.3.0** publicada: núcleo, backend, daemon `edenvmd`, CLI `edenvm` e interface gráfica
+`edenvm-gui`, testados em VM de lab Debian 13 com KVM real. O exemplo de unidade systemd do
+daemon não foi validado no lab.
 
 Os roteiros de teste estão em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) (0.1.0) e
 [docs/roteiro-teste-lab-0.2.md](docs/roteiro-teste-lab-0.2.md) (0.2.0). O da GUI está em
@@ -25,7 +25,7 @@ ambiente.
 - Controla o QEMU pelo QMP, em socket Unix.
 - Cria disco qcow2 e faz snapshots offline.
 - Guarda a configuração em TOML com backup automático e rollback.
-- Interface gráfica `edenvm-gui` (em desenvolvimento): lista de VMs, nova VM, iniciar, desligar,
+- Interface gráfica `edenvm-gui`: lista de VMs, nova VM, iniciar, desligar,
   pausar, snapshots e botão para abrir o console.
 - Daemon `edenvmd` por usuário (socket Unix modo 600) e CLI `edenvm` para criar, ligar,
   desligar, pausar, fazer snapshots e abrir o console. Parar o daemon não para as VMs.

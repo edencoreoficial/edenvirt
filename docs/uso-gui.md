@@ -26,6 +26,13 @@ barra de status mostra a versão do daemon e a aceleração em uso. Se o daemon 
 outra versão que a GUI (comum depois de atualizar o código), a barra avisa e mostra o comando
 `pkill -f edenvm_manager.daemon` para trocá-lo; as VMs ligadas não são afetadas.
 
+## Atualizar depois de um `git pull`
+
+O comando `edenvm-gui` em `~/.local/bin` usa a cópia instalada por `install.sh`, não a pasta do
+repositório. Depois de atualizar o código, rode de novo `./install.sh --gui` e troque o daemon
+(`pkill -f edenvm_manager.daemon`; ele sobe sozinho na próxima abertura). Sem isso você continua
+executando a versão antiga.
+
 Para fechar, use o X da janela ou `Ctrl+C` no terminal onde ela foi aberta. Evite `Ctrl+Z`: ele
 suspende o processo e a janela fica congelada (retome com `fg` ou encerre com `kill %1`).
 
