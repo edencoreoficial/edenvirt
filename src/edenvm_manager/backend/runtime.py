@@ -96,6 +96,16 @@ def prepare(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> None:
     disk.create_disk(vm.disk.path, vm.disk.size_gb, settings)
 
 
+def _failure_hint(tail: str) -> str:
+    """Ação corretiva para falhas de início conhecidas, a partir do fim do log do QEMU."""
+    if "/dev/net/tun" in tail and "Device or resource busy" in tail:
+        return (
+            " Dica: esse tap já está em uso por outra VM ligada. Use um tap por VM "
+            "(sudo edenvm-net add-tap --tap NOVO) ou desligue a outra VM."
+        )
+    return ""
+
+
 def _wait_qmp(rt: VMRuntime, proc: subprocess.Popen[bytes], timeout: float) -> None:
     deadline = time.monotonic() + timeout
     last_error = "socket QMP não apareceu"
@@ -104,7 +114,10 @@ def _wait_qmp(rt: VMRuntime, proc: subprocess.Popen[bytes], timeout: float) -> N
         if code is not None:
             log.error("QEMU da VM %s encerrou ao iniciar (código %d)", rt.name, code)
             _cleanup_stale(rt)
-            raise BackendError(f"QEMU encerrou ao iniciar (código {code}): {_log_tail(rt)}")
+            tail = _log_tail(rt)
+            raise BackendError(
+                f"QEMU encerrou ao iniciar (código {code}): {tail}{_failure_hint(tail)}"
+            )
         if rt.qmp_sock.exists():
             try:
                 with QMPClient(rt.qmp_sock, timeout=2.0) as qmp:

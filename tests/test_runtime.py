@@ -83,6 +83,20 @@ def test_start_with_missing_iso(env):
         runtime.start(vm, env.rt, env.settings)
 
 
+def test_start_explains_tap_in_use(env, tmp_path):
+    failing = tmp_path / "busy-qemu"
+    failing.write_text(
+        "#!/bin/sh\n"
+        'while [ $# -gt 0 ]; do [ "$1" = "-pidfile" ] && echo 1 > "$2"; shift; done\n'
+        "echo 'could not configure /dev/net/tun (tap-eden): Device or resource busy' >&2\n"
+        "exit 1\n",
+        encoding="utf-8",
+    )
+    failing.chmod(0o755)
+    with pytest.raises(BackendError, match="já está em uso por outra VM.*edenvm-net add-tap"):
+        runtime.start(env.vm, env.rt, replace(env.settings, qemu_binary=str(failing)))
+
+
 def test_start_reports_qemu_failure(env, tmp_path):
     failing = tmp_path / "failing-qemu"
     failing.write_text(

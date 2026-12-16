@@ -16,6 +16,7 @@ Alvo 0.4.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.4.md` n
   sozinha depois do boot (`edenvm-net.service`). Também `add-tap`, `list`, `remove` e `apply`.
 - `./install.sh --net`: instala o `edenvm-net` em `/usr/local/sbin` (root:root) e a unidade systemd.
 - Na GUI, "Rede de laboratório (tap)" com a lista dos taps do usuário.
+- Se o tap já estiver em uso por outra VM, o erro do QEMU ganha uma dica (um tap por VM).
 - Antes de iniciar, o `edenvm start` confere que o tap existe, é um tap e é do usuário, com a ação
   corretiva na mensagem.
 - Documentação: `docs/rede-tap.md` e `docs/roteiro-teste-lab-0.4.md` (inclui a validação do ponteiro do mouse no console).
