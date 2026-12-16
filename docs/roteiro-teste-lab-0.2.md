@@ -22,7 +22,7 @@ ls -l ~/.local/bin/edenvm ~/.local/bin/edenvmd
 ~/.local/bin/edenvm --version
 ```
 
-Esperado: dois links apontando para o `venv` do projeto e `edenvm 0.2.0.dev0`.
+Esperado: dois links apontando para o `venv` do projeto e `edenvm 0.2.0`.
 
 ## 2. Testes automatizados e qualidade
 

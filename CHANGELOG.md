@@ -5,7 +5,13 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Alvo 0.2.0. Só vira versão depois do roteiro de lab (`docs/roteiro-teste-lab-0.2.md`).
+## [0.2.0] - 2026-12-15
+
+Testada em VM de lab Debian 13 com KVM real: instalação idempotente, 164 testes, ruff,
+shellcheck, teste de fumaça da CLI, testes de falha (daemon morto com a VM ligada, segunda
+instância, outro usuário no socket, mensagens malformadas, bridge inexistente, apagar VM ligada,
+desligamento ignorado, daemon como root), permissões e console serial. Não validados no lab:
+console gráfico no `remote-viewer` e o exemplo de unidade systemd.
 
 ### Adicionado
 - Daemon `edenvmd`: API em socket Unix modo 600 (JSON por linha), com conferência do UID do

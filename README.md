@@ -8,13 +8,13 @@ didático.
 
 ## Estado do projeto
 
-Última versão publicada: **0.1.0** (núcleo e backend, testada em VM de lab Debian 13 com KVM
-real). Em desenvolvimento para a **0.2.0**: o daemon `edenvmd` e a CLI `edenvm`, já
-funcionando e cobertos por testes automatizados. Falta rodar o
-[roteiro de lab da 0.2.0](docs/roteiro-teste-lab-0.2.md) para lançar. A GUI vem depois.
+Versão **0.2.0**: núcleo, backend, daemon `edenvmd` e CLI `edenvm`, testados em VM de lab
+Debian 13 com KVM real. Ainda não foram validados no lab o console gráfico (`remote-viewer`) e
+o exemplo de unidade systemd; o console serial foi. A GUI é a próxima etapa.
 
-O roteiro da 0.1.0 está em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md). Você pode
-repeti-los no seu ambiente.
+Os roteiros de teste estão em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) (0.1.0) e
+[docs/roteiro-teste-lab-0.2.md](docs/roteiro-teste-lab-0.2.md) (0.2.0). Você pode repeti-los no
+seu ambiente.
 
 ## O que ele faz
 

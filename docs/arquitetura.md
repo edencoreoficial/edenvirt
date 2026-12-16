@@ -10,7 +10,7 @@ CLI (edenvm)   ─┘                                             │
 ```
 
 A GUI e a CLI são clientes do mesmo daemon. O núcleo funciona sem tela, o que permite
-testar e automatizar em servidor. Nesta versão (0.2.0 em desenvolvimento) existem `core`,
+testar e automatizar em servidor. Nesta versão (0.2.0) existem `core`,
 `backend`, o daemon `edenvmd` e a CLI `edenvm`. A GUI vem depois.
 
 ## Módulos
