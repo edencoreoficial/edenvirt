@@ -5,7 +5,11 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Alvo 0.4.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.4.md` no lab.
+## [0.4.0] - 2026-12-15
+
+Testada em VM de lab Debian 13 com KVM real, sessão XFCE por `xrdp` (detalhes em "Validado no lab").
+Limite desta versão: o comportamento do ponteiro do mouse no console foi verificado só com o shell
+UEFI (ver "Validado no lab").
 
 ### Adicionado
 - Modo de rede `tap`: `edenvm create NOME --network tap --tap TAP`. O QEMU abre um tap que já é do
@@ -19,7 +23,7 @@ Alvo 0.4.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.4.md` n
 - Se o tap já estiver em uso por outra VM, o erro do QEMU ganha uma dica (um tap por VM).
 - Antes de iniciar, o `edenvm start` confere que o tap existe, é um tap e é do usuário, com a ação
   corretiva na mensagem.
-- Documentação: `docs/rede-tap.md` e `docs/roteiro-teste-lab-0.4.md` (inclui a validação do ponteiro do mouse no console).
+- Documentação: `docs/rede-tap.md` e `docs/roteiro-teste-lab-0.4.md`.
 
 ### Corrigido
 - O modo `bridge` nunca funcionou com o sandbox do QEMU: o `no_new_privs` do `-sandbox on` impede o
@@ -39,6 +43,21 @@ Alvo 0.4.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.4.md` n
   `--dry-run`.
 
 ### Validado no lab
+- Modo `tap` e `edenvm-net` (Debian 13, KVM real): `sudo edenvm-net setup` idempotente (duas
+  execuções iguais), `net.conf` do root com permissão 644, VM em tap com sandbox completo e netdev
+  `tap,...,script=no,downscript=no`, tap e bridge recriados no boot pela `edenvm-net.service`
+  (`active (exited)`), VM ligando no tap recriado, remoção com `remove --tap` e `remove --bridge`
+  deixando o `net.conf` só com o comentário.
+- Recusas confirmadas: segunda VM no mesmo tap (com dica), tap inexistente, interface que não é
+  tap, tap de outro usuário, `--network bridge`, nome inválido, VM antiga em bridge; no
+  `edenvm-net`: nome com `;`, `--user root`, usuário inexistente, `127.0.0.1/8`, `--bridge` e
+  `remove` em interface que não é dele, `--conf` sem `--dry-run`. Nenhuma interface foi alterada.
+- GUI: campo Tap com o `tap-eden`, **Criar** desabilitado com mensagem quando não há tap, criar,
+  iniciar, Detalhes com `Rede: tap (tap-eden)`, Desligar com aviso único, Forçar com confirmação,
+  Apagar com disco só depois de digitar o nome.
+- Console: o `remote-viewer` abre, fechá-lo não desliga a VM, e o ponteiro fica capturado com o
+  shell UEFI (que não usa o `usb-tablet`); `Shift+F12` solta. Com um sistema instalado e o driver
+  do tablet ativo, o ponteiro deve ser livre, mas isso não foi verificado.
 - Unidade systemd de usuário do daemon com `KillMode=process` (Debian 13, KVM real): `stop`,
   `start`, `restart` e `kill -9` no daemon mantiveram a VM ligada com o mesmo processo QEMU, e o
   `Restart=on-failure` subiu um daemon novo. Ver `docs/roteiro-teste-lab-0.3.1.md`.

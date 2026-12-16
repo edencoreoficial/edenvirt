@@ -112,15 +112,15 @@ sudo edenvm-net setup --bridge 'br0;reboot'
 sudo edenvm-net setup --user root
 sudo edenvm-net setup --user naoexiste
 sudo edenvm-net setup --ip 127.0.0.1/8
-sudo edenvm-net setup --bridge eth0 --tap tap-novo
+sudo edenvm-net setup --bridge lo --tap tap-novo
 sudo edenvm-net remove --tap lo
 sudo edenvm-net remove --bridge docker0 2>&1 | head -2
 sudo edenvm-net --conf /tmp/x list
 ```
 
 Esperado: todos recusados com `ERRO` e mensagem clara, nada criado (`ip -br link` igual ao de
-antes). O `--bridge eth0` precisa ser recusado porque a interface existe e não foi criada pelo
-`edenvm-net` (se a sua placa tiver outro nome, use-o). O `--conf` sem `--dry-run` é recusado.
+antes). O `--bridge lo` precisa ser recusado porque a interface existe e não foi criada pelo
+`edenvm-net` (qualquer interface existente que não seja dele serve, a placa física inclusive). O `--conf` sem `--dry-run` é recusado.
 
 ## 7. Reiniciar a máquina
 
@@ -166,7 +166,8 @@ edenvm-gui
 Em **Nova VM**, escolha "Rede de laboratório (tap)": o campo Tap mostra `tap-eden`; com o campo
 vazio o botão Criar fica desligado. Crie `lab-gui-tap`, inicie, confira que fica ligada. Depois
 clique em **Mostrar** (abre o `remote-viewer`) e mova o ponteiro para dentro e para fora da
-janela: ele deve entrar e sair livremente; se ficar preso, `Shift+F12` o solta. Feche o
+janela: com o shell UEFI o ponteiro fica capturado e `Shift+F12` o solta (esperado, porque o
+shell UEFI não usa o `usb-tablet`); com um sistema instalado ele deve entrar e sair livremente. Feche o
 `remote-viewer`, confirme que a VM segue ligada, e então desligue e apague a VM e a rede:
 
 ```bash

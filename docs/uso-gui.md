@@ -69,6 +69,11 @@ Abre o `remote-viewer` no socket SPICE da VM. Precisa do pacote `virt-viewer`. F
 do `remote-viewer` não desliga a VM. Por segurança, a GUI só abre o visualizador se o caminho do
 socket estiver dentro do diretório de runtime do seu usuário.
 
+Ponteiro do mouse: enquanto a VM está no shell UEFI ou num sistema sem o driver do tablet, o
+`remote-viewer` captura o ponteiro. Isso é normal. A janela mostra a dica "Press Shift+F12 to
+release pointer", e `Shift+F12` solta o mouse. Com o sistema instalado e o driver do tablet ativo
+(a VM já tem um `usb-tablet`), o ponteiro passa a entrar e sair da janela sem captura.
+
 ## Desligar e Forçar desligamento
 
 **Desligar** envia o pedido ACPI e espera até 30 segundos. Se o sistema da VM ignorar, a GUI avisa

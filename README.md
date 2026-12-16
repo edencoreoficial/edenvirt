@@ -8,11 +8,11 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.3.0** publicada: núcleo, backend, daemon `edenvmd`, CLI `edenvm` e interface gráfica
-`edenvm-gui`, testados em VM de lab Debian 13 com KVM real. Em desenvolvimento (0.4.0): rede de
-laboratório em modo `tap` com o `edenvm-net`, que substitui o modo bridge (este nunca funcionou
-com o sandbox do QEMU). O exemplo de unidade systemd do daemon foi validado no lab depois da
-0.3.0.
+Versão **0.4.0** publicada: núcleo, backend, daemon `edenvmd`, CLI `edenvm` e interface gráfica
+`edenvm-gui`, testados em VM de lab Debian 13 com KVM real. A rede de laboratório usa o modo `tap`
+com o `edenvm-net`, que substitui o modo bridge (este nunca funcionou com o sandbox do QEMU). A
+unidade systemd do daemon e a do `edenvm-net` foram validadas no lab, inclusive depois de reiniciar
+a máquina.
 
 Os roteiros de teste estão em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) (0.1.0) e
 [docs/roteiro-teste-lab-0.2.md](docs/roteiro-teste-lab-0.2.md) (0.2.0). O da GUI está em
