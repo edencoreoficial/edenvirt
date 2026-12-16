@@ -1,0 +1,20 @@
+[Unit]
+Description=Redes de laboratorio do edenvirt (bridge e taps)
+Documentation=https://github.com/edencoreoficial/edenvirt
+After=network-pre.target
+Wants=network-pre.target
+ConditionPathExists=/etc/edenvirt/net.conf
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/edenvirt-net apply
+# Só mexe em interfaces de rede; sem acesso a /home e sem ganhar privilégios.
+CapabilityBoundingSet=CAP_NET_ADMIN
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+ProtectSystem=strict
+
+[Install]
+WantedBy=multi-user.target

@@ -18,14 +18,14 @@ import sys
 import time
 from pathlib import Path
 
-from edenvm_manager.backend import disk, runtime
-from edenvm_manager.backend.layout import VMRuntime
-from edenvm_manager.backend.qemu import BackendSettings, find_ovmf
-from edenvm_manager.core import paths
-from edenvm_manager.core.errors import EdenVMError
-from edenvm_manager.core.log import setup_logging
-from edenvm_manager.core.models import VMConfig
-from edenvm_manager.core.store import VMStore
+from edenvirt.backend import disk, runtime
+from edenvirt.backend.layout import VMRuntime
+from edenvirt.backend.qemu import BackendSettings, find_ovmf
+from edenvirt.core import paths
+from edenvirt.core.errors import EdenVirtError
+from edenvirt.core.log import setup_logging
+from edenvirt.core.models import VMConfig
+from edenvirt.core.store import VMStore
 
 NAME = "lab-smoke"
 
@@ -77,7 +77,7 @@ def cleanup() -> None:
     rt = VMRuntime.for_vm(NAME, runtime_root=paths.runtime_dir(), data_root=paths.data_dir())
     try:
         runtime.stop(rt, timeout=5, force=True)
-    except EdenVMError:
+    except EdenVirtError:
         pass
     VMStore(paths.config_dir()).delete(NAME)
     shutil.rmtree(paths.data_dir() / "vms" / NAME, ignore_errors=True)
@@ -92,7 +92,7 @@ def main() -> int:
     setup_logging(paths.state_dir())
     try:
         run(args.iso)
-    except (CheckFailed, EdenVMError) as exc:
+    except (CheckFailed, EdenVirtError) as exc:
         print(f"[FALHOU] {exc}", file=sys.stderr)
         return 1
     finally:

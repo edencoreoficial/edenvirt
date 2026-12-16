@@ -16,7 +16,7 @@ usuário e o QEMU apenas o abre. O sandbox continua completo, sem helper e sem r
 
 ## Preparar (uma vez)
 
-Instale o `edenvm-net` (copia o script para `/usr/local/sbin`, dono root, e a unidade systemd):
+Instale o `edenvirt-net` (copia o script para `/usr/local/sbin`, dono root, e a unidade systemd):
 
 ```bash
 ./install.sh --net
@@ -26,59 +26,59 @@ Crie a rede de laboratório. O comando pede senha do sudo e cria uma bridge isol
 física, então não mexe na sua conexão nem no SSH) e um tap do seu usuário ligado a ela:
 
 ```bash
-sudo edenvm-net setup
+sudo edenvirt-net setup
 ```
 
 Opções úteis: `--ip 10.99.0.1/24` dá um endereço ao host na bridge (as VMs alcançam o host),
 `--bridge NOME`, `--tap NOME`, `--user USUARIO`. O resultado fica registrado em
-`/etc/edenvm-manager/net.conf` e volta sozinho depois de reiniciar a máquina
-(`edenvm-net.service`).
+`/etc/edenvirt/net.conf` e volta sozinho depois de reiniciar a máquina
+(`edenvirt-net.service`).
 
 Para mais VMs ao mesmo tempo, crie um tap para cada uma (o kernel liga cada tap a um QEMU só):
 
 ```bash
-sudo edenvm-net add-tap --tap tap-vm2
+sudo edenvirt-net add-tap --tap tap-vm2
 ```
 
 ## Usar
 
 ```bash
-edenvm net
-edenvm create roteador --network tap --tap tap-eden --iso ~/isos/chr.iso
-edenvm start roteador
+edenvirt net
+edenvirt create roteador --network tap --tap tap-eden --iso ~/isos/chr.iso
+edenvirt start roteador
 ```
 
-`edenvm net` lista os taps do seu usuário e a bridge de cada um. Na interface gráfica, o
+`edenvirt net` lista os taps do seu usuário e a bridge de cada um. Na interface gráfica, o
 formulário **Nova VM** oferece "Rede de laboratório (tap)" com a lista desses taps.
 
 ## Conferir e desfazer
 
 ```bash
-sudo edenvm-net list
-sudo edenvm-net remove --tap tap-vm2
-sudo edenvm-net remove --bridge br-eden
+sudo edenvirt-net list
+sudo edenvirt-net remove --tap tap-vm2
+sudo edenvirt-net remove --bridge br-eden
 ```
 
-O `edenvm-net` só remove o que ele mesmo criou. Para desinstalar tudo:
-`sudo systemctl disable edenvm-net.service`, `sudo rm /usr/local/sbin/edenvm-net
-/etc/systemd/system/edenvm-net.service` e `sudo systemctl daemon-reload`.
+O `edenvirt-net` só remove o que ele mesmo criou. Para desinstalar tudo:
+`sudo systemctl disable edenvirt-net.service`, `sudo rm /usr/local/sbin/edenvirt-net
+/etc/systemd/system/edenvirt-net.service` e `sudo systemctl daemon-reload`.
 
 ## Ligar a bridge à placa física
 
-O `edenvm-net` nunca coloca a placa física numa bridge, porque isso derruba a conexão (inclusive
+O `edenvirt-net` nunca coloca a placa física numa bridge, porque isso derruba a conexão (inclusive
 o SSH) se feito sem cuidado. Se precisar da VM na sua LAN, crie a bridge com a ferramenta de
 rede do seu sistema (netplan, systemd-networkd, NetworkManager) e depois ligue o tap a ela:
 
 ```bash
-sudo edenvm-net add-tap --bridge NOME_DA_SUA_BRIDGE --tap tap-lan
+sudo edenvirt-net add-tap --bridge NOME_DA_SUA_BRIDGE --tap tap-lan
 ```
 
 ## Segurança
 
 - O QEMU roda sem root, com sandbox completo (`spawn=deny` incluído), e só abre o tap que é
-  seu. Se o tap não existir ou for de outro usuário, o `edenvm start` recusa com a ação
+  seu. Se o tap não existir ou for de outro usuário, o `edenvirt start` recusa com a ação
   corretiva.
-- O `edenvm-net` é o único componente que roda como root. Fica em `/usr/local/sbin`, longe de
+- O `edenvirt-net` é o único componente que roda como root. Fica em `/usr/local/sbin`, longe de
   pastas que o usuário possa alterar, valida cada nome e usuário, lê o `net.conf` sem executá-lo e
   só mexe em interfaces que registrou. Não ativa roteamento nem NAT.
 - Uma VM em tap enxerga a rede da bridge inteira. Em bridge isolada isso é só o laboratório; em

@@ -15,13 +15,13 @@ from conftest import create_vm_with_disk  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialogButtonBox  # noqa: E402
 
-from edenvm_manager.core.errors import EdenVMError  # noqa: E402
-from edenvm_manager.daemon.client import DaemonError, DaemonUnavailableError  # noqa: E402
-from edenvm_manager.daemon.server import _error_code  # noqa: E402
-from edenvm_manager.gui import logic  # noqa: E402
-from edenvm_manager.gui.backend import Backend  # noqa: E402
-from edenvm_manager.gui.dialogs import DeleteDialog, NewVMDialog  # noqa: E402
-from edenvm_manager.gui.main_window import MainWindow  # noqa: E402
+from edenvirt.core.errors import EdenVirtError  # noqa: E402
+from edenvirt.daemon.client import DaemonError, DaemonUnavailableError  # noqa: E402
+from edenvirt.daemon.server import _error_code  # noqa: E402
+from edenvirt.gui import logic  # noqa: E402
+from edenvirt.gui.backend import Backend  # noqa: E402
+from edenvirt.gui.dialogs import DeleteDialog, NewVMDialog  # noqa: E402
+from edenvirt.gui.main_window import MainWindow  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -45,7 +45,7 @@ class FakeClient:
             return self.service.handle(method, params or {})
         except DaemonError:
             raise
-        except EdenVMError as exc:
+        except EdenVirtError as exc:
             code, message = _error_code(exc)
             raise DaemonError(code, message) from exc
 
@@ -139,7 +139,7 @@ def test_lists_vms_and_shows_daemon_in_status_bar(harness, svc):
     create_vm_with_disk(svc, "vm2")
     h = harness().open()
     wait_until(lambda: names_in_table(h.window) == ["vm1", "vm2"])
-    assert "edenvmd" in h.window.statusBar().currentMessage()
+    assert "edenvirtd" in h.window.statusBar().currentMessage()
     assert h.window.model.data(h.window.model.index(0, 4)) == "parada"
 
 
@@ -278,7 +278,7 @@ def test_delete_keeps_disk_by_default(harness, svc):
         def exec(self):
             return self.DialogCode.Accepted
 
-    import edenvm_manager.gui.main_window as mw
+    import edenvirt.gui.main_window as mw
 
     mw.DeleteDialog = Accepting
     try:
@@ -453,7 +453,7 @@ def test_new_vm_dialog_params_refuses_invalid(qapp):
 
 
 def test_create_vm_through_window(harness, svc, monkeypatch):
-    import edenvm_manager.gui.main_window as mw
+    import edenvirt.gui.main_window as mw
 
     class Prefilled(NewVMDialog):
         def exec(self):
@@ -484,16 +484,16 @@ def test_delete_dialog_requires_name_for_disk(qapp):
 
 
 def test_status_bar_warns_when_daemon_version_differs(harness, svc):
-    old = {"daemon": "edenvmd", "version": "0.0.1", "protocol": 1, "accel": "tcg", "pid": 1}
+    old = {"daemon": "edenvirtd", "version": "0.0.1", "protocol": 1, "accel": "tcg", "pid": 1}
     h = harness({"hello": lambda _p: old}).open()
     message = h.window.statusBar().currentMessage()
-    assert "edenvmd 0.0.1" in message and "AVISO" in message
+    assert "edenvirtd 0.0.1" in message and "AVISO" in message
 
 
 def test_interrupt_handler_closes_windows(harness, svc, qapp):
     import signal
 
-    from edenvm_manager.gui.app import install_interrupt_handler
+    from edenvirt.gui.app import install_interrupt_handler
 
     h = harness().open()
     previous = (signal.getsignal(signal.SIGINT), signal.getsignal(signal.SIGTERM))

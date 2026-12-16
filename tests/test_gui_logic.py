@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from edenvm_manager.core.errors import EdenVMError, ValidationError
-from edenvm_manager.gui import logic
+from edenvirt.core.errors import EdenVirtError, ValidationError
+from edenvirt.gui import logic
 
 
 @pytest.mark.parametrize(
@@ -128,7 +128,7 @@ def test_stop_error_hint():
 
 @pytest.fixture
 def runtime(tmp_path, monkeypatch):
-    base = tmp_path / "edenvm-manager"
+    base = tmp_path / "edenvirt"
     base.mkdir()
     monkeypatch.setattr(logic.paths, "runtime_dir", lambda: base)
     return base
@@ -141,12 +141,12 @@ def test_spice_uri_ok(runtime):
 
 @pytest.mark.parametrize("bad", ["relativo/spice.sock", "/tmp/a b/spice.sock", "/tmp/a?x=1", ""])
 def test_spice_uri_rejects_unsafe_characters(runtime, bad):
-    with pytest.raises(EdenVMError):
+    with pytest.raises(EdenVirtError):
         logic.spice_uri(bad)
 
 
 def test_spice_uri_rejects_outside_runtime(runtime, tmp_path):
-    with pytest.raises(EdenVMError, match="fora do diretório"):
+    with pytest.raises(EdenVirtError, match="fora do diretório"):
         logic.spice_uri(str(tmp_path / "outro" / "spice.sock"))
 
 
@@ -154,7 +154,7 @@ def test_spice_uri_rejects_symlink_escape(runtime, tmp_path):
     outside = tmp_path / "fora"
     outside.mkdir()
     (runtime / "vm1").symlink_to(outside)
-    with pytest.raises(EdenVMError, match="fora do diretório"):
+    with pytest.raises(EdenVirtError, match="fora do diretório"):
         logic.spice_uri(str(runtime / "vm1" / "spice.sock"))
 
 
@@ -163,7 +163,7 @@ def test_viewer_command(runtime, monkeypatch):
     monkeypatch.setattr(logic.shutil, "which", lambda _n: "/usr/bin/remote-viewer")
     assert logic.viewer_command(sock) == ["/usr/bin/remote-viewer", f"spice+unix://{sock}"]
     monkeypatch.setattr(logic.shutil, "which", lambda _n: None)
-    with pytest.raises(EdenVMError, match="virt-viewer"):
+    with pytest.raises(EdenVirtError, match="virt-viewer"):
         logic.viewer_command(sock)
 
 
@@ -179,10 +179,10 @@ def test_stop_error_hint_does_not_repeat_force_advice():
 
 def test_daemon_summary_same_version():
     info = {"version": "0.3.0", "accel": "kvm"}
-    assert logic.daemon_summary(info, "0.3.0") == "edenvmd 0.3.0 (aceleração kvm)"
+    assert logic.daemon_summary(info, "0.3.0") == "edenvirtd 0.3.0 (aceleração kvm)"
 
 
 def test_daemon_summary_warns_on_version_mismatch():
     text = logic.daemon_summary({"version": "0.2.1", "accel": "kvm"}, "0.3.0")
-    assert text.startswith("edenvmd 0.2.1 (aceleração kvm)")
-    assert "AVISO" in text and "pkill -f 'edenvm_manager.daemon|bin/edenvmd'" in text
+    assert text.startswith("edenvirtd 0.2.1 (aceleração kvm)")
+    assert "AVISO" in text and "pkill -f 'edenvirt.daemon|bin/edenvirtd'" in text

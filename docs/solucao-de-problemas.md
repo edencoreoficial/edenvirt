@@ -42,9 +42,9 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Sintoma:** `QEMU encerrou ao iniciar (código N): ...` ou `a VM 'x' não respondeu no QMP`.
 - **Causa raiz:** o QEMU caiu logo ao iniciar (disco inválido, ISO corrompida, memória
   acima do disponível, opção não suportada pela versão instalada).
-- **Ação corretiva:** leia o log do QEMU em `$XDG_RUNTIME_DIR/edenvm-manager/<vm>/qemu.log`,
+- **Ação corretiva:** leia o log do QEMU em `$XDG_RUNTIME_DIR/edenvirt/<vm>/qemu.log`,
   confira a memória livre com `free -h` e valide o disco com
-  `qemu-img check ~/.local/share/edenvm-manager/vms/<vm>/disk.qcow2`.
+  `qemu-img check ~/.local/share/edenvirt/vms/<vm>/disk.qcow2`.
 - **Prevenção:** não aloque mais memória que o host tem livre.
 
 ## Caminho de socket longo demais
@@ -71,10 +71,10 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** crie a rede de laboratório e confira o tap do seu usuário:
   ```bash
   ./install.sh --net
-  sudo edenvm-net setup
-  edenvm net
+  sudo edenvirt-net setup
+  edenvirt net
   ```
-  Para outra VM ao mesmo tempo: `sudo edenvm-net add-tap --tap tap-vm2`.
+  Para outra VM ao mesmo tempo: `sudo edenvirt-net add-tap --tap tap-vm2`.
 - **Prevenção:** um tap por VM ligada. Veja [rede-tap.md](rede-tap.md).
 
 ## VM em modo bridge antigo não inicia
@@ -106,13 +106,13 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 
 ## O daemon não está em execução
 
-- **Sintoma:** `não consegui iniciar o daemon; veja ...edenvmd.out`, ou `o daemon edenvmd não
+- **Sintoma:** `não consegui iniciar o daemon; veja ...edenvirtd.out`, ou `o daemon edenvirtd não
   está em execução`.
 - **Causa raiz:** o daemon morreu ao subir (sem `XDG_RUNTIME_DIR`, rodando como root, outro
-  daemon já em uso) ou o início automático está desativado (`EDENVM_NO_AUTOSTART`).
-- **Ação corretiva:** leia a causa em `~/.local/state/edenvm-manager/edenvmd.out` e o log em
-  `~/.local/state/edenvm-manager/edenvm-manager.log`. Para ver o erro direto, rode
-  `edenvmd` num terminal.
+  daemon já em uso) ou o início automático está desativado (`EDENVIRT_NO_AUTOSTART`).
+- **Ação corretiva:** leia a causa em `~/.local/state/edenvirt/edenvirtd.out` e o log em
+  `~/.local/state/edenvirt/edenvirt.log`. Para ver o erro direto, rode
+  `edenvirtd` num terminal.
 - **Prevenção:** entre por login normal (sem `su` ou `sudo -u`) e não rode como root.
 
 ## O socket não pertence ao seu usuário
@@ -120,26 +120,26 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Sintoma:** `... não pertence ao seu usuário; recusando`.
 - **Causa raiz:** o `XDG_RUNTIME_DIR` aponta para um diretório compartilhado, ou há um socket
   de outro usuário no caminho.
-- **Ação corretiva:** confira com `echo "$XDG_RUNTIME_DIR"` e `ls -l "$XDG_RUNTIME_DIR"/edenvm-manager`.
+- **Ação corretiva:** confira com `echo "$XDG_RUNTIME_DIR"` e `ls -l "$XDG_RUNTIME_DIR"/edenvirt`.
   O diretório deve ser seu, com modo `700`.
 - **Prevenção:** use o `XDG_RUNTIME_DIR` criado pelo sistema (`/run/user/<uid>`).
 
-## O edenvmd já está em execução
+## O edenvirtd já está em execução
 
-- **Sintoma:** `o edenvmd já está em execução para este usuário` ao rodar `edenvmd` à mão.
+- **Sintoma:** `o edenvirtd já está em execução para este usuário` ao rodar `edenvirtd` à mão.
 - **Causa raiz:** há um daemon ativo (iniciado pela CLI ou pelo systemd). Só pode haver um
   por usuário.
 - **Ação corretiva:** use a CLI normalmente, ou encerre o atual com
-  `pkill -TERM -u "$USER" -f 'edenvm_manager.daemon|bin/edenvmd'`.
-- **Prevenção:** se usa systemd, defina `EDENVM_NO_AUTOSTART=1` para a CLI não iniciar outro.
+  `pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'`.
+- **Prevenção:** se usa systemd, defina `EDENVIRT_NO_AUTOSTART=1` para a CLI não iniciar outro.
 
 ## A VM não desliga com o stop
 
-- **Sintoma:** `a VM 'x' não desligou em 60s; ... Para forçar agora: edenvm stop x --force`.
+- **Sintoma:** `a VM 'x' não desligou em 60s; ... Para forçar agora: edenvirt stop x --force`.
 - **Causa raiz:** o `stop` envia um pedido ACPI e o sistema convidado o ignora (sem sistema
   instalado, sem serviço ACPI, travado ou ainda inicializando).
 - **Ação corretiva:** desligue pelo próprio sistema da VM e repita. Se não for possível, use
-  `edenvm stop x --force`, que encerra o QEMU e pode perder dados não gravados.
+  `edenvirt stop x --force`, que encerra o QEMU e pode perder dados não gravados.
 - **Prevenção:** instale `acpid` (ou equivalente) no sistema convidado.
 
 ## Console gráfico não abre
@@ -148,17 +148,17 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Causa raiz:** falta o pacote `virt-viewer`, ou a sessão (por exemplo SSH sem encaminhamento
   de tela) não tem `DISPLAY` nem `WAYLAND_DISPLAY`.
 - **Ação corretiva:** `sudo apt-get install -y virt-viewer`, ou use o console serial:
-  `edenvm console NOME --serial` (precisa do `socat`).
+  `edenvirt console NOME --serial` (precisa do `socat`).
 - **Prevenção:** o `install.sh` instala o `virt-viewer`.
 
 ## Ctrl+] não sai do console serial
 
-- **Sintoma:** `edenvm console NOME --serial` não encerra ao apertar `Ctrl+]`.
+- **Sintoma:** `edenvirt console NOME --serial` não encerra ao apertar `Ctrl+]`.
 - **Causa raiz:** o terminal ou o layout do teclado (comum no ABNT2 pelo Windows Terminal) não
   envia esse caractere de controle.
-- **Ação corretiva:** de outra aba, pare a VM (`edenvm stop NOME --force`); o console se encerra
-  sozinho. Depois use outra tecla: `edenvm console NOME --serial --escape 'ctrl-\'`.
-- **Prevenção:** defina `EDENVM_ESCAPE='ctrl-\'` no `~/.profile`.
+- **Ação corretiva:** de outra aba, pare a VM (`edenvirt stop NOME --force`); o console se encerra
+  sozinho. Depois use outra tecla: `edenvirt console NOME --serial --escape 'ctrl-\'`.
+- **Prevenção:** defina `EDENVIRT_ESCAPE='ctrl-\'` no `~/.profile`.
 
 ## Criar VM recusado: já existe um disco
 
@@ -166,12 +166,12 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Causa raiz:** uma VM com esse nome foi apagada sem `--disk`, e o disco antigo ficou.
   A criação recusa para não reaproveitar dados antigos sem você pedir.
 - **Ação corretiva:** escolha outro nome, ou apague o disco antigo conferindo o caminho:
-  `rm -r ~/.local/share/edenvm-manager/vms/<nome>`.
-- **Prevenção:** use `edenvm delete NOME --disk` quando não precisar mais do disco.
+  `rm -r ~/.local/share/edenvirt/vms/<nome>`.
+- **Prevenção:** use `edenvirt delete NOME --disk` quando não precisar mais do disco.
 
 ## A GUI não abre: PySide6 ausente
 
-- **Sintoma:** `edenvm-gui: PySide6 não está instalado`.
+- **Sintoma:** `edenvirt-gui: PySide6 não está instalado`.
 - **Causa raiz:** o `install.sh` foi rodado sem `--gui`, então o PySide6 não entrou no ambiente
   virtual.
 - **Ação corretiva:** `./install.sh --gui`.
@@ -180,7 +180,7 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 ## A GUI não abre: plugin xcb do Qt
 
 - **Sintoma:** `Could not load the Qt platform plugin "xcb"` (ou `xcb-cursor0`) ao rodar
-  `edenvm-gui`.
+  `edenvirt-gui`.
 - **Causa raiz:** falta uma biblioteca do sistema que o Qt usa. A mais comum é `libxcb-cursor0`.
 - **Ação corretiva:** `./install.sh --gui` instala a lista conhecida. Se a mensagem citar outro
   nome, instale o pacote correspondente com `sudo apt-get install` e relate numa issue.
@@ -189,7 +189,7 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 ## A GUI mostra "Daemon indisponível"
 
 - **Sintoma:** a barra de status mostra "Daemon indisponível: ..." e a lista não atualiza.
-- **Causa raiz:** o `edenvmd` parou ou não subiu (as VMs continuam ligadas).
+- **Causa raiz:** o `edenvirtd` parou ou não subiu (as VMs continuam ligadas).
 - **Ação corretiva:** a GUI tenta subir o daemon de novo a cada poucos segundos. Se persistir,
-  veja `~/.local/state/edenvm-manager/edenvmd.out` e a seção "O daemon não está em execução".
-- **Prevenção:** não desative o início automático (`EDENVM_NO_AUTOSTART`) em quem usa a GUI.
+  veja `~/.local/state/edenvirt/edenvirtd.out` e a seção "O daemon não está em execução".
+- **Prevenção:** não desative o início automático (`EDENVIRT_NO_AUTOSTART`) em quem usa a GUI.

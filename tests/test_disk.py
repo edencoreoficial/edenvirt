@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from edenvm_manager.backend import disk
-from edenvm_manager.backend.qemu import BackendSettings
-from edenvm_manager.core.errors import BackendError, ValidationError
+from edenvirt.backend import disk
+from edenvirt.backend.qemu import BackendSettings
+from edenvirt.core.errors import BackendError, ValidationError
 
 SETTINGS = BackendSettings(qemu_img="qemu-img", accel="tcg")
 

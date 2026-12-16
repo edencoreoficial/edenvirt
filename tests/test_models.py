@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from edenvm_manager.core.errors import ValidationError
-from edenvm_manager.core.models import DiskConfig, NetworkConfig, VMConfig
+from edenvirt.core.errors import ValidationError
+from edenvirt.core.models import DiskConfig, NetworkConfig, VMConfig
 
 
 def make(**kw):

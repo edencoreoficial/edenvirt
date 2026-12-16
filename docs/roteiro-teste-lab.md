@@ -29,8 +29,8 @@ Esperado: um número maior que 0. Se for 0, a virtualização aninhada não est�
 
 ```bash
 sudo apt-get update && sudo apt-get install -y git
-git clone https://github.com/edencoreoficial/edenvm-manager.git
-cd edenvm-manager
+git clone https://github.com/edencoreoficial/edenvirt.git
+cd edenvirt
 ./install.sh
 ```
 
@@ -54,14 +54,14 @@ Esperado: imprime `kvm` e o dispositivo existe.
 Rode o instalador uma segunda vez para testar idempotência:
 
 ```bash
-cd ~/edenvm-manager && ./install.sh
+cd ~/edenvirt && ./install.sh
 ```
 
 Esperado: "pacotes do sistema já instalados" e "acesso ao KVM confirmado", sem erro.
 
 ## 2. Testes automatizados e qualidade
 
-**Terminal da VM de lab**, dentro de `~/edenvm-manager`:
+**Terminal da VM de lab**, dentro de `~/edenvirt`:
 
 ```bash
 python3 -m venv .venv && . .venv/bin/activate
@@ -105,11 +105,11 @@ Inicie uma VM de teste com ISO e abra o console:
 
 ```bash
 python - <<'PY'
-from edenvm_manager.backend import runtime
-from edenvm_manager.backend.layout import VMRuntime
-from edenvm_manager.backend.qemu import BackendSettings, find_ovmf
-from edenvm_manager.core import paths
-from edenvm_manager.core.models import VMConfig
+from edenvirt.backend import runtime
+from edenvirt.backend.layout import VMRuntime
+from edenvirt.backend.qemu import BackendSettings, find_ovmf
+from edenvirt.core import paths
+from edenvirt.core.models import VMConfig
 
 settings = BackendSettings(accel="kvm", ovmf=find_ovmf())
 vm = VMConfig.create("teste-console", "linux", 2048, 2, 10,
@@ -118,7 +118,7 @@ rt = VMRuntime.for_vm(vm.name, runtime_root=paths.runtime_dir(), data_root=paths
 runtime.start(vm, rt, settings)
 print("pronto")
 PY
-remote-viewer spice+unix://$XDG_RUNTIME_DIR/edenvm-manager/teste-console/spice.sock
+remote-viewer spice+unix://$XDG_RUNTIME_DIR/edenvirt/teste-console/spice.sock
 ```
 
 Esperado: a janela do instalador do Debian aparece. Ao terminar, desligue e apague:
@@ -126,9 +126,9 @@ Esperado: a janela do instalador do Debian aparece. Ao terminar, desligue e apag
 ```bash
 python - <<'PY'
 import shutil
-from edenvm_manager.backend import runtime
-from edenvm_manager.backend.layout import VMRuntime
-from edenvm_manager.core import paths
+from edenvirt.backend import runtime
+from edenvirt.backend.layout import VMRuntime
+from edenvirt.core import paths
 
 rt = VMRuntime.for_vm("teste-console", runtime_root=paths.runtime_dir(), data_root=paths.data_dir())
 runtime.stop(rt, timeout=5, force=True)
@@ -144,7 +144,7 @@ PY
 e, em outro terminal:
 
 ```bash
-kill -9 "$(cat "$XDG_RUNTIME_DIR/edenvm-manager/teste-console/qemu.pid")"
+kill -9 "$(cat "$XDG_RUNTIME_DIR/edenvirt/teste-console/qemu.pid")"
 ```
 
 Depois, no Python, `runtime.status(rt)` deve retornar `stopped`, e `runtime.start(...)`
@@ -154,12 +154,12 @@ deve subir a VM de novo sem erro (limpa pidfile e sockets velhos).
 
 ```bash
 python - <<'PY'
-from edenvm_manager.backend import runtime
-from edenvm_manager.backend.layout import VMRuntime
-from edenvm_manager.backend.qemu import BackendSettings, find_ovmf
-from edenvm_manager.core import paths
-from edenvm_manager.core.errors import BackendError
-from edenvm_manager.core.models import VMConfig
+from edenvirt.backend import runtime
+from edenvirt.backend.layout import VMRuntime
+from edenvirt.backend.qemu import BackendSettings, find_ovmf
+from edenvirt.core import paths
+from edenvirt.core.errors import BackendError
+from edenvirt.core.models import VMConfig
 
 settings = BackendSettings(accel="kvm", ovmf=find_ovmf())
 vm = VMConfig.create("teste-bridge", "linux", 1024, 1, 5, data_root=paths.data_dir(),
@@ -179,10 +179,10 @@ processo nem socket para trás. Só o `qemu.log` fica, para diagnóstico.
 
 ```bash
 python - <<'PY'
-from edenvm_manager.core import paths
-from edenvm_manager.core.errors import StoreError
-from edenvm_manager.core.models import VMConfig
-from edenvm_manager.core.store import VMStore
+from edenvirt.core import paths
+from edenvirt.core.errors import StoreError
+from edenvirt.core.models import VMConfig
+from edenvirt.core.store import VMStore
 
 store = VMStore(paths.config_dir())
 vm = VMConfig.create("teste-cfg", "linux", 1024, 1, 5, data_root=paths.data_dir())
@@ -204,7 +204,7 @@ Esperado: mensagem de configuração corrompida e depois `memória após rollbac
 passo 4 ligada:
 
 ```bash
-qemu-img snapshot -c x ~/.local/share/edenvm-manager/vms/teste-console/disk.qcow2
+qemu-img snapshot -c x ~/.local/share/edenvirt/vms/teste-console/disk.qcow2
 ```
 
 Esperado: erro `Failed to get "write" lock`. Isso confirma que o disco está protegido.
@@ -220,8 +220,8 @@ Esperado: erro `Failed to get "write" lock`. Isso confirma que o disco está pro
 - [ ] Permissões conferidas:
 
 ```bash
-stat -c '%a %n' ~/.config/edenvm-manager ~/.config/edenvm-manager/vms/* \
-  ~/.local/state/edenvm-manager/* "$XDG_RUNTIME_DIR"/edenvm-manager 2>/dev/null
+stat -c '%a %n' ~/.config/edenvirt ~/.config/edenvirt/vms/* \
+  ~/.local/state/edenvirt/* "$XDG_RUNTIME_DIR"/edenvirt 2>/dev/null
 ```
 
 Esperado: `700` nos diretórios e `600` nos arquivos. Os sockets do QEMU aparecem como `755`,
@@ -230,7 +230,7 @@ o que é normal: quem protege o acesso é o diretório `700` que os contém.
 - [ ] Sandbox do QEMU ativo (com uma VM ligada):
 
 ```bash
-tr '\0' '\n' < "/proc/$(cat "$XDG_RUNTIME_DIR/edenvm-manager/teste-console/qemu.pid")/cmdline" | grep -A1 -x -- -sandbox
+tr '\0' '\n' < "/proc/$(cat "$XDG_RUNTIME_DIR/edenvirt/teste-console/qemu.pid")/cmdline" | grep -A1 -x -- -sandbox
 ```
 
 Esperado: a linha seguinte começa com `on,obsolete=deny`.

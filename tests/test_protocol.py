@@ -2,8 +2,8 @@ import json
 
 import pytest
 
-from edenvm_manager.daemon import protocol
-from edenvm_manager.daemon.protocol import ProtocolError
+from edenvirt.daemon import protocol
+from edenvirt.daemon.protocol import ProtocolError
 
 
 def test_decode_valid_request():

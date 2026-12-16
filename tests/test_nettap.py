@@ -2,9 +2,9 @@ import os
 
 import pytest
 
-from edenvm_manager.backend import nettap, runtime
-from edenvm_manager.core.errors import BackendError
-from edenvm_manager.core.models import VMConfig
+from edenvirt.backend import nettap, runtime
+from edenvirt.core.errors import BackendError
+from edenvirt.core.models import VMConfig
 
 UID = os.getuid()
 
@@ -51,7 +51,7 @@ def test_check_tap_ok(sysfs):
 
 
 def test_check_tap_errors_have_corrective_action(sysfs):
-    with pytest.raises(BackendError, match="não existe.*edenvm-net setup"):
+    with pytest.raises(BackendError, match="não existe.*edenvirt-net setup"):
         nettap.check_tap("tap-lab", UID)
     make_iface(sysfs, "eth9")
     with pytest.raises(BackendError, match="não é um tap"):

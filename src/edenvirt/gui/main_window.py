@@ -1,0 +1,495 @@
+"""Janela principal: lista de VMs, ações, detalhes e snapshots.
+
+Segurança por Design
+- Privilégios: nenhum. Toda operação passa pelo daemon do usuário (mesma API da CLI).
+- Arquivos sensíveis: nenhum acessado diretamente.
+- Mitigação: a GUI não repete a regra de negócio; as ações liberadas seguem o estado
+  informado pelo daemon e o daemon valida tudo de novo. Apagar disco exige digitar o
+  nome da VM. O remote-viewer é aberto sem shell, com o caminho do socket conferido
+  em `logic.spice_uri`.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from collections.abc import Callable
+from typing import Any
+
+from PySide6.QtCore import QItemSelectionModel, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QFontDatabase
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QHBoxLayout,
+    QInputDialog,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QMessageBox,
+    QPlainTextEdit,
+    QPushButton,
+    QSplitter,
+    QTableView,
+    QTabWidget,
+    QToolBar,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .. import __version__
+from ..core.errors import EdenVirtError
+from .backend import Backend
+from .dialogs import DeleteDialog, NewVMDialog
+from .logic import (
+    available_actions,
+    daemon_summary,
+    default_snapshot_name,
+    describe_vm,
+    format_created,
+    stop_error_hint,
+    validate_snapshot,
+    viewer_command,
+)
+from .models import VMListModel
+
+REFRESH_MS = 3000
+STOP_TIMEOUT = 30.0
+SNAPSHOT_HINT = "Desligue a VM para criar, restaurar ou apagar snapshots."
+
+
+def _launch(cmd: list[str]) -> subprocess.Popen[bytes]:
+    return subprocess.Popen(  # noqa: S603
+        cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+
+
+class MainWindow(QMainWindow):
+    def __init__(
+        self,
+        backend: Backend,
+        *,
+        launcher: Callable[[list[str]], Any] = _launch,
+        refresh_ms: int = REFRESH_MS,
+    ) -> None:
+        super().__init__()
+        self.setWindowTitle("EdenVirt")
+        self.resize(980, 640)
+        self.backend = backend
+        self._launcher = launcher
+        self._viewers: list[Any] = []
+        self._busy: set[str] = set()
+        self._current: str | None = None
+        self._current_state: str | None = None
+        self._resetting = False
+        self._refreshing = False
+        self._starting = False
+        self._ready = False
+        self._daemon_text = ""
+
+        self.model = VMListModel(self)
+        self.table = QTableView()
+        self.table.setModel(self.model)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.verticalHeader().setVisible(False)
+        self.table.selectionModel().selectionChanged.connect(self._on_selection)
+
+        self.details = QPlainTextEdit()
+        self.details.setReadOnly(True)
+        self.details.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.details.setPlainText("Selecione uma VM.")
+        self.snapshot_list = QListWidget()
+        self.btn_snap_create = QPushButton("Criar")
+        self.btn_snap_apply = QPushButton("Restaurar")
+        self.btn_snap_delete = QPushButton("Apagar")
+        self.btn_snap_create.clicked.connect(self._snapshot_create)
+        self.btn_snap_apply.clicked.connect(self._snapshot_apply)
+        self.btn_snap_delete.clicked.connect(self._snapshot_delete)
+        self.snapshot_list.itemSelectionChanged.connect(self._update_actions)
+
+        snap_buttons = QHBoxLayout()
+        for button in (self.btn_snap_create, self.btn_snap_apply, self.btn_snap_delete):
+            snap_buttons.addWidget(button)
+        snap_buttons.addStretch(1)
+        snap_page = QWidget()
+        snap_layout = QVBoxLayout(snap_page)
+        snap_layout.addWidget(self.snapshot_list)
+        snap_layout.addLayout(snap_buttons)
+
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self.details, "Detalhes")
+        self.tabs.addTab(snap_page, "Snapshots")
+
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.addWidget(self.table)
+        splitter.addWidget(self.tabs)
+        splitter.setStretchFactor(0, 3)
+        splitter.setStretchFactor(1, 2)
+        self.setCentralWidget(splitter)
+
+        self.act: dict[str, QAction] = {}
+        toolbar = QToolBar("Ações")
+        toolbar.setMovable(False)
+        self.addToolBar(toolbar)
+        self._add_action(toolbar, "new", "Nova VM", self._new_vm)
+        toolbar.addSeparator()
+        self._add_action(toolbar, "start", "Iniciar", self._start_vm)
+        self._add_action(toolbar, "stop", "Desligar", self._stop_vm)
+        self._add_action(toolbar, "force", "Forçar desligamento", self._force_vm)
+        self._add_action(toolbar, "pause", "Pausar", self._pause_vm)
+        self._add_action(toolbar, "resume", "Retomar", self._resume_vm)
+        toolbar.addSeparator()
+        self._add_action(toolbar, "show", "Mostrar", self._show_vm)
+        self._add_action(toolbar, "delete", "Apagar", self._delete_vm)
+        self._update_actions()
+
+        self.timer = QTimer(self)
+        self.timer.setInterval(refresh_ms)
+        self.timer.timeout.connect(self._tick)
+
+    # -- avisos (métodos próprios para os testes poderem trocar) --------------
+    def _warn(self, text: str) -> None:
+        QMessageBox.warning(self, "EdenVirt", text)
+
+    def _confirm(self, text: str) -> bool:
+        answer = QMessageBox.question(self, "EdenVirt", text)
+        return answer == QMessageBox.StandardButton.Yes
+
+    def _ask_text(self, title: str, label: str, default: str) -> str | None:
+        value, ok = QInputDialog.getText(self, title, label, text=default)
+        return value if ok else None
+
+    # -- ciclo de vida -------------------------------------------------------
+    def begin(self) -> None:
+        """Liga o daemon e começa a atualizar a lista."""
+        self.timer.start()
+        self._tick()
+
+    def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - nome do Qt
+        self.timer.stop()
+        self.backend.shutdown()
+        super().closeEvent(event)
+
+    def _tick(self) -> None:
+        self._viewers = [p for p in self._viewers if p.poll() is None]
+        if not self._ready:
+            self._start_daemon()
+        else:
+            self.refresh()
+
+    def _start_daemon(self) -> None:
+        if self._starting:
+            return
+        self._starting = True
+        self.statusBar().showMessage("Conectando ao daemon edenvirtd...")
+
+        def ok(info: dict[str, Any]) -> None:
+            self._starting = False
+            self._ready = True
+            self._daemon_text = daemon_summary(info, __version__)
+            self.statusBar().showMessage(self._daemon_text)
+            self.refresh()
+
+        def fail(_code: str, message: str) -> None:
+            self._starting = False
+            self.statusBar().showMessage(f"Daemon indisponível: {message}")
+
+        self.backend.start(ok, fail)
+
+    def refresh(self) -> None:
+        if self._refreshing:
+            return
+        self._refreshing = True
+        self.backend.call("vm.list", None, self._on_list, self._on_refresh_error)
+
+    def _on_refresh_error(self, _code: str, message: str) -> None:
+        self._refreshing = False
+        self._ready = False
+        self.statusBar().showMessage(f"Daemon indisponível: {message}")
+
+    def _on_list(self, items: list[dict[str, Any]]) -> None:
+        self._refreshing = False
+        if self._daemon_text and self.statusBar().currentMessage().startswith("Daemon"):
+            self.statusBar().showMessage(self._daemon_text)
+        self._resetting = True
+        try:
+            self.model.set_items(items)
+            if self._current is not None:
+                row = self.model.row_of(self._current)
+                if row < 0:
+                    self._current = None
+                    self._current_state = None
+                    self._clear_panels()
+                else:
+                    index = self.model.index(row, 0)
+                    self.table.selectionModel().select(
+                        index,
+                        QItemSelectionModel.SelectionFlag.ClearAndSelect
+                        | QItemSelectionModel.SelectionFlag.Rows,
+                    )
+        finally:
+            self._resetting = False
+        if self._current is not None:
+            state = self.model.state_of(self._current)
+            if state != self._current_state:
+                self._current_state = state
+                self._load_panels(self._current)
+        self._update_actions()
+
+    # -- seleção e painéis -----------------------------------------------------
+    def _on_selection(self) -> None:
+        if self._resetting:
+            return
+        rows = self.table.selectionModel().selectedRows()
+        name = self.model.name_at(rows[0].row()) if rows else None
+        if name == self._current:
+            return
+        self._current = name
+        self._current_state = self.model.state_of(name) if name else None
+        if name is None:
+            self._clear_panels()
+        else:
+            self._load_panels(name)
+        self._update_actions()
+
+    def _clear_panels(self) -> None:
+        self.details.setPlainText("Selecione uma VM.")
+        self.snapshot_list.clear()
+
+    def _load_panels(self, name: str) -> None:
+        def show_details(info: dict[str, Any]) -> None:
+            if self._current == name:
+                self.details.setPlainText(describe_vm(info))
+
+        def fail(_code: str, message: str) -> None:
+            if self._current == name:
+                self.details.setPlainText(f"Não foi possível ler a VM: {message}")
+
+        self.backend.call("vm.get", {"name": name}, show_details, fail)
+        self._load_snapshots(name)
+
+    def _load_snapshots(self, name: str) -> None:
+        self.snapshot_list.clear()
+        if self.model.state_of(name) != "stopped":
+            item = QListWidgetItem(SNAPSHOT_HINT)
+            item.setFlags(Qt.ItemFlag.NoItemFlags)
+            self.snapshot_list.addItem(item)
+            return
+
+        def show(items: list[dict[str, Any]]) -> None:
+            if self._current != name:
+                return
+            self.snapshot_list.clear()
+            if not items:
+                empty = QListWidgetItem("Nenhum snapshot.")
+                empty.setFlags(Qt.ItemFlag.NoItemFlags)
+                self.snapshot_list.addItem(empty)
+            for snap in items:
+                row = QListWidgetItem(f"{snap['name']}    ({format_created(snap['created_at'])})")
+                row.setData(Qt.ItemDataRole.UserRole, snap["name"])
+                self.snapshot_list.addItem(row)
+            self._update_actions()
+
+        def fail(_code: str, message: str) -> None:
+            if self._current == name:
+                self.snapshot_list.clear()
+                self.snapshot_list.addItem(QListWidgetItem(f"Erro: {message}"))
+
+        self.backend.call("snapshot.list", {"name": name}, show, fail)
+
+    def _selected_snapshot(self) -> str | None:
+        items = self.snapshot_list.selectedItems()
+        if not items:
+            return None
+        value = items[0].data(Qt.ItemDataRole.UserRole)
+        return str(value) if value else None
+
+    # -- ações -----------------------------------------------------------------
+    def _add_action(self, toolbar: QToolBar, key: str, text: str, slot: Callable[[], None]) -> None:
+        action = QAction(text, self)
+        action.triggered.connect(slot)
+        toolbar.addAction(action)
+        self.act[key] = action
+
+    def _update_actions(self) -> None:
+        name = self._current
+        state = self.model.state_of(name) if name else None
+        allowed = available_actions(state or "unknown", busy=name in self._busy)
+        for key, action in self.act.items():
+            action.setEnabled(key == "new" or key in allowed)
+        can_snap = "snapshots" in allowed
+        has_item = can_snap and self._selected_snapshot() is not None
+        self.btn_snap_create.setEnabled(can_snap)
+        self.btn_snap_apply.setEnabled(has_item)
+        self.btn_snap_delete.setEnabled(has_item)
+
+    def _run(
+        self,
+        name: str,
+        method: str,
+        params: dict[str, Any],
+        done_text: str,
+        *,
+        timeout: float | None = None,
+        decorate_error: Callable[[str, str], str] | None = None,
+    ) -> None:
+        self._busy.add(name)
+        self._update_actions()
+
+        def ok(_result: Any) -> None:
+            self._busy.discard(name)
+            self._update_actions()
+            self.statusBar().showMessage(done_text, 6000)
+            self._refreshing = False
+            self.refresh()
+            if self._current == name:
+                self._load_panels(name)
+
+        def fail(code: str, message: str) -> None:
+            self._busy.discard(name)
+            self._update_actions()
+            self._warn(decorate_error(code, message) if decorate_error else message)
+            self._refreshing = False
+            self.refresh()
+
+        self.backend.call(method, params, ok, fail, timeout=timeout)
+
+    def _new_vm(self) -> None:
+        """Busca os taps do usuário e só então abre o formulário (sem travar a janela)."""
+
+        def ok(result: Any) -> None:
+            self._open_new_vm([item["name"] for item in result])
+
+        def fail(_code: str, _message: str) -> None:
+            self._open_new_vm([])
+
+        self.backend.call("net.list", {}, ok, fail)
+
+    def _open_new_vm(self, taps: list[str]) -> None:
+        dialog = NewVMDialog(self.model.names(), self, taps)
+        if dialog.exec() != NewVMDialog.DialogCode.Accepted:
+            return
+        params = dialog.params()
+        name = params["name"]
+        self._run(name, "vm.create", params, f"VM '{name}' criada.")
+
+    def _start_vm(self) -> None:
+        if self._current:
+            self._run(self._current, "vm.start", {"name": self._current}, "VM iniciada.")
+
+    def _stop_vm(self) -> None:
+        if self._current:
+            self._run(
+                self._current,
+                "vm.stop",
+                {"name": self._current, "force": False, "timeout": STOP_TIMEOUT},
+                "VM desligada.",
+                timeout=STOP_TIMEOUT + 30,
+                decorate_error=stop_error_hint,
+            )
+
+    def _force_vm(self) -> None:
+        if not self._current:
+            return
+        if not self._confirm(
+            f"Forçar o desligamento de '{self._current}'? É como tirar da tomada: "
+            "dados não gravados podem ser perdidos."
+        ):
+            return
+        self._run(
+            self._current,
+            "vm.stop",
+            {"name": self._current, "force": True, "timeout": 10.0},
+            "VM desligada à força.",
+            timeout=60,
+        )
+
+    def _pause_vm(self) -> None:
+        if self._current:
+            self._run(self._current, "vm.pause", {"name": self._current}, "VM pausada.")
+
+    def _resume_vm(self) -> None:
+        if self._current:
+            self._run(self._current, "vm.resume", {"name": self._current}, "VM retomada.")
+
+    def _delete_vm(self) -> None:
+        if not self._current:
+            return
+        dialog = DeleteDialog(self._current, self)
+        if dialog.exec() != DeleteDialog.DialogCode.Accepted:
+            return
+        name = self._current
+        with_disk = dialog.delete_disk()
+        self._run(
+            name,
+            "vm.delete",
+            {"name": name, "delete_disk": with_disk},
+            f"VM '{name}' apagada" + (" com o disco." if with_disk else "; o disco foi mantido."),
+        )
+
+    def _show_vm(self) -> None:
+        name = self._current
+        if not name:
+            return
+
+        def ok(info: dict[str, str]) -> None:
+            try:
+                proc = self._launcher(viewer_command(info["spice"]))
+            except (EdenVirtError, OSError) as exc:
+                self._warn(str(exc))
+                return
+            if proc is not None:
+                self._viewers.append(proc)
+            self.statusBar().showMessage(f"Console de '{name}' aberto.", 6000)
+
+        self.backend.call("vm.console", {"name": name}, ok, lambda _c, m: self._warn(m))
+
+    # -- snapshots ---------------------------------------------------------------
+    def _snapshot_create(self) -> None:
+        name = self._current
+        if not name:
+            return
+        text = self._ask_text("Novo snapshot", "Nome do snapshot:", default_snapshot_name())
+        if text is None:
+            return
+        try:
+            snap = validate_snapshot(text)
+        except EdenVirtError as exc:
+            self._warn(str(exc))
+            return
+        self._run(
+            name, "snapshot.create", {"name": name, "snapshot": snap}, f"Snapshot '{snap}' criado."
+        )
+
+    def _snapshot_apply(self) -> None:
+        name, snap = self._current, self._selected_snapshot()
+        if not name or not snap:
+            return
+        if not self._confirm(
+            f"Restaurar o snapshot '{snap}'? O estado atual do disco de '{name}' será substituído."
+        ):
+            return
+        self._run(
+            name,
+            "snapshot.apply",
+            {"name": name, "snapshot": snap},
+            f"Snapshot '{snap}' restaurado.",
+        )
+
+    def _snapshot_delete(self) -> None:
+        name, snap = self._current, self._selected_snapshot()
+        if not name or not snap:
+            return
+        if not self._confirm(f"Apagar o snapshot '{snap}'?"):
+            return
+        self._run(
+            name,
+            "snapshot.delete",
+            {"name": name, "snapshot": snap},
+            f"Snapshot '{snap}' apagado.",
+        )

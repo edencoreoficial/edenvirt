@@ -4,14 +4,14 @@
 
 ```
 GUI (PySide6)  ─┐
-                ├─►  edenvmd (daemon, socket Unix 600)  ─►  backend  ─►  QEMU/KVM
-CLI (edenvm)   ─┘                                             │
+                ├─►  edenvirtd (daemon, socket Unix 600)  ─►  backend  ─►  QEMU/KVM
+CLI (edenvirt)   ─┘                                             │
                                                               └─►  QMP, qemu-img
 ```
 
 A GUI e a CLI são clientes do mesmo daemon. O núcleo funciona sem tela, o que permite
-testar e automatizar em servidor. Existem `core`, `backend`, o daemon `edenvmd`, a CLI
-`edenvm` e, a partir da 0.3.0, a GUI `edenvm-gui`.
+testar e automatizar em servidor. Existem `core`, `backend`, o daemon `edenvirtd`, a CLI
+`edenvirt` e, a partir da 0.3.0, a GUI `edenvirt-gui`.
 
 ## Módulos
 
@@ -19,8 +19,8 @@ testar e automatizar em servidor. Existem `core`, `backend`, o daemon `edenvmd`,
 |---|---|
 | `core/validation.py` | Valida nome, caminho, MAC, interface, limites. Toda entrada passa por aqui. |
 | `core/models.py` | `VMConfig`, `DiskConfig`, `NetworkConfig`. Objeto existente é objeto válido. |
-| `core/store.py` | TOML em `~/.config/edenvm-manager/vms/`, gravação atômica, backup e rollback. |
-| `core/log.py` | Log em `~/.local/state/edenvm-manager/`, modo 600, sem dados sensíveis. |
+| `core/store.py` | TOML em `~/.config/edenvirt/vms/`, gravação atômica, backup e rollback. |
+| `core/log.py` | Log em `~/.local/state/edenvirt/`, modo 600, sem dados sensíveis. |
 | `backend/qemu.py` | Monta a lista de argumentos do QEMU. Nunca usa shell. |
 | `backend/qmp.py` | Cliente do QMP por socket Unix, com timeout. |
 | `backend/disk.py` | `qemu-img`: criar disco e snapshots offline. |
@@ -31,12 +31,12 @@ testar e automatizar em servidor. Existem `core`, `backend`, o daemon `edenvmd`,
 | `daemon/service.py` | Operações expostas (criar, iniciar, snapshots...), com validação e trava por VM. Sem código de socket. |
 | `daemon/server.py` | Socket Unix modo 600, conferência do UID do cliente, limites de conexão, instância única. |
 | `daemon/client.py` | Cliente usado pela CLI e pela GUI; inicia o daemon se preciso. |
-| `cli/main.py` | Comandos `edenvm`. Só formata entrada e saída; a lógica está no daemon. |
+| `cli/main.py` | Comandos `edenvirt`. Só formata entrada e saída; a lógica está no daemon. |
 | `gui/logic.py` | Regras da GUI sem Qt: ações por estado, validação do formulário, URI do console. Testável sem tela. |
 | `gui/backend.py` | Chamadas ao daemon em threads (QThreadPool), com resposta de volta na thread da interface. |
 | `gui/models.py`, `gui/dialogs.py` | Modelo da tabela de VMs, diálogos "Nova VM" e "Apagar". |
 | `gui/main_window.py` | Janela principal: lista, barra de ações, detalhes e snapshots. |
-| `gui/app.py` | Ponto de entrada `edenvm-gui`: recusa root e falta de tela, importa o Qt só aqui. |
+| `gui/app.py` | Ponto de entrada `edenvirt-gui`: recusa root e falta de tela, importa o Qt só aqui. |
 
 ## Fluxo de início de uma VM
 
@@ -78,7 +78,7 @@ informado pelo daemon (`gui/logic.py`). O daemon continua sendo quem valida e de
   diretório fixo da VM e recusa link simbólico.
 
 - **QEMU/KVM como motor.** Reescrever um hypervisor não compensa: o KVM já está no kernel.
-- **Console no MVP:** o comando `edenvm console` (e, depois, o botão "Mostrar" da GUI) abre
+- **Console no MVP:** o comando `edenvirt console` (e, depois, o botão "Mostrar" da GUI) abre
   o `remote-viewer` no socket SPICE. Console embutido na janela fica para depois da GUI.
 - **Sem `-daemonize`.** O fork dele é bloqueado pelo sandbox seccomp (`spawn=deny` e
   `elevateprivileges=deny`) e o QEMU morre com SIGSYS. Por isso o runtime inicia o QEMU

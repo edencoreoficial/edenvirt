@@ -2,8 +2,8 @@ from pathlib import Path
 
 import pytest
 
-from edenvm_manager.core.errors import ValidationError
-from edenvm_manager.core.validation import (
+from edenvirt.core.errors import ValidationError
+from edenvirt.core.validation import (
     generate_mac,
     validate_cpus,
     validate_disk_gb,

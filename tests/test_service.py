@@ -5,9 +5,9 @@ from pathlib import Path
 import pytest
 from conftest import create_vm_with_disk
 
-from edenvm_manager.backend import disk
-from edenvm_manager.core.errors import BackendError, StoreError, ValidationError
-from edenvm_manager.daemon.service import UnknownMethodError
+from edenvirt.backend import disk
+from edenvirt.core.errors import BackendError, StoreError, ValidationError
+from edenvirt.daemon.service import UnknownMethodError
 
 
 def call(env, method, **params):
@@ -16,7 +16,7 @@ def call(env, method, **params):
 
 def test_hello_reports_version_and_protocol(svc):
     info = call(svc, "hello")
-    assert info["daemon"] == "edenvmd" and info["protocol"] == 1 and info["accel"] == "tcg"
+    assert info["daemon"] == "edenvirtd" and info["protocol"] == 1 and info["accel"] == "tcg"
 
 
 def test_unknown_method_and_unknown_params(svc):
@@ -82,7 +82,7 @@ def test_create_refuses_obsolete_bridge(svc):
 
 
 def test_net_list_and_params(svc, monkeypatch, tmp_path):
-    from edenvm_manager.backend import nettap
+    from edenvirt.backend import nettap
 
     monkeypatch.setattr(nettap, "SYSFS_NET", tmp_path)
     assert call(svc, "net.list") == []

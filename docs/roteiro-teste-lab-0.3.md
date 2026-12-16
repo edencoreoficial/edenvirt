@@ -8,18 +8,18 @@ diferente do "Esperado".
 ## 1. Atualizar e instalar com a GUI
 
 ```bash
-cd ~/edenvm-manager
+cd ~/edenvirt
 git pull
 ./install.sh --gui
 ./install.sh --gui
-~/.local/bin/edenvm-gui --version
+~/.local/bin/edenvirt-gui --version
 ```
 
-O `git pull` não atualiza o comando `edenvm-gui` do `~/.local/bin`: é o `install.sh --gui` que
+O `git pull` não atualiza o comando `edenvirt-gui` do `~/.local/bin`: é o `install.sh --gui` que
 troca a cópia instalada. Se o daemon já estava rodando, troque-o com
-`pkill -f edenvm_manager.daemon` (as VMs não são afetadas).
+`pkill -f edenvirt.daemon` (as VMs não são afetadas).
 
-Esperado: "instalação concluída" nas duas execuções e `edenvm-gui 0.3.0`. Se faltar alguma
+Esperado: "instalação concluída" nas duas execuções e `edenvirt-gui 0.3.0`. Se faltar alguma
 biblioteca do Qt no passo 3 (erro "Could not load the Qt platform plugin xcb"), anote o nome
 que a mensagem citar: a lista do `install.sh` precisa ser ajustada.
 
@@ -41,10 +41,10 @@ Esperado: todos os testes passam (os da GUI rodam em modo offscreen, sem tela), 
 No terminal **da sessão gráfica**:
 
 ```bash
-edenvm-gui
+edenvirt-gui
 ```
 
-Esperado: a janela abre; a barra de status mostra "edenvmd 0.3.0 (aceleração kvm)"; a lista está
+Esperado: a janela abre; a barra de status mostra "edenvirtd 0.3.0 (aceleração kvm)"; a lista está
 vazia ou mostra as VMs que já existem; só **Nova VM** está ativo.
 
 ## 4. Criar, iniciar e desligar
@@ -56,7 +56,7 @@ vazia ou mostra as VMs que já existem; só **Nova VM** está ativo.
 4. **Iniciar**: o estado muda para "ligada" em até 3 segundos e as ações mudam (Desligar,
    Forçar, Pausar, Mostrar).
 5. **Pausar**, depois **Retomar**: estados "pausada" e "ligada".
-6. Na CLI, em outro terminal: `edenvm status lab-gui`. Deve concordar com a GUI.
+6. Na CLI, em outro terminal: `edenvirt status lab-gui`. Deve concordar com a GUI.
 
 ## 5. Console gráfico (Mostrar)
 
@@ -78,19 +78,19 @@ vazia ou mostra as VMs que já existem; só **Nova VM** está ativo.
 1. Com a VM ligada, **Desligar**. O shell UEFI ignora o ACPI: Esperado, aviso com a dica de
    **Forçar desligamento**, e a janela volta a responder.
 2. **Forçar desligamento**: pede confirmação; cancele (a VM segue ligada) e depois confirme.
-3. No terminal: `pkill -f edenvm_manager.daemon`. Esperado: a barra de status mostra
+3. No terminal: `pkill -f edenvirt.daemon`. Esperado: a barra de status mostra
    "Daemon indisponível" e a janela não trava nem abre diálogos repetidos. A VM continua ligada
    (`pgrep -af qemu-system`). Depois de alguns segundos a GUI sobe o daemon de novo e a lista
    volta.
-4. Apague pela CLI (`edenvm delete lab-gui --yes` com a VM parada) enquanto a GUI está aberta:
+4. Apague pela CLI (`edenvirt delete lab-gui --yes` com a VM parada) enquanto a GUI está aberta:
    a linha some da lista sozinha.
 
 ## 8. Apagar e limpeza
 
 1. Selecione `lab-gui` (parada) e **Apagar**. Sem marcar o disco: a VM some e o arquivo
-   `~/.local/share/edenvm-manager/vms/lab-gui/disk.qcow2` continua existindo (`ls`).
+   `~/.local/share/edenvirt/vms/lab-gui/disk.qcow2` continua existindo (`ls`).
 2. Crie `lab-gui` de novo: a GUI/daemon recusa por já existir um disco. Isso é esperado.
-3. Apague o disco à mão: `rm -rf ~/.local/share/edenvm-manager/vms/lab-gui`.
+3. Apague o disco à mão: `rm -rf ~/.local/share/edenvirt/vms/lab-gui`.
 4. Teste também: crie `lab-gui2`, **Apagar** com "Apagar também o disco": o botão só liga ao
    digitar o nome da VM. Confirme e verifique que a pasta não existe mais.
 
@@ -98,7 +98,7 @@ vazia ou mostra as VMs que já existem; só **Nova VM** está ativo.
 
 1. O aviso de daemon de outra versão é coberto por teste automatizado (não há como simular
    um daemon antigo sem instalar outra versão); confira só que, com tudo na mesma versão, a barra
-   mostra `edenvmd 0.3.0 (aceleração kvm)` sem aviso.
+   mostra `edenvirtd 0.3.0 (aceleração kvm)` sem aviso.
 2. Com a GUI aberta, pelo terminal de onde foi iniciada, aperte `Ctrl+C`. Esperado: a janela
    fecha e o terminal volta ao prompt, sem mensagem de erro.
 3. Abra a GUI de novo: o terminal não deve mostrar a linha `qt.qpa.theme.gnome ... portal`.
@@ -108,8 +108,8 @@ vazia ou mostra as VMs que já existem; só **Nova VM** está ativo.
 ## 9. Recusas do comando
 
 ```bash
-edenvm-gui   # num terminal SSH, sem tela
-sudo -u root edenvm-gui 2>&1 | head -2
+edenvirt-gui   # num terminal SSH, sem tela
+sudo -u root edenvirt-gui 2>&1 | head -2
 ```
 
 Esperado: a primeira diz "sem ambiente gráfico"; a segunda (se o `sudo` rodar), "não rode como

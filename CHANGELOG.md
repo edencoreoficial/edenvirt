@@ -5,6 +5,28 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo 0.5.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.5.md` no lab.
+
+### Alterado
+- O projeto passou a se chamar **EdenVirt**. Quebra de compatibilidade: comandos `edenvirt`,
+  `edenvirtd`, `edenvirt-gui` e `edenvirt-net`; pacote Python `edenvirt`; pastas
+  `~/.config/edenvirt`, `~/.local/share/edenvirt`, `~/.local/state/edenvirt` e
+  `/etc/edenvirt/net.conf`; unidade `edenvirt-net.service`; variáveis `EDENVIRT_ACCEL`,
+  `EDENVIRT_ESCAPE` e `EDENVIRT_NO_AUTOSTART`; título da janela "EdenVirt"; repositório
+  `edencoreoficial/edenvirt`.
+- As entradas das versões anteriores abaixo mantêm os nomes da época (`edenvm`, `edenvm-manager`).
+
+### Adicionado
+- `docs/migracao-edenvirt.md`: passo a passo para quem usa a 0.4.0 ou anterior. Não há migração
+  automática; o caminho absoluto do disco gravado no TOML de cada VM é corrigido no passo 3.
+- `docs/roteiro-teste-lab-0.5.md`.
+- O `install.sh` avisa (sem mexer em nada) quando encontra dados ou comandos do nome antigo e
+  aponta para `docs/migracao-edenvirt.md`.
+
+### Segurança
+- A troca de nome não altera nenhuma regra de segurança. A migração manual recria o
+  `/etc/edenvirt/net.conf` pelo próprio `edenvirt-net` (root, modo 644), em vez de copiar o antigo.
+
 ## [0.4.0] - 2026-12-15
 
 Testada em VM de lab Debian 13 com KVM real, sessão XFCE por `xrdp` (detalhes em "Validado no lab").

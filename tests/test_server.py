@@ -8,11 +8,11 @@ from pathlib import Path
 import pytest
 from conftest import create_vm_with_disk
 
-from edenvm_manager.core.errors import EdenVMError
-from edenvm_manager.daemon import server as server_mod
-from edenvm_manager.daemon.client import Client, DaemonError, DaemonUnavailableError
-from edenvm_manager.daemon.protocol import MAX_LINE_BYTES
-from edenvm_manager.daemon.server import (
+from edenvirt.core.errors import EdenVirtError
+from edenvirt.daemon import server as server_mod
+from edenvirt.daemon.client import Client, DaemonError, DaemonUnavailableError
+from edenvirt.daemon.protocol import MAX_LINE_BYTES
+from edenvirt.daemon.server import (
     AlreadyRunningError,
     DaemonServer,
     acquire_instance_lock,
@@ -44,7 +44,7 @@ def raw(path: Path, payload: bytes, *, read_lines: int = 1) -> list[dict]:
 
 def test_hello_and_list_roundtrip(daemon, svc):
     _, client = daemon
-    assert client.call("hello")["daemon"] == "edenvmd"
+    assert client.call("hello")["daemon"] == "edenvirtd"
     create_vm_with_disk(svc)
     assert [v["name"] for v in client.call("vm.list")] == ["vm1"]
 
@@ -177,6 +177,6 @@ def test_prepare_removes_stale_socket(tmp_path):
 def test_prepare_refuses_regular_file(tmp_path):
     sock = tmp_path / "d.sock"
     sock.write_text("nao sou socket")
-    with pytest.raises(EdenVMError, match="não é um socket"):
+    with pytest.raises(EdenVirtError, match="não é um socket"):
         prepare_socket_path(sock)
     assert sock.exists()

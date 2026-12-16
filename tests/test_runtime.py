@@ -4,9 +4,9 @@ from dataclasses import replace
 
 import pytest
 
-from edenvm_manager.backend import runtime
-from edenvm_manager.core.errors import BackendError
-from edenvm_manager.core.models import VMConfig
+from edenvirt.backend import runtime
+from edenvirt.core.errors import BackendError
+from edenvirt.core.models import VMConfig
 
 
 def test_full_lifecycle(env):
@@ -93,7 +93,7 @@ def test_start_explains_tap_in_use(env, tmp_path):
         encoding="utf-8",
     )
     failing.chmod(0o755)
-    with pytest.raises(BackendError, match="já está em uso por outra VM.*edenvm-net add-tap"):
+    with pytest.raises(BackendError, match="já está em uso por outra VM.*edenvirt-net add-tap"):
         runtime.start(env.vm, env.rt, replace(env.settings, qemu_binary=str(failing)))
 
 

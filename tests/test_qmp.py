@@ -8,8 +8,8 @@ from pathlib import Path
 
 import pytest
 
-from edenvm_manager.backend.qmp import QMPClient
-from edenvm_manager.core.errors import QMPError
+from edenvirt.backend.qmp import QMPClient
+from edenvirt.core.errors import QMPError
 
 GREETING = b'{"QMP": {"version": {}, "capabilities": []}}\n'
 

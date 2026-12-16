@@ -1,31 +1,31 @@
 #!/usr/bin/env bash
-# Instalador do edenvm-manager para Debian e Ubuntu.
+# Instalador do edenvirt para Debian e Ubuntu.
 #
 # Segurança por Design
 # - Privilégios: roda como usuário comum. O sudo é pedido só para o apt-get, e só
 #   se faltar pacote. O script recusa rodar como root.
-# - Arquivos sensíveis: cria ~/.local/share/edenvm-manager (modo 700) com o
-#   ambiente virtual Python e links simbólicos edenvm e edenvmd em ~/.local/bin.
+# - Arquivos sensíveis: cria ~/.local/share/edenvirt (modo 700) com o
+#   ambiente virtual Python e links simbólicos edenvirt e edenvirtd em ~/.local/bin.
 #   Sem --net, não altera /etc, grupos nem serviços.
 # - Mitigação: não adiciona o usuário ao grupo kvm sozinho (mostra o comando),
 #   não baixa nada fora dos repositórios da distribuição e do projeto local.
 # - Rollback: apt-get remove dos pacotes listados, rm -rf do diretório do venv e
-#   rm ~/.local/bin/edenvm ~/.local/bin/edenvmd ~/.local/bin/edenvm-gui.
+#   rm ~/.local/bin/edenvirt ~/.local/bin/edenvirtd ~/.local/bin/edenvirt-gui.
 #
 # Uso: ./install.sh [--gui] [--net]
 #   --gui  instala também a interface gráfica (PySide6 no ambiente virtual e as
 #          bibliotecas do sistema que o Qt precisa). Sem a opção, só CLI e daemon.
-#   --net  instala o `edenvm-net` (rede de laboratório com tap) em /usr/local/sbin
-#          (root:root, 0755) e a unidade edenvm-net.service em /etc/systemd/system,
+#   --net  instala o `edenvirt-net` (rede de laboratório com tap) em /usr/local/sbin
+#          (root:root, 0755) e a unidade edenvirt-net.service em /etc/systemd/system,
 #          com sudo, só para copiar esses dois arquivos. A unidade não é ativada aqui:
-#          o `sudo edenvm-net setup` a ativa. Rollback: sudo rm /usr/local/sbin/edenvm-net
-#          /etc/systemd/system/edenvm-net.service e sudo systemctl daemon-reload.
+#          o `sudo edenvirt-net setup` a ativa. Rollback: sudo rm /usr/local/sbin/edenvirt-net
+#          /etc/systemd/system/edenvirt-net.service e sudo systemctl daemon-reload.
 #
 # Idempotente: pode ser executado quantas vezes quiser.
 
 set -euo pipefail
 
-readonly APP="edenvm-manager"
+readonly APP="edenvirt"
 readonly REQUIRED_PACKAGES=(qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf virt-viewer python3 python3-venv)
 readonly GUI_PACKAGES=(libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 libdbus-1-3)
 WITH_GUI=0
@@ -121,14 +121,14 @@ setup_venv() {
 link_commands() {
   mkdir -p "${BIN_DIR}"
   local cmd
-  for cmd in edenvm edenvmd edenvm-gui; do
+  for cmd in edenvirt edenvirtd edenvirt-gui; do
     if [[ -e "${BIN_DIR}/${cmd}" && ! -L "${BIN_DIR}/${cmd}" ]]; then
       warn "${BIN_DIR}/${cmd} já existe e não é um link; não vou sobrescrever."
       continue
     fi
     ln -sfn "${VENV_DIR}/bin/${cmd}" "${BIN_DIR}/${cmd}"
   done
-  log "comandos edenvm, edenvmd e edenvm-gui em ${BIN_DIR}."
+  log "comandos edenvirt, edenvirtd e edenvirt-gui em ${BIN_DIR}."
   if [[ ":${PATH}:" != *":${BIN_DIR}:"* ]]; then
     warn "${BIN_DIR} não está no PATH. Adicione ao seu ~/.profile e abra uma nova sessão:"
     warn "  export PATH=\"\${HOME}/.local/bin:\${PATH}\""
@@ -150,19 +150,32 @@ check_kvm() {
 
 install_net() {
   [[ "${WITH_NET}" -eq 1 ]] || return 0
-  local script="${SCRIPT_DIR}/scripts/edenvm-net"
-  local unit="${SCRIPT_DIR}/packaging/edenvm-net.service"
-  [[ -f "${script}" && -f "${unit}" ]] || die "arquivos do edenvm-net não encontrados em ${SCRIPT_DIR}"
-  command -v sudo >/dev/null 2>&1 || die "preciso do sudo para instalar o edenvm-net"
+  local script="${SCRIPT_DIR}/scripts/edenvirt-net"
+  local unit="${SCRIPT_DIR}/packaging/edenvirt-net.service"
+  [[ -f "${script}" && -f "${unit}" ]] || die "arquivos do edenvirt-net não encontrados em ${SCRIPT_DIR}"
+  command -v sudo >/dev/null 2>&1 || die "preciso do sudo para instalar o edenvirt-net"
   if ! command -v ip >/dev/null 2>&1; then
     log "instalando iproute2 (comando 'ip')..."
     sudo apt-get install -y iproute2
   fi
-  log "instalando edenvm-net em /usr/local/sbin (root:root) e a unidade systemd..."
-  sudo install -m 0755 -o root -g root "${script}" /usr/local/sbin/edenvm-net
-  sudo install -m 0644 -o root -g root "${unit}" /etc/systemd/system/edenvm-net.service
+  log "instalando edenvirt-net em /usr/local/sbin (root:root) e a unidade systemd..."
+  sudo install -m 0755 -o root -g root "${script}" /usr/local/sbin/edenvirt-net
+  sudo install -m 0644 -o root -g root "${unit}" /etc/systemd/system/edenvirt-net.service
   sudo systemctl daemon-reload
-  log "edenvm-net instalado. Para criar a rede de laboratório: sudo edenvm-net setup"
+  log "edenvirt-net instalado. Para criar a rede de laboratório: sudo edenvirt-net setup"
+}
+
+# Só avisa: não move nem apaga nada de uma instalação com o nome antigo (edenvm-manager).
+warn_old_install() {
+  local old
+  for old in "${HOME}/.config/edenvm-manager" "${HOME}/.local/share/edenvm-manager" \
+    "${HOME}/.local/bin/edenvm"; do
+    if [[ -e "${old}" ]]; then
+      warn "encontrei dados ou comandos do nome antigo (edenvm-manager) em ${old}."
+      warn "veja docs/migracao-edenvirt.md para migrar com segurança."
+      return 0
+    fi
+  done
 }
 
 main() {
@@ -174,6 +187,7 @@ main() {
   link_commands
   check_kvm
   install_net
+  warn_old_install
   log "instalação concluída."
 }
 

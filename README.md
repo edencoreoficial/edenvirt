@@ -1,6 +1,6 @@
-# edenvm-manager
+# EdenVirt
 
-Gerenciador de máquinas virtuais da EdenCore, sobre QEMU/KVM, com interface gráfica
+EdenVirt é o gerenciador de máquinas virtuais da EdenCore, sobre QEMU/KVM, com interface gráfica
 no estilo do VirtualBox. Projeto open source (MIT) para operação real e para uso
 didático.
 
@@ -8,11 +8,15 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.4.0** publicada: núcleo, backend, daemon `edenvmd`, CLI `edenvm` e interface gráfica
-`edenvm-gui`, testados em VM de lab Debian 13 com KVM real. A rede de laboratório usa o modo `tap`
-com o `edenvm-net`, que substitui o modo bridge (este nunca funcionou com o sandbox do QEMU). A
-unidade systemd do daemon e a do `edenvm-net` foram validadas no lab, inclusive depois de reiniciar
-a máquina.
+Versão **0.4.0** publicada com o nome antigo (edenvm-manager). Em desenvolvimento (0.5.0): o projeto
+passa a se chamar **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e
+`edenvirt-net`. Quem já usa a 0.4.0 segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
+
+O que já existe e foi testado em VM de lab Debian 13 com KVM real: núcleo, backend, daemon
+`edenvirtd`, CLI `edenvirt` e interface gráfica `edenvirt-gui`. A rede de laboratório usa o modo
+`tap` com o `edenvirt-net`, que substitui o modo bridge (este nunca funcionou com o sandbox do
+QEMU). As unidades systemd do daemon e do `edenvirt-net` foram validadas no lab, inclusive depois
+de reiniciar a máquina.
 
 Os roteiros de teste estão em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) (0.1.0) e
 [docs/roteiro-teste-lab-0.2.md](docs/roteiro-teste-lab-0.2.md) (0.2.0). O da GUI está em
@@ -29,9 +33,9 @@ ambiente.
 - Controla o QEMU pelo QMP, em socket Unix.
 - Cria disco qcow2 e faz snapshots offline.
 - Guarda a configuração em TOML com backup automático e rollback.
-- Interface gráfica `edenvm-gui`: lista de VMs, nova VM, iniciar, desligar,
+- Interface gráfica `edenvirt-gui`: lista de VMs, nova VM, iniciar, desligar,
   pausar, snapshots e botão para abrir o console.
-- Daemon `edenvmd` por usuário (socket Unix modo 600) e CLI `edenvm` para criar, ligar,
+- Daemon `edenvirtd` por usuário (socket Unix modo 600) e CLI `edenvirt` para criar, ligar,
   desligar, pausar, fazer snapshots e abrir o console. Parar o daemon não para as VMs.
 
 ## Requisitos
@@ -47,22 +51,22 @@ ambiente.
 No terminal da máquina onde as VMs vão rodar:
 
 ```bash
-git clone https://github.com/edencoreoficial/edenvm-manager.git
-cd edenvm-manager
+git clone https://github.com/edencoreoficial/edenvirt.git
+cd edenvirt
 ./install.sh
 ```
 
 O `install.sh` instala os pacotes que faltam (pede `sudo` só para isso), cria um
-ambiente virtual em `~/.local/share/edenvm-manager/venv` e instala o projeto nele. Rodar
-duas vezes não duplica nada. Cria os comandos `edenvm` e `edenvmd` em `~/.local/bin`. Ele não
+ambiente virtual em `~/.local/share/edenvirt/venv` e instala o projeto nele. Rodar
+duas vezes não duplica nada. Cria os comandos `edenvirt` e `edenvirtd` em `~/.local/bin`. Ele não
 adiciona você ao grupo `kvm`: mostra o comando para você executar.
 
 Para instalar também a interface gráfica, use `./install.sh --gui` (instala o PySide6 e as
-bibliotecas do Qt) e abra com `edenvm-gui` numa sessão com tela. Veja
+bibliotecas do Qt) e abra com `edenvirt-gui` numa sessão com tela. Veja
 [docs/uso-gui.md](docs/uso-gui.md).
 
 Para rede de laboratório (VMs conversando entre si e com o host), use `./install.sh --net` e
-depois `sudo edenvm-net setup`. A rede padrão (NAT) não precisa de nada disso. Veja
+depois `sudo edenvirt-net setup`. A rede padrão (NAT) não precisa de nada disso. Veja
 [docs/rede-tap.md](docs/rede-tap.md).
 
 ## Uso
@@ -70,13 +74,13 @@ depois `sudo edenvm-net setup`. A rede padrão (NAT) não precisa de nada disso.
 A CLI sobe o daemon sozinha na primeira chamada. Exemplo completo:
 
 ```bash
-edenvm create debian13 --memory 2048 --cpus 2 --disk 20 --iso ~/isos/debian-13.iso
-edenvm start debian13
-edenvm console debian13      # abre o remote-viewer (precisa de sessão com tela)
-edenvm list
-edenvm snapshot create debian13 limpo   # com a VM desligada
-edenvm stop debian13
-edenvm delete debian13 --disk           # pede para digitar o nome da VM
+edenvirt create debian13 --memory 2048 --cpus 2 --disk 20 --iso ~/isos/debian-13.iso
+edenvirt start debian13
+edenvirt console debian13      # abre o remote-viewer (precisa de sessão com tela)
+edenvirt list
+edenvirt snapshot create debian13 limpo   # com a VM desligada
+edenvirt stop debian13
+edenvirt delete debian13 --disk           # pede para digitar o nome da VM
 ```
 
 Todos os comandos, opções e códigos de saída estão em [docs/uso-cli.md](docs/uso-cli.md). Quem
@@ -85,12 +89,12 @@ for escrever um cliente (como a GUI) encontra a API em [docs/api-daemon.md](docs
 Também dá para usar a biblioteca Python direto, sem o daemon:
 
 ```python
-from edenvm_manager.backend import runtime
-from edenvm_manager.backend.layout import VMRuntime
-from edenvm_manager.backend.qemu import BackendSettings, find_ovmf
-from edenvm_manager.core import paths
-from edenvm_manager.core.models import VMConfig
-from edenvm_manager.core.store import VMStore
+from edenvirt.backend import runtime
+from edenvirt.backend.layout import VMRuntime
+from edenvirt.backend.qemu import BackendSettings, find_ovmf
+from edenvirt.core import paths
+from edenvirt.core.models import VMConfig
+from edenvirt.core.store import VMStore
 
 settings = BackendSettings(accel="kvm", ovmf=find_ovmf())
 vm = VMConfig.create(
@@ -107,14 +111,14 @@ runtime.stop(rt)  # desligamento ACPI
 ## Estrutura
 
 ```
-src/edenvm_manager/
+src/edenvirt/
 ├── core/      modelos, validação, TOML, store com backup, log
 ├── backend/   comando QEMU, cliente QMP, qemu-img, ciclo de vida
-├── daemon/    edenvmd: protocolo, serviço de VMs, servidor em socket Unix, cliente
-├── cli/       edenvm: comandos de linha de comando
-└── gui/       edenvm-gui: interface PySide6 (janela, diálogos, ponte com o daemon)
-scripts/       edenvm-net (único script que roda como root) e testes de fumaça de lab
-packaging/     unidade systemd edenvm-net.service
+├── daemon/    edenvirtd: protocolo, serviço de VMs, servidor em socket Unix, cliente
+├── cli/       edenvirt: comandos de linha de comando
+└── gui/       edenvirt-gui: interface PySide6 (janela, diálogos, ponte com o daemon)
+scripts/       edenvirt-net (único script que roda como root) e testes de fumaça de lab
+packaging/     unidade systemd edenvirt-net.service
 ```
 
 Detalhes em [docs/arquitetura.md](docs/arquitetura.md).

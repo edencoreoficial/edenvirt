@@ -3,9 +3,9 @@ from pathlib import Path
 
 import pytest
 
-from edenvm_manager.core.errors import StoreError, ValidationError
-from edenvm_manager.core.models import VMConfig
-from edenvm_manager.core.store import VMStore
+from edenvirt.core.errors import StoreError, ValidationError
+from edenvirt.core.models import VMConfig
+from edenvirt.core.store import VMStore
 
 
 def make(name="vm1", memory_mb=1024):

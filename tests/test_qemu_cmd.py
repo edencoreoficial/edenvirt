@@ -3,10 +3,10 @@ from pathlib import Path
 
 import pytest
 
-from edenvm_manager.backend.layout import VMRuntime
-from edenvm_manager.backend.qemu import BackendSettings, build_command, command_for_display
-from edenvm_manager.core.errors import BackendError
-from edenvm_manager.core.models import VMConfig
+from edenvirt.backend.layout import VMRuntime
+from edenvirt.backend.qemu import BackendSettings, build_command, command_for_display
+from edenvirt.core.errors import BackendError
+from edenvirt.core.models import VMConfig
 
 
 def value_after(cmd, flag):
@@ -59,7 +59,7 @@ def test_nat_keeps_full_sandbox(env):
 
 
 def test_legacy_bridge_vm_refuses_to_start(env):
-    from edenvm_manager.core.models import NetworkConfig
+    from edenvirt.core.models import NetworkConfig
 
     vm = replace(env.vm, network=NetworkConfig(mode="bridge", bridge="br0"))
     with pytest.raises(BackendError, match="bridge antigo.*--network tap"):

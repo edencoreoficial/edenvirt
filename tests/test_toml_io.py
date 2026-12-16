@@ -2,7 +2,7 @@ import tomllib
 
 import pytest
 
-from edenvm_manager.core import toml_io
+from edenvirt.core import toml_io
 
 
 def test_roundtrip_with_special_characters():

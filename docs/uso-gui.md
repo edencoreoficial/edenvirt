@@ -1,6 +1,6 @@
-# Uso da interface gráfica (edenvm-gui)
+# Uso da interface gráfica (edenvirt-gui)
 
-A GUI é mais um cliente do daemon `edenvmd`, igual à CLI. Tudo o que ela faz passa pela mesma
+A GUI é mais um cliente do daemon `edenvirtd`, igual à CLI. Tudo o que ela faz passa pela mesma
 API, com as mesmas validações, e as VMs que você cria numa aparecem na outra.
 
 ## Instalação
@@ -10,7 +10,7 @@ API, com as mesmas validações, e as VMs que você cria numa aparecem na outra.
 ```
 
 A opção `--gui` instala, além do padrão, o PySide6 no ambiente virtual e as bibliotecas do
-sistema que o Qt precisa (pede `sudo` só para isso). Cria também o comando `edenvm-gui` em
+sistema que o Qt precisa (pede `sudo` só para isso). Cria também o comando `edenvirt-gui` em
 `~/.local/bin`. Sem `--gui`, o comando existe mas avisa que falta o PySide6.
 
 ## Abrir
@@ -18,19 +18,19 @@ sistema que o Qt precisa (pede `sudo` só para isso). Cria também o comando `ed
 Numa sessão com tela (desktop, ou área de trabalho remota):
 
 ```bash
-edenvm-gui
+edenvirt-gui
 ```
 
 A GUI recusa rodar como root e sem ambiente gráfico. Ela sobe o daemon sozinha, se preciso, e a
 barra de status mostra a versão do daemon e a aceleração em uso. Se o daemon em execução for de
 outra versão que a GUI (comum depois de atualizar o código), a barra avisa e mostra o comando
-`pkill -f 'edenvm_manager.daemon|bin/edenvmd'` para trocá-lo; as VMs ligadas não são afetadas.
+`pkill -f 'edenvirt.daemon|bin/edenvirtd'` para trocá-lo; as VMs ligadas não são afetadas.
 
 ## Atualizar depois de um `git pull`
 
-O comando `edenvm-gui` em `~/.local/bin` usa a cópia instalada por `install.sh`, não a pasta do
+O comando `edenvirt-gui` em `~/.local/bin` usa a cópia instalada por `install.sh`, não a pasta do
 repositório. Depois de atualizar o código, rode de novo `./install.sh --gui` e troque o daemon
-(`pkill -f 'edenvm_manager.daemon|bin/edenvmd'`; ele sobe sozinho na próxima abertura). Sem isso você continua
+(`pkill -f 'edenvirt.daemon|bin/edenvirtd'`; ele sobe sozinho na próxima abertura). Sem isso você continua
 executando a versão antiga.
 
 Para fechar, use o X da janela ou `Ctrl+C` no terminal onde ela foi aberta. Evite `Ctrl+Z`: ele
@@ -87,5 +87,5 @@ como na CLI (`--disk`).
 ## Limites desta versão
 
 - O console gráfico abre numa janela do `remote-viewer`; ainda não é embutido.
-- Não há console serial na GUI; use `edenvm console NOME --serial`.
+- Não há console serial na GUI; use `edenvirt console NOME --serial`.
 - Não há edição de uma VM existente (memória, CPUs, rede); por enquanto, recrie a VM.

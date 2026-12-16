@@ -6,14 +6,14 @@ import sys
 
 import pytest
 
-from edenvm_manager.gui import app
+from edenvirt.gui import app
 
 
 def test_version(capsys):
     with pytest.raises(SystemExit) as exc:
         app.main(["--version"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out.startswith("edenvm-gui ")
+    assert capsys.readouterr().out.startswith("edenvirt-gui ")
 
 
 def test_refuses_root(monkeypatch, capsys):

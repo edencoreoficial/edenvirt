@@ -1,4 +1,4 @@
-# Roteiro de teste em VM de lab: rede tap e edenvm-net (0.4.0)
+# Roteiro de teste em VM de lab: rede tap e edenvirt-net (0.4.0)
 
 Nenhuma release sai sem este roteiro concluído. Os passos 1 a 8 rodam no **terminal SSH** da VM
 de lab (Debian 13 com KVM). O passo 9 roda na sessão gráfica (XFCE por `xrdp`, como em
@@ -11,19 +11,19 @@ Já validado antes desta versão, no mesmo lab: a unidade systemd de usuário do
 ## 1. Atualizar, instalar e testar
 
 ```bash
-cd ~/edenvm-manager
+cd ~/edenvirt
 git pull
 ./install.sh --gui --net
-~/.local/bin/edenvm --version
+~/.local/bin/edenvirt --version
 . .venv/bin/activate
 pip install -e ".[gui]"
 pytest
 ruff check .
-shellcheck install.sh scripts/*.sh scripts/edenvm-net
-pkill -f 'edenvm_manager.daemon|bin/edenvmd'
+shellcheck install.sh scripts/*.sh scripts/edenvirt-net
+pkill -f 'edenvirt.daemon|bin/edenvirtd'
 ```
 
-Esperado: "instalação concluída", `edenvm 0.4.0.dev0`, `pytest` sem falhas, `ruff` e `shellcheck`
+Esperado: "instalação concluída", `edenvirt 0.4.0.dev0`, `pytest` sem falhas, `ruff` e `shellcheck`
 limpos. Se sobrou a bridge `br-lab` do teste anterior, limpe antes:
 
 ```bash
@@ -32,10 +32,10 @@ sudo rm -f /etc/qemu/bridge.conf
 sudo setcap -r /usr/lib/qemu/qemu-bridge-helper 2>/dev/null || true
 ```
 
-## 2. O edenvm-net foi instalado com segurança
+## 2. O edenvirt-net foi instalado com segurança
 
 ```bash
-ls -l /usr/local/sbin/edenvm-net /etc/systemd/system/edenvm-net.service
+ls -l /usr/local/sbin/edenvirt-net /etc/systemd/system/edenvirt-net.service
 ```
 
 Esperado: os dois pertencem a `root root`; o script com modo `-rwxr-xr-x` e a unidade com
@@ -44,29 +44,29 @@ Esperado: os dois pertencem a `root root`; o script com modo `-rwxr-xr-x` e a un
 ## 3. Criar a rede (e repetir)
 
 ```bash
-sudo edenvm-net setup --ip 10.99.0.1/24
-sudo edenvm-net setup --ip 10.99.0.1/24
-sudo edenvm-net list
-ls -l /etc/edenvm-manager/net.conf
-cat /etc/edenvm-manager/net.conf
+sudo edenvirt-net setup --ip 10.99.0.1/24
+sudo edenvirt-net setup --ip 10.99.0.1/24
+sudo edenvirt-net list
+ls -l /etc/edenvirt/net.conf
+cat /etc/edenvirt/net.conf
 ip -br link show master br-eden
 ip -br addr show br-eden
-systemctl is-enabled edenvm-net.service
-edenvm net
+systemctl is-enabled edenvirt-net.service
+edenvirt net
 ```
 
 Esperado: as duas execuções do `setup` terminam sem erro (a segunda não duplica nada), o
 `net.conf` é `root root` modo `644` com uma linha `bridge` e uma `tap`, o `tap-eden` aparece como
-membro de `br-eden`, a bridge tem `10.99.0.1/24`, `enabled`, e `edenvm net` lista `tap-eden` na
+membro de `br-eden`, a bridge tem `10.99.0.1/24`, `enabled`, e `edenvirt net` lista `tap-eden` na
 bridge `br-eden`.
 
 ## 4. VM em modo tap, com sandbox completo
 
 ```bash
-edenvm create lab-tap --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap tap-eden
-edenvm show lab-tap | grep Rede
-edenvm start lab-tap
-edenvm status lab-tap
+edenvirt create lab-tap --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap tap-eden
+edenvirt show lab-tap | grep Rede
+edenvirt start lab-tap
+edenvirt status lab-tap
 PID=$(pgrep -f 'qemu-system.*-name lab-tap')
 ps -o user=,pid= -p "$PID"
 tr '\0' ' ' < /proc/$PID/cmdline | grep -o '\-sandbox [^ ]*'
@@ -85,82 +85,82 @@ anote a mensagem inteira: é o ponto mais importante deste roteiro.
 Com a `lab-tap` ainda ligada:
 
 ```bash
-edenvm create lab-tap2 --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap tap-eden
-edenvm start lab-tap2
-edenvm create lab-semtap --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap nao-existe
-edenvm start lab-semtap
-edenvm create lab-lo --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap lo
-edenvm start lab-lo
+edenvirt create lab-tap2 --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap tap-eden
+edenvirt start lab-tap2
+edenvirt create lab-semtap --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap nao-existe
+edenvirt start lab-semtap
+edenvirt create lab-lo --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap lo
+edenvirt start lab-lo
 sudo ip tuntap add dev tap-root mode tap user root
-edenvm create lab-root --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap tap-root
-edenvm start lab-root
-edenvm create lab-br --network bridge --bridge br0
-edenvm create lab-br --network nat --bridge br0
-edenvm create lab-x --network tap --tap 'a;b'
+edenvirt create lab-root --os linux --memory 1024 --cpus 1 --disk 5 --network tap --tap tap-root
+edenvirt start lab-root
+edenvirt create lab-br --network bridge --bridge br0
+edenvirt create lab-br --network nat --bridge br0
+edenvirt create lab-x --network tap --tap 'a;b'
 ```
 
 Esperado, na ordem: `lab-tap2` falha ao iniciar porque o tap já está em uso (anote a mensagem do
-QEMU); `lab-semtap` diz que o tap não existe e cita `sudo edenvm-net setup`; `lab-lo` diz que não
+QEMU); `lab-semtap` diz que o tap não existe e cita `sudo edenvirt-net setup`; `lab-lo` diz que não
 é um tap; `lab-root` diz que não pertence ao seu usuário; as três últimas criações são recusadas
 (bridge com a orientação de usar tap, nome inválido). Nenhuma deixa processo QEMU:
 `pgrep -af qemu-system` mostra só a `lab-tap`.
 
-## 6. Entradas inválidas no edenvm-net
+## 6. Entradas inválidas no edenvirt-net
 
 ```bash
-sudo edenvm-net setup --bridge 'br0;reboot'
-sudo edenvm-net setup --user root
-sudo edenvm-net setup --user naoexiste
-sudo edenvm-net setup --ip 127.0.0.1/8
-sudo edenvm-net setup --bridge lo --tap tap-novo
-sudo edenvm-net remove --tap lo
-sudo edenvm-net remove --bridge docker0 2>&1 | head -2
-sudo edenvm-net --conf /tmp/x list
+sudo edenvirt-net setup --bridge 'br0;reboot'
+sudo edenvirt-net setup --user root
+sudo edenvirt-net setup --user naoexiste
+sudo edenvirt-net setup --ip 127.0.0.1/8
+sudo edenvirt-net setup --bridge lo --tap tap-novo
+sudo edenvirt-net remove --tap lo
+sudo edenvirt-net remove --bridge docker0 2>&1 | head -2
+sudo edenvirt-net --conf /tmp/x list
 ```
 
 Esperado: todos recusados com `ERRO` e mensagem clara, nada criado (`ip -br link` igual ao de
 antes). O `--bridge lo` precisa ser recusado porque a interface existe e não foi criada pelo
-`edenvm-net` (qualquer interface existente que não seja dele serve, a placa física inclusive). O `--conf` sem `--dry-run` é recusado.
+`edenvirt-net` (qualquer interface existente que não seja dele serve, a placa física inclusive). O `--conf` sem `--dry-run` é recusado.
 
 ## 7. Reiniciar a máquina
 
 ```bash
-edenvm stop lab-tap --force --timeout 3
+edenvirt stop lab-tap --force --timeout 3
 sudo reboot
 ```
 
 Entre de novo por SSH e rode:
 
 ```bash
-systemctl is-active edenvm-net.service
+systemctl is-active edenvirt-net.service
 ip -br link show master br-eden
-edenvm net
+edenvirt net
 ```
 
-Esperado: `active`, `tap-eden` de volta na `br-eden` e listado em `edenvm net`. A VM não liga
+Esperado: `active`, `tap-eden` de volta na `br-eden` e listado em `edenvirt net`. A VM não liga
 sozinha (isso é esperado).
 
 ## 8. Limpar
 
 ```bash
-edenvm delete lab-tap --disk --yes
+edenvirt delete lab-tap --disk --yes
 sudo ip link delete tap-root
-sudo edenvm-net remove --tap tap-eden
-sudo edenvm-net remove --bridge br-eden
-sudo edenvm-net list
-cat /etc/edenvm-manager/net.conf
+sudo edenvirt-net remove --tap tap-eden
+sudo edenvirt-net remove --bridge br-eden
+sudo edenvirt-net list
+cat /etc/edenvirt/net.conf
 ```
 
-Esperado: `edenvm-net list` diz que nada está configurado e o `net.conf` só tem o comentário.
-Se existirem as VMs de teste das recusas, apague-as (`edenvm list`).
+Esperado: `edenvirt-net list` diz que nada está configurado e o `net.conf` só tem o comentário.
+Se existirem as VMs de teste das recusas, apague-as (`edenvirt list`).
 
 ## 9. Interface gráfica e mouse (sessão XFCE por xrdp)
 
-Antes, `sudo edenvm-net setup` de novo (para ter um tap) e `pkill -f
-'edenvm_manager.daemon|bin/edenvmd'`. No terminal do XFCE:
+Antes, `sudo edenvirt-net setup` de novo (para ter um tap) e `pkill -f
+'edenvirt.daemon|bin/edenvirtd'`. No terminal do XFCE:
 
 ```bash
-edenvm-gui
+edenvirt-gui
 ```
 
 Em **Nova VM**, escolha "Rede de laboratório (tap)": o campo Tap mostra `tap-eden`; com o campo
@@ -171,8 +171,8 @@ shell UEFI não usa o `usb-tablet`); com um sistema instalado ele deve entrar e 
 `remote-viewer`, confirme que a VM segue ligada, e então desligue e apague a VM e a rede:
 
 ```bash
-edenvm stop lab-gui-tap --force --timeout 3
-edenvm delete lab-gui-tap --disk --yes
-sudo edenvm-net remove --tap tap-eden
-sudo edenvm-net remove --bridge br-eden
+edenvirt stop lab-gui-tap --force --timeout 3
+edenvirt delete lab-gui-tap --disk --yes
+sudo edenvirt-net remove --tap tap-eden
+sudo edenvirt-net remove --bridge br-eden
 ```

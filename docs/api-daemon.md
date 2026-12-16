@@ -1,11 +1,11 @@
 # API do daemon
 
-Referência para quem for escrever um cliente (a GUI, scripts, integrações). A CLI `edenvm` é
+Referência para quem for escrever um cliente (a GUI, scripts, integrações). A CLI `edenvirt` é
 um cliente desta mesma API.
 
 ## Transporte
 
-- Socket Unix em `$XDG_RUNTIME_DIR/edenvm-manager/edenvmd.sock`, modo `600`, dentro de
+- Socket Unix em `$XDG_RUNTIME_DIR/edenvirt/edenvirtd.sock`, modo `600`, dentro de
   diretório `700`.
 - O daemon confere o UID do outro lado da conexão (`SO_PEERCRED`) e recusa quem não for o
   dono. Se não conseguir conferir, recusa.
@@ -86,7 +86,7 @@ listagem, `error`.
 ## Exemplo em Python
 
 ```python
-from edenvm_manager.daemon.client import Client
+from edenvirt.daemon.client import Client
 
 client = Client()
 print(client.call("hello"))
@@ -96,5 +96,5 @@ client.call("vm.start", {"name": "debian13"})
 Sem Python, para depuração:
 
 ```bash
-printf '{"id":1,"method":"hello"}\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/edenvm-manager/edenvmd.sock"
+printf '{"id":1,"method":"hello"}\n' | socat - UNIX-CONNECT:"$XDG_RUNTIME_DIR/edenvirt/edenvirtd.sock"
 ```

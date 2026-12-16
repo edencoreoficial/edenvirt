@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-from edenvm_manager.backend.layout import VMRuntime
-from edenvm_manager.backend.qemu import BackendSettings, OVMFFiles
-from edenvm_manager.backend.runtime import stop
-from edenvm_manager.core.models import VMConfig
+from edenvirt.backend.layout import VMRuntime
+from edenvirt.backend.qemu import BackendSettings, OVMFFiles
+from edenvirt.backend.runtime import stop
+from edenvirt.core.models import VMConfig
 
 FAKE_QEMU = """#!/usr/bin/env python3
 import json, os, socket, sys
@@ -116,7 +116,7 @@ class ServiceEnv:
 @pytest.fixture
 def svc(tmp_path: Path):
     """VMService com o QEMU falso, sem socket."""
-    from edenvm_manager.daemon.service import VMService
+    from edenvirt.daemon.service import VMService
 
     fake = tmp_path / "fake-qemu"
     fake.write_text(FAKE_QEMU, encoding="utf-8")
