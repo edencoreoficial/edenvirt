@@ -142,6 +142,15 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
   `edenvm console NOME --serial` (precisa do `socat`).
 - **Prevenção:** o `install.sh` instala o `virt-viewer`.
 
+## Ctrl+] não sai do console serial
+
+- **Sintoma:** `edenvm console NOME --serial` não encerra ao apertar `Ctrl+]`.
+- **Causa raiz:** o terminal ou o layout do teclado (comum no ABNT2 pelo Windows Terminal) não
+  envia esse caractere de controle.
+- **Ação corretiva:** de outra aba, pare a VM (`edenvm stop NOME --force`); o console se encerra
+  sozinho. Depois use outra tecla: `edenvm console NOME --serial --escape 'ctrl-\'`.
+- **Prevenção:** defina `EDENVM_ESCAPE='ctrl-\'` no `~/.profile`.
+
 ## Criar VM recusado: já existe um disco
 
 - **Sintoma:** `já existe um disco em ...; remova-o ou escolha outro nome`.

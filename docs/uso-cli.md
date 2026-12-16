@@ -44,7 +44,13 @@ incorreto dos argumentos. A opção `--json` existe para scripts.
 - **Gráfico:** `edenvm console NOME` abre o `remote-viewer` (pacote `virt-viewer`) e exige
   uma sessão com tela. Em servidor sem interface, a CLI avisa e sugere `--serial`.
 - **Serial:** `edenvm console NOME --serial` usa o `socat` no próprio terminal. Para sair,
-  aperte `Ctrl+]`. Só mostra algo se o sistema da VM escrever na porta serial.
+  aperte `Ctrl+]`. Só mostra algo se o sistema da VM escrever na porta serial (uma VM sem
+  sistema instalado mostra o menu do firmware UEFI).
+- **Outra tecla de saída:** em alguns teclados e terminais (por exemplo ABNT2 no Windows
+  Terminal) o `Ctrl+]` não chega à VM. Escolha outra com `--escape`:
+  `edenvm console NOME --serial --escape 'ctrl-\'`. Aceita `ctrl-]`, `ctrl-\`, `ctrl-^`,
+  `ctrl-_` e `ctrl-<letra>`. Para fixar a escolha, defina `EDENVM_ESCAPE` no seu
+  `~/.profile`. Evite letras que o sistema da VM usa (como `ctrl-c`).
 
 ## O daemon
 

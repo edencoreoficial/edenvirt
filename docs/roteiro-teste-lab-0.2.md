@@ -85,6 +85,30 @@ edenvm stop lab-ser --force --timeout 3
 edenvm delete lab-ser --disk --yes
 ```
 
+### 4.2 Tecla de saída alternativa (0.2.1)
+
+```bash
+edenvm create lab-esc --memory 1024 --cpus 1 --disk 5
+edenvm start lab-esc
+edenvm console lab-esc --serial --escape 'ctrl-\'
+```
+
+Esperado: "Console serial. Para sair, aperte Ctrl+\." Saia apertando `Ctrl+\` (a tecla `\`
+fica à esquerda do `Z` no ABNT2). Teste também a variável e a validação:
+
+```bash
+EDENVM_ESCAPE=ctrl-q edenvm console lab-esc --serial
+edenvm console lab-esc --serial --escape 'ctrl-['
+```
+
+Esperado: o primeiro mostra "aperte Ctrl+Q" e sai com `Ctrl+Q`; o segundo recusa com
+"tecla de saída inválida". Limpe:
+
+```bash
+edenvm stop lab-esc --force --timeout 3
+edenvm delete lab-esc --disk --yes
+```
+
 ## 5. Testes de falha
 
 ### 5.1 Daemon morto com `kill -9`, VM ligada

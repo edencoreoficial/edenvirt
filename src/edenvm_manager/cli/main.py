@@ -36,6 +36,34 @@ STATE_LABELS = {
 
 Command = Callable[[Client, argparse.Namespace], int]
 
+DEFAULT_ESCAPE = "ctrl-]"
+# NUL, backspace, tab, LF, CR e ESC têm uso no terminal e quebrariam o console.
+_FORBIDDEN_ESCAPE_CODES = {0x00, 0x08, 0x09, 0x0A, 0x0D, 0x1B}
+
+
+def parse_escape(text: str) -> tuple[int, str]:
+    """Converte 'ctrl-]', 'ctrl-\\', 'ctrl-q' ou '0x1c' no código do caractere de controle.
+
+    Devolve (código, rótulo legível). O rótulo vem do código (ex.: 0x1c vira Ctrl+\\).
+    """
+    value = text.strip().lower()
+    code = -1
+    if value.startswith("ctrl-") and len(value) == 6:
+        char = value[5]
+        if "a" <= char <= "z" or char in "\\]^_":
+            code = ord(char) & 0x1F
+    elif value.startswith("0x"):
+        try:
+            code = int(value, 16)
+        except ValueError:
+            code = -1
+    if not 1 <= code <= 0x1F or code in _FORBIDDEN_ESCAPE_CODES:
+        raise EdenVMError(
+            f"tecla de saída inválida: '{text}'. Use ctrl-], ctrl-\\, ctrl-^, ctrl-_ "
+            "ou ctrl-<letra>"
+        )
+    return code, f"Ctrl+{chr(code + 64)}"
+
 
 def _state(value: str) -> str:
     return STATE_LABELS.get(value, value)
@@ -213,9 +241,10 @@ def cmd_console(client: Client, args: argparse.Namespace) -> int:
             raise EdenVMError("socat não encontrado; instale com: sudo apt-get install socat")
         if any(c in info["serial"] for c in ",:"):
             raise EdenVMError("o caminho do socket serial tem caractere que o socat não aceita")
-        print("Console serial. Para sair, aperte Ctrl+].")
+        code, label = parse_escape(args.escape)
+        print(f"Console serial. Para sair, aperte {label}.")
         return subprocess.call(  # noqa: S603
-            [socat, "-,raw,echo=0,escape=0x1d", f"UNIX-CONNECT:{info['serial']}"]
+            [socat, f"-,raw,echo=0,escape=0x{code:02x}", f"UNIX-CONNECT:{info['serial']}"]
         )
     viewer = shutil.which("remote-viewer")
     if viewer is None:
@@ -314,6 +343,13 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("console", "abre o console da VM", cmd_console)
     p.add_argument("--serial", action="store_true", help="usa o console serial no terminal")
+    p.add_argument(
+        "--escape",
+        default=os.environ.get("EDENVM_ESCAPE", DEFAULT_ESCAPE),
+        metavar="TECLA",
+        help="tecla de saída do console serial: ctrl-] (padrão), ctrl-\\, ctrl-^, ctrl-_ ou "
+        "ctrl-<letra>; também pode vir da variável EDENVM_ESCAPE",
+    )
     return parser
 
 

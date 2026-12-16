@@ -12,6 +12,7 @@ from conftest import create_vm_with_disk
 
 import edenvm_manager
 from edenvm_manager.cli import main as cli
+from edenvm_manager.core.errors import EdenVMError
 from edenvm_manager.daemon.client import (
     Client,
     DaemonUnavailableError,
@@ -155,6 +156,66 @@ def test_console_opens_viewer_without_shell(edenvm, monkeypatch):
     assert code == 0 and cmd[0] == "/usr/bin/remote-viewer"
     assert cmd[1].startswith("spice+unix:///") and cmd[1].endswith("spice.sock")
     assert kwargs.get("shell") is None and kwargs["start_new_session"] is True
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "label"),
+    [
+        ("ctrl-]", 0x1D, "Ctrl+]"),
+        ("CTRL-\\", 0x1C, "Ctrl+\\"),
+        ("ctrl-^", 0x1E, "Ctrl+^"),
+        ("ctrl-_", 0x1F, "Ctrl+_"),
+        ("ctrl-q", 0x11, "Ctrl+Q"),
+        ("0x1c", 0x1C, "Ctrl+\\"),
+        (" ctrl-] ", 0x1D, "Ctrl+]"),
+    ],
+)
+def test_parse_escape_accepts(text, code, label):
+    assert cli.parse_escape(text) == (code, label)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "ctrl-", "ctrl-[", "ctrl-m", "ctrl-i", "ctrl-j", "ctrl-h", "ctrl-1", "ctrl-ab",
+     "0x00", "0x1b", "0x20", "0xzz", "esc", "alt-x"],
+)  # fmt: skip
+def test_parse_escape_rejects(text):
+    with pytest.raises(EdenVMError, match="tecla de saída inválida"):
+        cli.parse_escape(text)
+
+
+def serial_socat_args(edenvm, monkeypatch, *extra):
+    create_vm_with_disk(edenvm.svc)
+    edenvm("start", "vm1")
+    calls = []
+    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(cli.subprocess, "call", lambda cmd, **kw: calls.append(cmd) or 0)
+    code, out, err = edenvm("console", "vm1", "--serial", *extra)
+    return code, out, err, calls
+
+
+def test_serial_console_default_escape(edenvm, monkeypatch):
+    code, out, _, calls = serial_socat_args(edenvm, monkeypatch)
+    assert code == 0 and "aperte Ctrl+]" in out
+    assert calls[0][1] == "-,raw,echo=0,escape=0x1d"
+
+
+def test_serial_console_custom_escape(edenvm, monkeypatch):
+    code, out, _, calls = serial_socat_args(edenvm, monkeypatch, "--escape", "ctrl-\\")
+    assert code == 0 and "aperte Ctrl+\\" in out
+    assert calls[0][1] == "-,raw,echo=0,escape=0x1c"
+
+
+def test_serial_console_escape_from_environment(edenvm, monkeypatch):
+    monkeypatch.setenv("EDENVM_ESCAPE", "ctrl-q")
+    code, out, _, calls = serial_socat_args(edenvm, monkeypatch)
+    assert code == 0 and "aperte Ctrl+Q" in out
+    assert calls[0][1] == "-,raw,echo=0,escape=0x11"
+
+
+def test_serial_console_invalid_escape_does_not_launch_socat(edenvm, monkeypatch):
+    code, _, err, calls = serial_socat_args(edenvm, monkeypatch, "--escape", "ctrl-m")
+    assert code == 1 and "tecla de saída inválida" in err and calls == []
 
 
 def test_console_without_display_explains(edenvm, monkeypatch):

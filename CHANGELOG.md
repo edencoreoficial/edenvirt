@@ -5,6 +5,14 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo 0.2.1. Só vira versão depois do passo 4.2 do roteiro de lab.
+
+### Adicionado
+- `edenvm console --serial --escape TECLA` e variável `EDENVM_ESCAPE`: escolhem a tecla de saída
+  do console serial (`ctrl-]` continua o padrão). Resolve terminais e teclados em que o `Ctrl+]`
+  não chega à VM, como ABNT2 no Windows Terminal.
+- Entrada em `docs/solucao-de-problemas.md` e passo 4.2 no roteiro de lab da 0.2.0.
+
 ## [0.2.0] - 2026-12-15
 
 Testada em VM de lab Debian 13 com KVM real: instalação idempotente, 164 testes, ruff,
