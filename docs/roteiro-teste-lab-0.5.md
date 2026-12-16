@@ -26,7 +26,8 @@ ls -l ~/.local/bin | grep -i edenv
 ls -ld /usr/local/sbin/edenv* /etc/edenv* /etc/systemd/system/edenv*
 ```
 
-Esperado: o `grep` sem saída; só `edenvirt`, `edenvirtd`, `edenvirt-gui`; `/usr/local/sbin/edenvirt-net`
+Esperado: o `grep` lista só `README.md`, `install.sh` (o aviso do nome antigo) e este roteiro, que
+citam o nome antigo de propósito; só `edenvirt`, `edenvirtd`, `edenvirt-gui`; `/usr/local/sbin/edenvirt-net`
 (root:root, 755), `/etc/edenvirt` e `edenvirt-net.service`.
 
 ## 3. Ciclo da CLI

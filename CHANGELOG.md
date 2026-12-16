@@ -5,7 +5,10 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Alvo 0.5.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.5.md` no lab.
+## [0.5.0] - 2026-12-16
+
+Testada em VM de lab Debian 13 com KVM real, sessão XFCE por `xrdp` (detalhes em "Validado no lab").
+Quebra de compatibilidade: quem usa a 0.4.0 ou anterior precisa seguir `docs/migracao-edenvirt.md`.
 
 ### Alterado
 - O projeto passou a se chamar **EdenVirt**. Quebra de compatibilidade: comandos `edenvirt`,
@@ -22,6 +25,27 @@ Alvo 0.5.0. Só vira versão depois do roteiro `docs/roteiro-teste-lab-0.5.md` n
 - `docs/roteiro-teste-lab-0.5.md`.
 - O `install.sh` avisa (sem mexer em nada) quando encontra dados ou comandos do nome antigo e
   aponta para `docs/migracao-edenvirt.md`.
+
+### Validado no lab
+- Migração real de uma instalação da 0.4.0 (Debian 13, KVM real): VM `lab-mig` criada com o nome
+  antigo, pastas movidas, caminho do disco corrigido no TOML, `edenvirt list` mostra a VM parada,
+  `start` e `stop` funcionam com o disco em `~/.local/share/edenvirt`.
+- Achados da migração, já corrigidos no guia: um daemon antigo esquecido continua rodando em paralelo
+  (agora há verificação com `pgrep` e remoção do socket antigo no passo 1), e apagar o script
+  `edenvm-net` antes de remover a bridge e o tap deixa as duas interfaces sem registro (o guia
+  agora manda remover antes e explica como recuperar com `ip link del`).
+- `./install.sh --gui --net` do zero, 305 testes, `ruff` e `shellcheck` limpos, nenhum comando ou
+  pasta com o nome antigo recriados.
+- Ciclo da CLI em NAT, ciclo em tap (`setup` idempotente duas vezes, `net.conf` do root modo 644,
+  VM ligando e parando, remoção deixando só o comentário), daemon sob a unidade systemd de usuário
+  `edenvirtd.service`.
+- Reinício da máquina: `edenvirt-net.service` com `active (exited)` e `status=0/SUCCESS`, bridge,
+  IP e tap recriados, daemon de usuário ativo.
+- GUI: janela "EdenVirt", barra de status `edenvirtd 0.5.0.dev0 (aceleração kvm)`, Nova VM com
+  "Rede de laboratório (tap)" mostrando `tap-eden`, Detalhes com `Rede: tap (tap-eden)` e apagar com
+  disco.
+- A versão testada no lab foi a `0.5.0.dev0`. A publicada difere dela só no número da
+  versão e nos textos do guia de migração e do CHANGELOG.
 
 ### Segurança
 - A troca de nome não altera nenhuma regra de segurança. A migração manual recria o

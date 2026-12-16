@@ -34,7 +34,13 @@ Faça com todas as VMs desligadas (`edenvm list` mostra `parada` em todas).
 ```bash
 systemctl --user disable --now edenvmd 2>/dev/null || true
 pkill -f 'edenvm_manager.daemon|bin/edenvmd' || true
+rm -rf "$XDG_RUNTIME_DIR/edenvm-manager"
+pgrep -af 'edenvm_manager.daemon|bin/edenvmd' || echo "daemon antigo parado"
 ```
+
+Confirme que a última linha diz `daemon antigo parado`. Um daemon antigo esquecido continua
+rodando em paralelo, com o ambiente virtual apagado, e só aparece mais tarde. As VMs não são
+afetadas por parar o daemon.
 
 2. Apague só o ambiente virtual antigo (ele tem caminhos fixos e não funciona depois de movido; o
    `install.sh` cria outro) e mova as pastas de dados. Discos, snapshots e configurações ficam:
@@ -71,10 +77,19 @@ systemctl --user daemon-reload
 
 6. Se você usava a rede de laboratório (modo `tap`), troque o componente com root:
 
+Primeiro veja o que existe e remova tap e bridge **antes** de apagar o script antigo, porque só
+ele sabe desfazer o que criou:
+
 ```bash
-sudo systemctl disable --now edenvm-net.service
+sudo edenvm-net list
 sudo edenvm-net remove --tap tap-eden
 sudo edenvm-net remove --bridge br-eden
+```
+
+Se o `list` disser "nada configurado", pule os dois `remove`. Depois troque os arquivos:
+
+```bash
+sudo systemctl disable --now edenvm-net.service
 sudo rm -f /usr/local/sbin/edenvm-net /etc/systemd/system/edenvm-net.service
 sudo rm -rf /etc/edenvm-manager
 sudo systemctl daemon-reload
@@ -82,8 +97,17 @@ sudo systemctl daemon-reload
 sudo edenvirt-net setup --ip 10.99.0.1/24
 ```
 
-Ajuste os nomes do tap e da bridge se você usou outros. Para ver os que existem, rode
-`sudo edenvm-net list` antes de remover.
+Ajuste os nomes do tap e da bridge se você usou outros.
+
+Se você apagou o script antigo antes de remover a rede, a bridge e o tap continuam no sistema
+sem registro, e o `edenvirt-net` novo os recusa (ele só mexe no que criou). Apague as duas
+interfaces à mão, com nenhuma VM ligada, e depois rode o `setup`:
+
+```bash
+pgrep -af qemu-system || echo "nenhum QEMU"
+sudo ip link del tap-eden
+sudo ip link del br-eden
+```
 
 7. Confira:
 

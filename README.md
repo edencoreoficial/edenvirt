@@ -8,15 +8,15 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.4.0** publicada com o nome antigo (edenvm-manager). Em desenvolvimento (0.5.0): o projeto
-passa a se chamar **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e
-`edenvirt-net`. Quem já usa a 0.4.0 segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
+Versão **0.5.0** publicada. O projeto, antes chamado edenvm-manager, passou a se chamar
+**EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e `edenvirt-net`. Quem usa a
+0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 
-O que já existe e foi testado em VM de lab Debian 13 com KVM real: núcleo, backend, daemon
-`edenvirtd`, CLI `edenvirt` e interface gráfica `edenvirt-gui`. A rede de laboratório usa o modo
-`tap` com o `edenvirt-net`, que substitui o modo bridge (este nunca funcionou com o sandbox do
-QEMU). As unidades systemd do daemon e do `edenvirt-net` foram validadas no lab, inclusive depois
-de reiniciar a máquina.
+Núcleo, backend, daemon `edenvirtd`, CLI `edenvirt` e interface gráfica `edenvirt-gui` foram
+testados em VM de lab Debian 13 com KVM real. A rede de laboratório usa o modo `tap` com o
+`edenvirt-net`, que substitui o modo bridge (este nunca funcionou com o sandbox do QEMU). As
+unidades systemd do daemon e do `edenvirt-net` foram validadas no lab, inclusive depois de
+reiniciar a máquina.
 
 Os roteiros de teste estão em [docs/roteiro-teste-lab.md](docs/roteiro-teste-lab.md) (0.1.0) e
 [docs/roteiro-teste-lab-0.2.md](docs/roteiro-teste-lab-0.2.md) (0.2.0). O da GUI está em
