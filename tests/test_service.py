@@ -344,7 +344,7 @@ def test_update_network_rejects_bad_combinations(svc, monkeypatch):
         call(svc, "vm.update", name="vm1", network_mode="bridge")
     with pytest.raises(ValidationError, match="--tap só vale"):
         call(svc, "vm.update", name="vm1", network_mode="nat", tap="tap-lab")
-    with pytest.raises(ValidationError, match="obrigatório"):
+    with pytest.raises(ValidationError, match="informe o tap"):
         call(svc, "vm.update", name="vm1", network_mode="tap")
     with pytest.raises(ValidationError):
         call(svc, "vm.update", name="vm1", tap="a;b")
@@ -449,3 +449,25 @@ def test_update_undo_keeps_the_grown_disk_size(svc, fake_disk):
     result = call(svc, "vm.update", name="vm1", undo=True)
     assert result["disk"]["size_gb"] == 30  # o disco só aumenta
     assert any("não é desfeito" in w for w in result["warnings"])
+
+
+def test_snapshot_apply_syncs_config_size_with_the_image(svc, fake_disk, monkeypatch):
+    create_vm_with_disk(svc)
+    monkeypatch.setattr(disk, "apply_snapshot", lambda path, snap, settings: None)
+    fake_disk["size"] = 4 * GIB  # o snapshot antigo devolveu o disco a 4 GiB
+    call(svc, "snapshot.apply", name="vm1", snapshot="antes")
+    assert call(svc, "vm.get", name="vm1")["disk"]["size_gb"] == 4
+
+
+def test_snapshot_apply_keeps_config_when_size_matches_or_unreadable(svc, fake_disk, monkeypatch):
+    create_vm_with_disk(svc)
+    monkeypatch.setattr(disk, "apply_snapshot", lambda path, snap, settings: None)
+    call(svc, "snapshot.apply", name="vm1", snapshot="antes")  # 10 GiB, igual à config
+    assert not (svc.config_root / "vms" / "vm1.toml.bak").exists()
+
+    def broken(path, settings):
+        raise BackendError("qemu-img falhou")
+
+    monkeypatch.setattr(disk, "virtual_size_bytes", broken)
+    call(svc, "snapshot.apply", name="vm1", snapshot="antes")  # não derruba a restauração
+    assert call(svc, "vm.get", name="vm1")["disk"]["size_gb"] == 10

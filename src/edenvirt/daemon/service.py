@@ -318,6 +318,8 @@ class VMService:
         tap = params.get("tap", old.network.tap if mode == "tap" else "")
         if mode == "nat" and tap:
             raise ValidationError("--tap só vale com a rede em modo tap")
+        if mode == "tap" and not tap:
+            raise ValidationError("informe o tap com --tap NOME (veja os seus com 'edenvirt net')")
         new = NetworkConfig(mode=mode, mac=old.network.mac, tap=tap)
         if (new.mode, new.tap) != (old.network.mode, old.network.tap) and new.mode == "tap":
             nettap.check_tap(new.tap, os.getuid())
@@ -437,6 +439,8 @@ class VMService:
         params: dict[str, Any],
         action: str,
         operation: Callable[[Path, str, BackendSettings], None],
+        *,
+        sync_size: bool = False,
     ) -> dict[str, str]:
         _only(params, {"name", "snapshot"}, {"name", "snapshot"})
         name = validate_name(params["name"])
@@ -446,6 +450,8 @@ class VMService:
         with self._vm_lock(name):
             self._require_stopped(rt, "alterar snapshots")
             operation(vm.disk.path, snapshot, self._settings)
+            if sync_size:
+                self._sync_disk_size(vm)
         log.info("api: snapshot %s da VM %s (%s)", snapshot, name, action)
         return {"name": name, "snapshot": snapshot}
 
@@ -453,7 +459,19 @@ class VMService:
         return self._snapshot_change(params, "criado", disk.create_snapshot)
 
     def _snapshot_apply(self, params: dict[str, Any]) -> dict[str, str]:
-        return self._snapshot_change(params, "restaurado", disk.apply_snapshot)
+        return self._snapshot_change(params, "restaurado", disk.apply_snapshot, sync_size=True)
+
+    def _sync_disk_size(self, vm: VMConfig) -> None:
+        """Restaurar um snapshot muda o tamanho da imagem; a configuração acompanha."""
+        try:
+            actual_gb = -(-disk.virtual_size_bytes(vm.disk.path, self._settings) // _GIB)
+        except BackendError as exc:
+            log.warning("api: não consegui ler o tamanho do disco de %s: %s", vm.name, exc)
+            return
+        if actual_gb != vm.disk.size_gb:
+            fixed = dataclasses.replace(vm, disk=dataclasses.replace(vm.disk, size_gb=actual_gb))
+            self._store.save(fixed, overwrite=True)
+            log.info("api: tamanho do disco de %s ajustado para %d GB", vm.name, actual_gb)
 
     def _snapshot_delete(self, params: dict[str, Any]) -> dict[str, str]:
         return self._snapshot_change(params, "removido", disk.delete_snapshot)

@@ -49,7 +49,7 @@ edenvirt show lab-edit
 ls ~/.config/edenvirt/vms/ | grep lab-edit
 ```
 
-Esperado: a primeira mostra `Memória: 1024 MB -> 2048 MB` e `CPUs: 1 -> 2`; a segunda diz
+Esperado: a primeira mostra só o que mudou (se a memória já foi alterada no passo 2, só `CPUs: 1 -> 2`); a segunda diz
 `nada a alterar`; o `show` mostra os valores novos; existe `lab-edit.toml.bak`.
 
 Entradas inválidas não podem mudar nada:
@@ -71,12 +71,12 @@ cd ~
 ls *.iso ~/isos/*.iso 2>/dev/null
 edenvirt edit lab-edit --iso /caminho/da/sua.iso
 edenvirt edit lab-edit --iso /caminho/que/nao/existe.iso
-edenvirt edit lab-edit --iso relativa.iso
+edenvirt edit lab-edit --iso relativa.iso   # relativa a pasta atual; só falha se o arquivo não existir
 edenvirt edit lab-edit --no-iso
 edenvirt show lab-edit | grep -i iso
 ```
 
-Esperado: montar mostra `ISO: nenhuma -> /caminho/da/sua.iso`; os dois seguintes são recusados;
+Esperado: montar mostra `ISO: nenhuma -> /caminho/da/sua.iso`; os dois seguintes são recusados (o caminho relativo é convertido para absoluto a partir da pasta atual e só falha porque o arquivo não existe);
 ejetar mostra `ISO: ... -> nenhuma`. Com a ISO montada, `edenvirt start lab-edit` e
 `edenvirt console lab-edit` (XFCE) devem mostrar o instalador; depois `edenvirt stop lab-edit --force`.
 
@@ -84,18 +84,18 @@ ejetar mostra `ISO: ... -> nenhuma`. Com a ISO montada, `edenvirt start lab-edit
 
 ```bash
 sudo edenvirt-net setup           # só se ainda não existir tap (veja docs/rede-tap.md)
-edenvirt-net list
-edenvirt edit lab-edit --tap tap-NOME_DO_SEU_TAP
+edenvirt net
+edenvirt edit lab-edit --tap tap-eden
 edenvirt show lab-edit | grep -i rede
 edenvirt edit lab-edit --network nat
-edenvirt edit lab-edit --network nat --tap tap-NOME_DO_SEU_TAP
+edenvirt edit lab-edit --network nat --tap tap-eden
 edenvirt edit lab-edit --network tap
 edenvirt edit lab-edit --tap tap-que-nao-existe
 edenvirt edit lab-edit --network bridge
 edenvirt show lab-edit | grep -i rede
 ```
 
-Esperado: `--tap` sozinho muda para tap e o `show` mostra `tap (tap-NOME)`; o MAC não muda ao
+Esperado: `--tap` sozinho muda para tap e o `show` mostra `tap (tap-eden)`; o MAC não muda ao
 trocar de modo (compare o `show` antes e depois); voltar para nat funciona; as quatro últimas
 recusas dizem, respectivamente: `--tap só vale com a rede em modo tap`, que falta o tap, que o
 tap não existe (com a dica do `edenvirt-net setup`) e que bridge foi substituído por tap. O `show`
@@ -125,7 +125,7 @@ Com snapshot (o caso que decidimos permitir com aviso):
 
 ```bash
 edenvirt snapshot create lab-edit antes
-edenvirt edit lab-edit --disk-size 16 --yes
+edenvirt edit lab-edit --disk-size 12 --yes
 qemu-img info "$DISK" | grep "virtual size"
 edenvirt snapshot apply lab-edit antes
 qemu-img info "$DISK" | grep "virtual size"
@@ -133,7 +133,7 @@ qemu-img check "$DISK"
 ```
 
 Esperado: o aumento mostra o aviso sobre snapshot; depois de restaurar `antes`, o tamanho volta
-a 12 GiB (o de quando o snapshot foi criado); `qemu-img check` sem erros. Esse é o comportamento
+a 8 GiB (o de quando o snapshot foi criado) e `edenvirt show` passa a mostrar 8 GB também; `qemu-img check` sem erros. Esse é o comportamento
 documentado, não um defeito.
 
 ## 7. Desfazer

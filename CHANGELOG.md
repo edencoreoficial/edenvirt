@@ -20,6 +20,10 @@ Alvo: 0.6.0, edição de VM existente. Falta o teste no lab.
 - `qemu-img resize` via `disk.grow_disk`: compara com o tamanho real da imagem antes de agir.
 - `docs/roteiro-teste-lab-0.6.md`.
 
+### Corrigido
+- Restaurar um snapshot passa a atualizar o tamanho do disco na configuração; antes o `show` e a GUI continuavam mostrando o tamanho de antes da restauração (achado no lab).
+- `--network tap` sem `--tap` mostra "informe o tap com --tap NOME" em vez de um erro interno.
+
 ### Segurança
 - Tudo é validado antes de gravar qualquer coisa; se um campo for inválido, nada muda (nem o
   disco). O aumento de disco só roda depois das demais validações.
