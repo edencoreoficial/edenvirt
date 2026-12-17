@@ -159,8 +159,13 @@ class MainWindow(QMainWindow):
         QMessageBox.warning(self, "EdenVirt", text)
 
     def _confirm(self, text: str) -> bool:
-        answer = QMessageBox.question(self, "EdenVirt", text)
-        return answer == QMessageBox.StandardButton.Yes
+        box = QMessageBox(QMessageBox.Icon.Question, "EdenVirt", text, parent=self)
+        yes = box.addButton("Sim", QMessageBox.ButtonRole.YesRole)
+        no = box.addButton("Não", QMessageBox.ButtonRole.NoRole)
+        box.setDefaultButton(no)  # Enter sem querer não confirma uma ação irreversível
+        box.setEscapeButton(no)
+        box.exec()
+        return box.clickedButton() is yes
 
     def _ask_text(self, title: str, label: str, default: str) -> str | None:
         value, ok = QInputDialog.getText(self, title, label, text=default)

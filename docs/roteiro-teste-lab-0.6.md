@@ -18,7 +18,7 @@ ruff check . && ruff format --check .
 shellcheck install.sh scripts/*.sh scripts/edenvirt-net
 ```
 
-Esperado: `edenvirt 0.6.0` (ou `0.6.0.dev0` antes da release), testes verdes (o teste com
+Esperado: `edenvirt 0.6.0`, testes verdes (o teste com
 `qemu-img` real roda aqui, porque o pacote `qemu-utils` está instalado), ruff e shellcheck sem
 saída. Sem o `restart`, o daemon antigo continua em memória e recusa `edit`.
 

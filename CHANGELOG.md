@@ -5,7 +5,10 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Alvo: 0.6.0, edição de VM existente. Falta o teste no lab.
+## [0.6.0] - 2026-12-17
+
+Edição de VM existente. Testada em VM de lab Debian 13 com KVM real e `qemu-img` 8.2.2, CLI e GUI
+(sessão XFCE por `xrdp`), seguindo `docs/roteiro-teste-lab-0.6.md`.
 
 ### Adicionado
 - `edenvirt edit NOME` altera uma VM **desligada**: `--memory MB`, `--cpus N`, `--iso ARQ` ou
@@ -22,6 +25,7 @@ Alvo: 0.6.0, edição de VM existente. Falta o teste no lab.
 
 ### Corrigido
 - Restaurar um snapshot passa a atualizar o tamanho do disco na configuração; antes o `show` e a GUI continuavam mostrando o tamanho de antes da restauração (achado no lab).
+- Os botões da confirmação na GUI aparecem como "Sim" e "Não" (antes em inglês), com "Não" como padrão.
 - `--network tap` sem `--tap` mostra "informe o tap com --tap NOME" em vez de um erro interno.
 
 ### Segurança
@@ -32,6 +36,13 @@ Alvo: 0.6.0, edição de VM existente. Falta o teste no lab.
 - A ISO precisa ser um arquivo existente de caminho validado; o tap é conferido na hora (existe,
   é tap, pertence ao usuário). O modo bridge continua recusado.
 - Nenhuma mudança de privilégio: nada roda como root e o `edenvirt-net` não foi tocado.
+
+### Validado no lab
+- Edição recusada com a VM ligada; memória, CPUs, ISO (montar, trocar inexistente, relativa, ejetar), rede (nat e tap, `--tap` sozinho, recusas de combinação, tap inexistente e bridge) e `--json`.
+- Disco com `qemu-img` real: recusa de redução, mesmo tamanho sem efeito, recusa sem terminal e sem `--yes`, aumento com confirmação, `qemu-img check` limpo, com e sem snapshot; restaurar o snapshot devolve o tamanho antigo e agora a configuração acompanha.
+- `--undo` e sua recusa combinada com outras opções; o aumento do disco permanece.
+- GUI: Editar só com a VM parada, campos travados, disco que só aumenta, confirmação e avisos, erro do tap inexistente e ejeção de ISO.
+- A versão testada no lab foi a `0.6.0.dev0` com as correções do `dev2`; a publicada difere só no número da versão e nos botões Sim e Não da confirmação (cobertos por teste).
 
 ### Observações
 - Com snapshots, o aumento funciona (verificado com `qemu-img` 8.2.2 e `qemu-img check` limpo),
