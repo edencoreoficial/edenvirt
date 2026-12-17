@@ -8,7 +8,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.6.0** publicada (editar uma VM existente na CLI e na GUI); a **0.6.1** (renomear VM) está em desenvolvimento. O projeto, antes chamado edenvm-manager, passou a se chamar
+Versão **0.6.1** publicada (editar e renomear uma VM existente, na CLI e na GUI). O projeto, antes chamado edenvm-manager, passou a se chamar
 **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e `edenvirt-net`. Quem usa a
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 

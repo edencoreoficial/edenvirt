@@ -448,3 +448,11 @@ def test_rename_errors_are_clear(edenvirt):
     assert code == 1 and "igual ao atual" in err
     code, _, err = edenvirt("rename", "a", "Maiúscula")
     assert code == 1 and "nome" in err
+
+
+def test_delete_disk_on_never_started_vm_says_there_was_no_disk(edenvirt):
+    info = create_vm_with_disk(edenvirt.svc, "nunca")
+    Path(info["disk"]["path"]).unlink()
+    Path(info["disk"]["path"]).parent.rmdir()
+    code, out, _ = edenvirt("delete", "nunca", "--disk", "--yes")
+    assert code == 0 and "Não havia disco para apagar" in out and "use --disk" not in out

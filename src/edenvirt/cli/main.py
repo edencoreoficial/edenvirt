@@ -258,14 +258,13 @@ def cmd_delete(client: Client, args: argparse.Namespace) -> int:
             print("Cancelado.")
             return 1
     result = client.call("vm.delete", {"name": args.name, "delete_disk": args.disk})
-    print(
-        f"VM '{args.name}' apagada."
-        + (
-            " O disco também foi apagado."
-            if result["disk_deleted"]
-            else " O disco foi mantido (use --disk para apagá-lo)."
-        )
-    )
+    if result["disk_deleted"]:
+        note = " O disco também foi apagado."
+    elif args.disk:
+        note = " Não havia disco para apagar (a VM nunca foi ligada)."
+    else:
+        note = " O disco foi mantido (use --disk para apagá-lo)."
+    print(f"VM '{args.name}' apagada.{note}")
     return 0
 
 

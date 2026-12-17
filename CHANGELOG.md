@@ -5,7 +5,10 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Alvo: 0.6.1, renomear VM. Falta o teste no lab.
+## [0.6.1] - 2026-12-17
+
+Renomear VM. Testada em VM de lab Debian 13 com KVM real, CLI e GUI (sessão XFCE por `xrdp`),
+seguindo `docs/roteiro-teste-lab-0.6.1.md`.
 
 ### Adicionado
 - `edenvirt rename NOME NOVO_NOME` renomeia uma VM **desligada**: move a pasta de dados
@@ -13,6 +16,9 @@ Alvo: 0.6.1, renomear VM. Falta o teste no lab.
   caminho do disco corrigido e remove a antiga. MAC, snapshots e demais campos não mudam.
 - Método `vm.rename` na API do daemon.
 - GUI: botão **Renomear**, ativo só com a VM parada; a seleção acompanha a VM com o nome novo.
+
+### Corrigido
+- `edenvirt delete NOME --disk` de uma VM que nunca foi ligada dizia "O disco foi mantido (use --disk para apagá-lo)"; agora diz que não havia disco para apagar.
 
 ### Segurança
 - O nome novo passa pela mesma validação da criação (sem travessia de diretório) e precisa estar
@@ -22,6 +28,13 @@ Alvo: 0.6.1, renomear VM. Falta o teste no lab.
 - Recusa pasta de dados que seja link simbólico. Disco fora da pasta padrão (caminho
   personalizado) não é movido: a VM é renomeada e o caminho continua o mesmo.
 - Nenhuma mudança de privilégio: nada roda como root.
+
+### Validado no lab
+- Renomear recusado com a VM ligada; a VM renomeada mantém pasta de dados, disco, `OVMF_VARS.fd`, snapshot, MAC, rede tap e ISO, liga normalmente e o `qemu-img check` fica limpo.
+- Recusas: nome já usado, igual ao atual, inválido (`Maiuscula` e `../fora`), VM inexistente e pasta de dados já existente.
+- `--undo` depois do renomear recusado, como documentado.
+- GUI: botão **Renomear** só com a VM parada, avisos de nome igual, já usado e inválido, seleção mantida na VM com o nome novo.
+- A versão testada no lab foi a `0.6.1.dev0`; a publicada difere só no número e na mensagem do `delete --disk` (coberta por teste).
 
 ### Observações
 - O backup da última edição (`--undo`) pertence ao nome antigo e não acompanha a VM renomeada.

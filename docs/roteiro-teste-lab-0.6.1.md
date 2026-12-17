@@ -18,7 +18,7 @@ edenvirt --version
 shellcheck install.sh scripts/*.sh scripts/edenvirt-net
 ```
 
-Esperado: `edenvirt 0.6.1` (ou `0.6.1.dev0` antes da release), testes verdes, ruff e shellcheck sem
+Esperado: `edenvirt 0.6.1`, testes verdes, ruff e shellcheck sem
 saída. Sem o `restart`, o daemon antigo continua em memória e não conhece `rename`.
 
 ## 2. Preparar uma VM com disco e firmware reais
