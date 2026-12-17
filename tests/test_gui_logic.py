@@ -11,7 +11,7 @@ from edenvirt.gui import logic
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
-        ("stopped", {"start", "delete", "snapshots"}),
+        ("stopped", {"start", "edit", "delete", "snapshots"}),
         ("running", {"stop", "force", "pause", "show"}),
         ("paused", {"resume", "force"}),
         ("error", set()),
@@ -186,3 +186,73 @@ def test_daemon_summary_warns_on_version_mismatch():
     text = logic.daemon_summary({"version": "0.2.1", "accel": "kvm"}, "0.3.0")
     assert text.startswith("edenvirtd 0.2.1 (aceleração kvm)")
     assert "AVISO" in text and "pkill -f 'edenvirt.daemon|bin/edenvirtd'" in text
+
+
+# -- edição ------------------------------------------------------------------
+def current_vm(**over):
+    info = {
+        "name": "vm-1",
+        "os_type": "linux",
+        "uefi": True,
+        "memory_mb": 2048,
+        "cpus": 2,
+        "disk": {"path": "/x/disk.qcow2", "size_gb": 20},
+        "network": {"mode": "nat", "mac": "52:54:00:00:00:01"},
+    }
+    info.update(over)
+    return info
+
+
+def same(**over):
+    data = {"memory_mb": 2048, "cpus": 2, "disk_gb": 20}
+    data.update(over)
+    return data
+
+
+def test_validate_edit_vm_no_change_gives_empty_params():
+    assert logic.validate_edit_vm(current_vm(), **same()) == ({}, {})
+
+
+def test_validate_edit_vm_returns_only_what_changed():
+    params, errors = logic.validate_edit_vm(current_vm(), **same(memory_mb=4096, disk_gb=40))
+    assert errors == {} and params == {"memory_mb": 4096, "disk_gb": 40}
+
+
+def test_validate_edit_vm_refuses_shrinking_and_bad_values():
+    _, errors = logic.validate_edit_vm(current_vm(), **same(disk_gb=10))
+    assert "só pode aumentar" in errors["disk_gb"]
+    _, errors = logic.validate_edit_vm(current_vm(), **same(cpus=0, memory_mb=1))
+    assert set(errors) == {"cpus", "memory_mb"}
+
+
+def test_validate_edit_vm_iso_mount_keep_and_eject(tmp_path):
+    iso = tmp_path / "a.iso"
+    iso.write_bytes(b"x")
+    params, _ = logic.validate_edit_vm(current_vm(), **same(iso=str(iso)))
+    assert params == {"iso": str(iso)}
+    mounted = current_vm(iso=str(iso))
+    assert logic.validate_edit_vm(mounted, **same(iso=str(iso))) == ({}, {})
+    assert logic.validate_edit_vm(mounted, **same(iso=""))[0] == {"iso": None}
+    _, errors = logic.validate_edit_vm(current_vm(), **same(iso=str(tmp_path / "x.iso")))
+    assert "ISO não encontrada" in errors["iso"]
+
+
+def test_validate_edit_vm_network():
+    params, errors = logic.validate_edit_vm(current_vm(), **same(network_mode="tap", tap="tap-lab"))
+    assert errors == {} and params == {"network_mode": "tap", "tap": "tap-lab"}
+    _, errors = logic.validate_edit_vm(current_vm(), **same(network_mode="tap", tap=" "))
+    assert "escolha um tap" in errors["tap"]
+    _, errors = logic.validate_edit_vm(current_vm(), **same(network_mode="tap", tap="a;b"))
+    assert "tap" in errors
+    on_tap = current_vm(network={"mode": "tap", "tap": "tap-lab", "mac": "m"})
+    assert logic.validate_edit_vm(on_tap, **same(network_mode="tap", tap="tap-lab")) == ({}, {})
+    assert logic.validate_edit_vm(on_tap, **same(network_mode="nat"))[0] == {"network_mode": "nat"}
+    _, errors = logic.validate_edit_vm(current_vm(), **same(network_mode="bridge"))
+    assert "substituído" in errors["network_mode"]
+    legacy = current_vm(network={"mode": "bridge", "bridge": "br0", "mac": "m"})
+    assert logic.validate_edit_vm(legacy, **same(network_mode="bridge")) == ({}, {})
+
+
+def test_disk_grow_question_names_the_sizes():
+    text = logic.disk_grow_question("vm-1", 20, 40)
+    assert "'vm-1'" in text and "20 GB" in text and "40 GB" in text and "reduzir" in text

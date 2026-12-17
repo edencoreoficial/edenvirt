@@ -27,9 +27,15 @@ from ..backend import disk, nettap, runtime
 from ..backend.layout import VMRuntime
 from ..backend.qemu import BackendSettings, find_ovmf
 from ..core.errors import BackendError, EdenVirtError, StoreError, ValidationError
-from ..core.models import VMConfig
+from ..core.models import BRIDGE_OBSOLETE, NetworkConfig, VMConfig
 from ..core.store import VMStore
-from ..core.validation import validate_bool, validate_name, validate_path, validate_snapshot_name
+from ..core.validation import (
+    validate_bool,
+    validate_disk_gb,
+    validate_name,
+    validate_path,
+    validate_snapshot_name,
+)
 from .protocol import PROTOCOL_VERSION
 
 log = logging.getLogger("edenvirt.service")
@@ -37,6 +43,8 @@ log = logging.getLogger("edenvirt.service")
 _MIN_STOP_TIMEOUT = 1.0
 _MAX_STOP_TIMEOUT = 600.0
 _DEFAULT_STOP_TIMEOUT = 60.0
+_GIB = 2**30
+_EDITABLE = {"memory_mb", "cpus", "iso", "network_mode", "tap", "disk_gb"}
 
 
 class UnknownMethodError(EdenVirtError):
@@ -62,6 +70,31 @@ def _timeout(value: object) -> float:
     return float(value)
 
 
+def _diff(old: VMConfig, new: VMConfig) -> dict[str, list[Any]]:
+    """O que mudou entre duas configurações, no formato campo: [antes, depois]."""
+    changes: dict[str, list[Any]] = {}
+    if old.memory_mb != new.memory_mb:
+        changes["memory_mb"] = [old.memory_mb, new.memory_mb]
+    if old.cpus != new.cpus:
+        changes["cpus"] = [old.cpus, new.cpus]
+    if old.iso != new.iso:
+        changes["iso"] = [str(old.iso) if old.iso else None, str(new.iso) if new.iso else None]
+    if (old.network.mode, old.network.tap, old.network.bridge) != (
+        new.network.mode,
+        new.network.tap,
+        new.network.bridge,
+    ):
+        changes["network"] = [_net_label(old.network), _net_label(new.network)]
+    if old.disk.size_gb != new.disk.size_gb:
+        changes["disk_gb"] = [old.disk.size_gb, new.disk.size_gb]
+    return changes
+
+
+def _net_label(net: NetworkConfig) -> str:
+    extra = net.tap or net.bridge
+    return f"{net.mode} ({extra})" if extra else net.mode
+
+
 class VMService:
     def __init__(
         self,
@@ -83,6 +116,7 @@ class VMService:
             "net.list": self._net_list,
             "vm.get": self._get,
             "vm.create": self._create,
+            "vm.update": self._update,
             "vm.delete": self._delete,
             "vm.start": self._start,
             "vm.stop": self._stop,
@@ -219,6 +253,122 @@ class VMService:
             self._store.save(vm)
         log.info("api: VM %s criada", name)
         return self._describe(vm, "stopped")
+
+    def _update(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, {"name", "undo", *_EDITABLE}, {"name"})
+        name = validate_name(params["name"])
+        undo = validate_bool(params.get("undo", False), "undo")
+        requested = _EDITABLE & params.keys()
+        if undo and requested:
+            raise ValidationError("desfazer não pode ser combinado com outras alterações")
+        if not undo and not requested:
+            raise ValidationError("informe ao menos uma alteração")
+        rt = self._rt(name)
+        with self._vm_lock(name):
+            old = self._store.load(name)
+            self._require_stopped(rt, "editá-la")
+            if undo:
+                new, warnings = self._undo(old)
+            else:
+                new, warnings = self._apply_update(old, params)
+        changes = _diff(old, new)
+        log.info("api: VM %s editada (%s)", name, ", ".join(sorted(changes)) or "sem mudanças")
+        return {
+            **self._describe(new, "stopped"),
+            "changed": bool(changes),
+            "changes": changes,
+            "warnings": warnings,
+        }
+
+    def _plan_update(self, old: VMConfig, params: dict[str, Any]) -> tuple[VMConfig, int | None]:
+        """Valida tudo e monta a nova configuração, sem alterar nada no disco."""
+        fields: dict[str, Any] = {}
+        if "memory_mb" in params:
+            fields["memory_mb"] = params["memory_mb"]
+        if "cpus" in params:
+            fields["cpus"] = params["cpus"]
+        if "iso" in params:
+            iso = params["iso"]
+            if iso is not None:
+                iso = validate_path(iso, "iso")
+                if not iso.is_file():
+                    raise ValidationError(f"ISO não encontrada: {iso}")
+            fields["iso"] = iso
+        if "network_mode" in params or "tap" in params:
+            fields["network"] = self._plan_network(old, params)
+        grow_gb: int | None = None
+        if "disk_gb" in params:
+            wanted = validate_disk_gb(params["disk_gb"])
+            if old.disk.path.exists():
+                current = disk.virtual_size_bytes(old.disk.path, self._settings)
+                if wanted * _GIB < current:
+                    raise BackendError(
+                        f"o disco tem {current / _GIB:g} GB e só pode aumentar: reduzir "
+                        "apagaria dados. Para um disco menor, crie outra VM e copie os dados"
+                    )
+                if wanted * _GIB > current:
+                    grow_gb = wanted
+            fields["disk"] = dataclasses.replace(old.disk, size_gb=wanted)
+        return dataclasses.replace(old, **fields), grow_gb
+
+    def _plan_network(self, old: VMConfig, params: dict[str, Any]) -> NetworkConfig:
+        mode = params.get("network_mode") or ("tap" if "tap" in params else old.network.mode)
+        if mode == "bridge":
+            raise ValidationError(BRIDGE_OBSOLETE)
+        tap = params.get("tap", old.network.tap if mode == "tap" else "")
+        if mode == "nat" and tap:
+            raise ValidationError("--tap só vale com a rede em modo tap")
+        new = NetworkConfig(mode=mode, mac=old.network.mac, tap=tap)
+        if (new.mode, new.tap) != (old.network.mode, old.network.tap) and new.mode == "tap":
+            nettap.check_tap(new.tap, os.getuid())
+        return new
+
+    def _apply_update(self, old: VMConfig, params: dict[str, Any]) -> tuple[VMConfig, list[str]]:
+        new, grow_gb = self._plan_update(old, params)
+        warnings: list[str] = []
+        if grow_gb is not None:
+            # O aumento é irreversível, então só roda depois de tudo validado.
+            disk.grow_disk(old.disk.path, grow_gb, self._settings)
+            warnings.append(
+                "O disco aumentou, mas o sistema da VM ainda não usa o espaço novo: "
+                "estenda a partição e o sistema de arquivos dentro da VM."
+            )
+            if disk.list_snapshots(old.disk.path, self._settings):
+                warnings.append(
+                    "Restaurar um snapshot criado antes do aumento devolve o disco ao "
+                    "tamanho antigo."
+                )
+        if new != old:
+            try:
+                self._store.save(new, overwrite=True)
+            except StoreError as exc:
+                if grow_gb is None:
+                    raise
+                raise StoreError(
+                    f"o disco foi aumentado para {grow_gb} GB, mas a configuração não pôde "
+                    f"ser gravada ({exc}); repita o comando"
+                ) from exc
+        return new, warnings
+
+    def _undo(self, old: VMConfig) -> tuple[VMConfig, list[str]]:
+        restored = self._store.rollback(old.name)
+        warnings: list[str] = []
+        if restored.disk.path.exists():
+            try:
+                actual = disk.virtual_size_bytes(restored.disk.path, self._settings)
+            except BackendError as exc:
+                # A configuração já foi restaurada; só não dá para conferir o tamanho.
+                log.warning("api: não consegui ler o tamanho do disco de %s: %s", old.name, exc)
+                return restored, warnings
+            actual_gb = -(-actual // _GIB)
+            if actual_gb > restored.disk.size_gb:
+                # O disco só aumenta: a configuração acompanha o tamanho real.
+                restored = dataclasses.replace(
+                    restored, disk=dataclasses.replace(restored.disk, size_gb=actual_gb)
+                )
+                self._store.save(restored, overwrite=True)
+                warnings.append("O aumento do disco não é desfeito: o disco só pode aumentar.")
+        return restored, warnings
 
     def _delete(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"name", "delete_disk"}, {"name"})

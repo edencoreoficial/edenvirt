@@ -1,4 +1,4 @@
-"""Diálogos: nova VM e apagar VM."""
+"""Diálogos: nova VM, editar VM e apagar VM."""
 
 from __future__ import annotations
 
@@ -29,23 +29,29 @@ from ..core.validation import (
     MIN_MEMORY_MB,
     OS_TYPES,
 )
-from .logic import validate_new_vm
+from .logic import validate_edit_vm, validate_new_vm
 
 OS_LABELS = {"linux": "Linux", "windows": "Windows", "other": "Outro"}
 NETWORK_LABELS = {"nat": "NAT (padrão)", "tap": "Rede de laboratório (tap)"}
 
 
 class NewVMDialog(QDialog):
-    """Formulário único de criação. O botão Criar só liga com tudo válido."""
+    """Formulário único de criação. O botão Criar só liga com tudo válido.
+
+    Com `current` (resposta de vm.get) vira o formulário de edição: nome, sistema e
+    firmware ficam travados, o disco só aumenta e `params()` devolve só o que mudou.
+    """
 
     def __init__(
         self,
         existing_names: set[str],
         parent: QWidget | None = None,
         taps: list[str] | None = None,
+        current: dict[str, Any] | None = None,
     ) -> None:
         super().__init__(parent)
-        self.setWindowTitle("Nova VM")
+        self._current = current
+        self.setWindowTitle("Nova VM" if current is None else f"Editar VM '{current['name']}'")
         self.setMinimumWidth(460)
         self._existing = frozenset(existing_names)
 
@@ -89,6 +95,9 @@ class NewVMDialog(QDialog):
         )
         self.tap.setEnabled(False)
 
+        if current is not None:
+            self._load_current(current, taps or [])
+
         form = QFormLayout()
         form.addRow("Nome", self.name)
         form.addRow("Sistema", self.os_type)
@@ -105,7 +114,8 @@ class NewVMDialog(QDialog):
         self.buttons = QDialogButtonBox(
             QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
         )
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Criar")
+        ok_text = "Criar" if current is None else "Salvar"
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText(ok_text)
         self.buttons.button(QDialogButtonBox.StandardButton.Cancel).setText("Cancelar")
         self.buttons.accepted.connect(self.accept)
         self.buttons.rejected.connect(self.reject)
@@ -123,6 +133,34 @@ class NewVMDialog(QDialog):
         self.network.currentIndexChanged.connect(self._on_network)
         self._revalidate()
 
+    def _load_current(self, current: dict[str, Any], taps: list[str]) -> None:
+        """Preenche o formulário com a VM atual e trava o que só muda recriando."""
+        self.name.setText(current["name"])
+        self.name.setReadOnly(True)
+        index = self.os_type.findData(current["os_type"])
+        self.os_type.setCurrentIndex(max(index, 0))
+        self.os_type.setEnabled(False)
+        self.firmware.setCurrentIndex(0 if current["uefi"] else 1)
+        self.firmware.setEnabled(False)
+        self.memory.setValue(current["memory_mb"])
+        self.cpus.setValue(current["cpus"])
+        size = current["disk"]["size_gb"]
+        self.disk.setRange(size, MAX_DISK_GB)  # só aumenta
+        self.disk.setValue(size)
+        self.disk.setToolTip("O disco só pode aumentar. Para um menor, crie outra VM.")
+        self.iso.setText(current.get("iso", ""))
+        self.iso.setPlaceholderText("vazio = sem ISO (ejetar)")
+        net = current["network"]
+        if net["mode"] == "bridge":  # VM antiga: só serve para trocar de modo
+            self.network.addItem("Bridge (obsoleto, troque para tap)", "bridge")
+        self.network.setCurrentIndex(max(self.network.findData(net["mode"]), 0))
+        tap = net.get("tap", "")
+        if tap:
+            if self.tap.findText(tap) < 0:
+                self.tap.addItem(tap)
+            self.tap.setCurrentText(tap)
+        self.tap.setEnabled(net["mode"] == "tap")
+
     def _browse_iso(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
             self, "Escolher ISO", os.path.expanduser("~"), "Imagens ISO (*.iso);;Todos (*)"
@@ -135,6 +173,16 @@ class NewVMDialog(QDialog):
         self._revalidate()
 
     def _validate(self) -> tuple[dict[str, Any], dict[str, str]]:
+        if self._current is not None:
+            return validate_edit_vm(
+                self._current,
+                memory_mb=self.memory.value(),
+                cpus=self.cpus.value(),
+                disk_gb=self.disk.value(),
+                iso=self.iso.text(),
+                network_mode=self.network.currentData(),
+                tap=self.tap.currentText(),
+            )
         return validate_new_vm(
             name=self.name.text(),
             os_type=self.os_type.currentData(),
@@ -149,18 +197,33 @@ class NewVMDialog(QDialog):
         )
 
     def _revalidate(self) -> None:
-        _, errors = self._validate()
+        params, errors = self._validate()
         # Nome vazio ainda não é um erro para mostrar: só deixa o botão desligado.
         shown = {k: v for k, v in errors.items() if not (k == "name" and not self.name.text())}
-        self.message.setText("\n".join(shown.values()))
+        unchanged = self._current is not None and not params and not errors
+        self.message.setText("Nenhuma alteração." if unchanged else "\n".join(shown.values()))
         self.message.setStyleSheet("color: #b00020;" if shown else "")
-        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(not errors)
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(
+            not errors and not unchanged
+        )
 
     def params(self) -> dict[str, Any]:
         params, errors = self._validate()
         if errors:
             raise ValueError("formulário inválido")
         return params
+
+
+class EditVMDialog(NewVMDialog):
+    """Edição de uma VM parada: mesmo formulário da criação, com o que não muda travado."""
+
+    def __init__(
+        self,
+        current: dict[str, Any],
+        parent: QWidget | None = None,
+        taps: list[str] | None = None,
+    ) -> None:
+        super().__init__(set(), parent, taps, current)
 
 
 class DeleteDialog(QDialog):

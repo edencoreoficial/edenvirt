@@ -16,12 +16,15 @@ import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from ..core.errors import BackendError
 from ..core.validation import validate_disk_gb, validate_path, validate_snapshot_name
 from .qemu import BackendSettings
 
 log = logging.getLogger("edenvirt.backend.disk")
+
+_GIB = 2**30
 
 
 @dataclass(frozen=True)
@@ -59,13 +62,51 @@ def create_disk(path: Path, size_gb: int, settings: BackendSettings) -> bool:
     return True
 
 
-def list_snapshots(path: Path, settings: BackendSettings) -> list[Snapshot]:
-    disk = validate_path(path, "disco")
-    out = _run([settings.qemu_img, "info", "--output=json", "--force-share", str(disk)])
+def _info(path: Path, settings: BackendSettings) -> dict[str, Any]:
+    out = _run([settings.qemu_img, "info", "--output=json", "--force-share", str(path)])
     try:
         info = json.loads(out)
     except json.JSONDecodeError as exc:
         raise BackendError("saída inesperada do qemu-img info") from exc
+    if not isinstance(info, dict):
+        raise BackendError("saída inesperada do qemu-img info")
+    return info
+
+
+def virtual_size_bytes(path: Path, settings: BackendSettings) -> int:
+    """Tamanho virtual real do disco, lido da imagem (não da configuração)."""
+    disk = validate_path(path, "disco")
+    size = _info(disk, settings).get("virtual-size")
+    if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+        raise BackendError("o qemu-img não informou o tamanho do disco")
+    return size
+
+
+def grow_disk(path: Path, size_gb: int, settings: BackendSettings) -> bool:
+    """Aumenta o disco para `size_gb` GiB. Idempotente: False se já tem esse tamanho.
+
+    Reduzir é recusado: apagaria os dados do fim do disco. O qemu-img recusa
+    "redimensionar" para o mesmo tamanho, por isso o tamanho é comparado antes.
+    """
+    disk = validate_path(path, "disco")
+    validate_disk_gb(size_gb)
+    wanted = size_gb * _GIB
+    current = virtual_size_bytes(disk, settings)
+    if current == wanted:
+        return False
+    if wanted < current:
+        raise BackendError(
+            f"o disco tem {current / _GIB:g} GB e só pode aumentar: reduzir apagaria dados. "
+            "Para um disco menor, crie outra VM e copie os dados"
+        )
+    _run([settings.qemu_img, "resize", "-f", "qcow2", str(disk), f"{size_gb}G"])
+    log.info("disco aumentado: %s (%g GB para %d GB)", disk.name, current / _GIB, size_gb)
+    return True
+
+
+def list_snapshots(path: Path, settings: BackendSettings) -> list[Snapshot]:
+    disk = validate_path(path, "disco")
+    info = _info(disk, settings)
     return [
         Snapshot(
             name=str(item.get("name", "")),

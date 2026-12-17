@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "edenvirt"
-version = "0.5.0"
+version = "0.6.0.dev0"
 description = "Gerenciador de máquinas virtuais da EdenCore sobre QEMU/KVM"
 readme = "README.md"
 requires-python = ">=3.11"

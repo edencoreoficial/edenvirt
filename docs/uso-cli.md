@@ -33,12 +33,49 @@ O disco é criado na primeira vez que a VM liga, em
 | `edenvirt stop NOME [--timeout S] [--force]` | Pede desligamento ao sistema (ACPI). Com `--force`, encerra o QEMU se o sistema não desligar no prazo. |
 | `edenvirt pause NOME` / `resume NOME` | Pausa e retoma. |
 | `edenvirt status NOME [--json]` | Mostra o estado. |
+| `edenvirt edit NOME [opções]` | Altera uma VM desligada (memória, CPUs, ISO, rede, aumento de disco). Veja "Editar uma VM". |
 | `edenvirt snapshot list\|create\|apply\|delete NOME [SNAPSHOT]` | Snapshots, com a VM desligada. |
 | `edenvirt console NOME [--serial]` | Abre o console SPICE no `remote-viewer`, ou o serial no terminal. |
 | `edenvirt delete NOME [--disk] [--yes]` | Apaga a VM. O disco só é apagado com `--disk`, e pede que você digite o nome da VM (ou use `--yes`). |
 
 Códigos de saída: `0` sucesso, `1` erro (a mensagem vai para a saída de erro), `2` uso
 incorreto dos argumentos. A opção `--json` existe para scripts.
+
+## Editar uma VM
+
+A VM precisa estar desligada. Só o que você informa muda; o resto fica como está.
+
+```bash
+edenvirt edit debian13 --memory 4096 --cpus 4
+edenvirt edit debian13 --iso ~/isos/debian-13.iso      # monta ou troca a ISO
+edenvirt edit debian13 --no-iso                        # ejeta
+edenvirt edit debian13 --network tap --tap tap-lab     # --tap sozinho já implica o modo tap
+edenvirt edit debian13 --network nat
+edenvirt edit debian13 --disk-size 40                  # só aumenta; pede confirmação
+edenvirt edit debian13 --undo                          # volta à configuração anterior
+```
+
+Saída de exemplo:
+
+```text
+VM 'debian13' atualizada:
+  Memória: 2048 MB -> 4096 MB
+  CPUs: 2 -> 4
+```
+
+Regras e cuidados:
+
+- Repetir o mesmo valor não altera nada ("nada a alterar"), então o comando é idempotente.
+- **Disco:** só aumenta, porque reduzir apagaria dados. Aumentar pergunta "Digite 'sim'"; em
+  script, use `--yes`. Depois do aumento, estenda a partição e o sistema de arquivos dentro da VM.
+  Com snapshots, o aumento funciona, mas restaurar um snapshot antigo devolve o disco ao tamanho
+  de quando ele foi criado.
+- **Rede:** o tap é conferido na hora (precisa existir e ser seu). `--tap` só vale no modo tap.
+  O modo `bridge` é recusado; use `tap`.
+- **Sistema e firmware** não mudam por aqui: crie outra VM.
+- **Desfazer:** `--undo` restaura a configuração anterior (a edição guarda um backup). Não pode
+  ser combinado com outras opções e não reduz um disco já aumentado.
+- Sem nenhuma opção, o comando recusa e mostra a ajuda.
 
 ## Console
 

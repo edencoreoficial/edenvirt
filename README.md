@@ -8,7 +8,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.5.0** publicada. O projeto, antes chamado edenvm-manager, passou a se chamar
+Versão **0.5.0** publicada; a **0.6.0** (editar VM existente) está em desenvolvimento. O projeto, antes chamado edenvm-manager, passou a se chamar
 **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e `edenvirt-net`. Quem usa a
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 

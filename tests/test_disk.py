@@ -1,4 +1,5 @@
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -82,3 +83,59 @@ def test_failure_and_missing_binary(tmp_path, monkeypatch, rec):
     monkeypatch.setattr(disk.subprocess, "run", missing)
     with pytest.raises(BackendError, match="qemu-utils"):
         disk.create_snapshot(tmp_path / "d.qcow2", "x", SETTINGS)
+
+
+GIB = 2**30
+
+
+def test_grow_disk_runs_resize_only_when_bigger(tmp_path, rec):
+    rec.stdout = json.dumps({"virtual-size": 1 * GIB})
+    path = tmp_path / "disk.qcow2"
+    assert disk.grow_disk(path, 2, SETTINGS) is True
+    assert [c[1] for c in rec.calls] == ["info", "resize"]
+    assert rec.calls[1][-3:] == ["qcow2", str(path), "2G"] or rec.calls[1][-1] == "2G"
+    assert "-f" in rec.calls[1] and "--shrink" not in rec.calls[1]
+
+
+def test_grow_disk_is_idempotent_for_same_size(tmp_path, rec):
+    rec.stdout = json.dumps({"virtual-size": 2 * GIB})
+    assert disk.grow_disk(tmp_path / "disk.qcow2", 2, SETTINGS) is False
+    assert [c[1] for c in rec.calls] == ["info"]  # o qemu-img recusaria o mesmo tamanho
+
+
+def test_grow_disk_refuses_to_shrink(tmp_path, rec):
+    rec.stdout = json.dumps({"virtual-size": 4 * GIB})
+    with pytest.raises(BackendError, match="só pode aumentar"):
+        disk.grow_disk(tmp_path / "disk.qcow2", 2, SETTINGS)
+    assert [c[1] for c in rec.calls] == ["info"]
+
+
+def test_grow_disk_validates_input_before_running(tmp_path, rec):
+    with pytest.raises(ValidationError):
+        disk.grow_disk(tmp_path / "d.qcow2", 0, SETTINGS)
+    with pytest.raises(ValidationError):
+        disk.grow_disk("relativo.qcow2", 5, SETTINGS)
+    assert rec.calls == []
+
+
+def test_virtual_size_rejects_unexpected_output(tmp_path, rec):
+    rec.stdout = json.dumps({"format": "qcow2"})
+    with pytest.raises(BackendError, match="tamanho do disco"):
+        disk.virtual_size_bytes(tmp_path / "d.qcow2", SETTINGS)
+    rec.stdout = "[]"
+    with pytest.raises(BackendError, match="saída inesperada"):
+        disk.virtual_size_bytes(tmp_path / "d.qcow2", SETTINGS)
+
+
+@pytest.mark.skipif(shutil.which("qemu-img") is None, reason="qemu-img não instalado")
+def test_grow_disk_with_real_qemu_img(tmp_path):
+    path = tmp_path / "real.qcow2"
+    assert disk.create_disk(path, 1, SETTINGS) is True
+    disk.create_snapshot(path, "antes", SETTINGS)
+    assert disk.grow_disk(path, 2, SETTINGS) is True  # funciona mesmo com snapshot
+    assert disk.virtual_size_bytes(path, SETTINGS) == 2 * GIB
+    assert disk.grow_disk(path, 2, SETTINGS) is False
+    with pytest.raises(BackendError, match="só pode aumentar"):
+        disk.grow_disk(path, 1, SETTINGS)
+    disk.apply_snapshot(path, "antes", SETTINGS)  # o snapshot antigo devolve o tamanho antigo
+    assert disk.virtual_size_bytes(path, SETTINGS) == 1 * GIB

@@ -149,7 +149,7 @@ def test_actions_follow_selected_state(harness, svc):
     w = h.window
     assert enabled(w) == {"new"}
     h.select("vm1")
-    wait_actions(w, {"new", "start", "delete"})
+    wait_actions(w, {"new", "start", "edit", "delete"})
     assert "Memória:   1024 MB" in w.details.toPlainText()
 
 
@@ -506,3 +506,151 @@ def test_interrupt_handler_closes_windows(harness, svc, qapp):
         timer.stop()
         signal.signal(signal.SIGINT, previous[0])
         signal.signal(signal.SIGTERM, previous[1])
+
+
+# -- edição de VM ------------------------------------------------------------
+from edenvirt.gui.dialogs import EditVMDialog  # noqa: E402
+
+
+def vm_info(svc, name="vm1"):
+    return svc.service.handle("vm.get", {"name": name})
+
+
+def test_edit_dialog_locks_fixed_fields_and_needs_a_change(qapp, svc):
+    create_vm_with_disk(svc, "vm1")
+    dialog = EditVMDialog(vm_info(svc), None, ["tap-lab"])
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert dialog.windowTitle() == "Editar VM 'vm1'" and ok.text() == "Salvar"
+    assert dialog.name.isReadOnly() and dialog.name.text() == "vm1"
+    assert not dialog.os_type.isEnabled() and not dialog.firmware.isEnabled()
+    assert dialog.disk.minimum() == 10 and dialog.disk.value() == 10
+    assert not ok.isEnabled() and dialog.message.text() == "Nenhuma alteração."
+    dialog.memory.setValue(4096)
+    assert ok.isEnabled() and dialog.message.text() == ""
+    assert dialog.params() == {"memory_mb": 4096}
+    dialog.memory.setValue(1024)
+    assert not ok.isEnabled()
+
+
+def test_edit_dialog_network_iso_and_disk(qapp, svc, tmp_path):
+    create_vm_with_disk(svc, "vm1")
+    dialog = EditVMDialog(vm_info(svc), None, ["tap-lab"])
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert not dialog.tap.isEnabled()
+    dialog.network.setCurrentIndex(1)
+    assert dialog.tap.isEnabled() and ok.isEnabled()
+    assert dialog.params() == {"network_mode": "tap", "tap": "tap-lab"}
+    dialog.network.setCurrentIndex(0)
+    iso = tmp_path / "a.iso"
+    iso.write_bytes(b"x")
+    dialog.iso.setText(str(iso))
+    dialog.disk.setValue(30)
+    assert dialog.params() == {"iso": str(iso), "disk_gb": 30}
+    dialog.iso.setText(str(tmp_path / "nao.iso"))
+    assert not ok.isEnabled() and "ISO não encontrada" in dialog.message.text()
+
+
+def test_edit_dialog_params_refuses_when_invalid_or_unchanged(qapp, svc):
+    create_vm_with_disk(svc, "vm1")
+    dialog = EditVMDialog(vm_info(svc))
+    assert dialog.params() == {}
+
+
+def test_edit_action_only_when_stopped(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    h.select("vm1")
+    wait_until(lambda: h.window.act["edit"].isEnabled())
+    h.window.act["start"].trigger()
+    wait_until(lambda: h.window.model.state_of("vm1") == "running")
+    wait_until(lambda: not h.window.act["edit"].isEnabled())
+
+
+def test_edit_vm_through_window(harness, svc, monkeypatch):
+    import edenvirt.gui.main_window as mw
+
+    class Prefilled(EditVMDialog):
+        def exec(self):
+            self.memory.setValue(3072)
+            self.cpus.setValue(3)
+            return self.DialogCode.Accepted
+
+    monkeypatch.setattr(mw, "EditVMDialog", Prefilled)
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    h.select("vm1")
+    trigger(h.window, "edit")
+    wait_until(lambda: vm_info(svc)["memory_mb"] == 3072)
+    settle(h.window)
+    assert vm_info(svc)["cpus"] == 3 and h.warnings == []
+    assert "Memória:   3072 MB" in h.window.details.toPlainText()
+
+
+def test_edit_vm_cancelled_changes_nothing(harness, svc, monkeypatch):
+    import edenvirt.gui.main_window as mw
+
+    class Cancelled(EditVMDialog):
+        def exec(self):
+            self.memory.setValue(3072)
+            return self.DialogCode.Rejected
+
+    monkeypatch.setattr(mw, "EditVMDialog", Cancelled)
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    h.select("vm1")
+    trigger(h.window, "edit")
+    settle(h.window)
+    assert vm_info(svc)["memory_mb"] == 1024
+    assert not [c for c in h.client.calls if c[0] == "vm.update"]
+
+
+def test_edit_disk_grow_asks_confirmation_and_shows_warning(harness, svc, monkeypatch):
+    import edenvirt.gui.main_window as mw
+    from edenvirt.backend import disk as disk_mod
+
+    grown = []
+    monkeypatch.setattr(disk_mod, "virtual_size_bytes", lambda path, settings: 10 * 2**30)
+    monkeypatch.setattr(disk_mod, "grow_disk", lambda path, gb, settings: grown.append(gb) or True)
+    monkeypatch.setattr(disk_mod, "list_snapshots", lambda path, settings: [])
+
+    class Growing(EditVMDialog):
+        def exec(self):
+            self.disk.setValue(25)
+            return self.DialogCode.Accepted
+
+    monkeypatch.setattr(mw, "EditVMDialog", Growing)
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    h.select("vm1")
+
+    h.answers.append(False)  # recusa na confirmação: nada é enviado
+    trigger(h.window, "edit")
+    settle(h.window)
+    assert grown == [] and not [c for c in h.client.calls if c[0] == "vm.update"]
+
+    h.answers.append(True)
+    trigger(h.window, "edit")
+    wait_until(lambda: grown == [25])
+    wait_until(lambda: any("estenda a partição" in w for w in h.warnings))
+    settle(h.window)
+    assert vm_info(svc)["disk"]["size_gb"] == 25
+
+
+def test_edit_error_from_daemon_is_shown(harness, svc, monkeypatch):
+    import edenvirt.gui.main_window as mw
+
+    class Prefilled(EditVMDialog):
+        def exec(self):
+            self.network.setCurrentIndex(1)
+            self.tap.setEditText("tap-nada")
+            return self.DialogCode.Accepted
+
+    monkeypatch.setattr(mw, "EditVMDialog", Prefilled)
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    h.select("vm1")
+    trigger(h.window, "edit")
+    wait_until(lambda: any("tap" in w for w in h.warnings))
+    settle(h.window)
+    assert vm_info(svc)["network"]["mode"] == "nat"
+    assert not h.window._busy

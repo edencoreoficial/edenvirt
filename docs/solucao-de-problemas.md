@@ -85,6 +85,26 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** recrie a VM com `--network tap --tap NOME` (veja [rede-tap.md](rede-tap.md)).
 - **Prevenção:** use sempre o modo tap para rede de laboratório.
 
+## Editar VM recusado
+
+- **Sintoma:** `desligue a VM 'x' antes de editá-la`.
+- **Causa raiz:** memória, CPUs, rede e disco só valem no próximo início, e mexer na imagem com
+  o QEMU rodando a corromperia.
+- **Ação corretiva:** `edenvirt stop NOME` e repita o `edit`.
+- **Prevenção:** na GUI o botão Editar só fica ativo com a VM parada.
+
+## Aumento de disco recusado ou sem efeito dentro da VM
+
+- **Sintoma:** `o disco tem X GB e só pode aumentar`, ou o disco cresceu mas o sistema da VM
+  continua com o tamanho antigo.
+- **Causa raiz:** reduzir apagaria dados, então a ferramenta nunca reduz. Já o espaço novo
+  aparece como área livre no fim do disco; a partição ainda não a usa.
+- **Ação corretiva:** para um disco menor, crie outra VM e copie os dados. Para usar o espaço
+  novo, estenda a partição e o sistema de arquivos dentro da VM (por exemplo `growpart` e
+  `resize2fs` num Debian com ext4).
+- **Prevenção:** com snapshots, restaurar um criado antes do aumento devolve o tamanho antigo;
+  crie um snapshot novo depois de aumentar e estender.
+
 ## Configuração da VM corrompida
 
 - **Sintoma:** `configuração da VM 'x' corrompida`.

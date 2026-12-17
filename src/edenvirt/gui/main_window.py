@@ -38,12 +38,13 @@ from PySide6.QtWidgets import (
 from .. import __version__
 from ..core.errors import EdenVirtError
 from .backend import Backend
-from .dialogs import DeleteDialog, NewVMDialog
+from .dialogs import DeleteDialog, EditVMDialog, NewVMDialog
 from .logic import (
     available_actions,
     daemon_summary,
     default_snapshot_name,
     describe_vm,
+    disk_grow_question,
     format_created,
     stop_error_hint,
     validate_snapshot,
@@ -145,6 +146,7 @@ class MainWindow(QMainWindow):
         self._add_action(toolbar, "resume", "Retomar", self._resume_vm)
         toolbar.addSeparator()
         self._add_action(toolbar, "show", "Mostrar", self._show_vm)
+        self._add_action(toolbar, "edit", "Editar", self._edit_vm)
         self._add_action(toolbar, "delete", "Apagar", self._delete_vm)
         self._update_actions()
 
@@ -341,10 +343,12 @@ class MainWindow(QMainWindow):
         self._busy.add(name)
         self._update_actions()
 
-        def ok(_result: Any) -> None:
+        def ok(result: Any) -> None:
             self._busy.discard(name)
             self._update_actions()
             self.statusBar().showMessage(done_text, 6000)
+            if isinstance(result, dict) and result.get("warnings"):
+                self._warn("\n\n".join(result["warnings"]))
             self._refreshing = False
             self.refresh()
             if self._current == name:
@@ -377,6 +381,39 @@ class MainWindow(QMainWindow):
         params = dialog.params()
         name = params["name"]
         self._run(name, "vm.create", params, f"VM '{name}' criada.")
+
+    def _edit_vm(self) -> None:
+        """Lê a VM e os taps e só então abre o formulário (sem travar a janela)."""
+        name = self._current
+        if not name:
+            return
+
+        def got_info(info: dict[str, Any]) -> None:
+            def got_taps(result: Any) -> None:
+                self._open_edit_vm(info, [item["name"] for item in result])
+
+            def no_taps(_code: str, _message: str) -> None:
+                self._open_edit_vm(info, [])
+
+            self.backend.call("net.list", {}, got_taps, no_taps)
+
+        def fail(_code: str, message: str) -> None:
+            self._warn(f"Não foi possível ler a VM: {message}")
+
+        self.backend.call("vm.get", {"name": name}, got_info, fail)
+
+    def _open_edit_vm(self, info: dict[str, Any], taps: list[str]) -> None:
+        dialog = EditVMDialog(info, self, taps)
+        if dialog.exec() != EditVMDialog.DialogCode.Accepted:
+            return
+        changes = dialog.params()
+        name = info["name"]
+        new_size = changes.get("disk_gb")
+        if new_size is not None and not self._confirm(
+            disk_grow_question(name, info["disk"]["size_gb"], new_size)
+        ):
+            return
+        self._run(name, "vm.update", {"name": name, **changes}, f"VM '{name}' atualizada.")
 
     def _start_vm(self) -> None:
         if self._current:

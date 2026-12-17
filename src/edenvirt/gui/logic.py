@@ -41,10 +41,10 @@ STATE_LABELS = {
     "unknown": "desconhecido",
 }
 
-# Ações por estado. "snapshots" libera criar, restaurar e apagar (o daemon só aceita com a
-# VM parada). Estado "error" ou desconhecido não libera nada.
+# Ações por estado. "snapshots" libera criar, restaurar e apagar e "edit" libera a edição
+# (o daemon só aceita as duas com a VM parada). Estado "error" ou desconhecido não libera nada.
 _ACTIONS_BY_STATE: dict[str, frozenset[str]] = {
-    "stopped": frozenset({"start", "delete", "snapshots"}),
+    "stopped": frozenset({"start", "edit", "delete", "snapshots"}),
     "running": frozenset({"stop", "force", "pause", "show"}),
     "paused": frozenset({"resume", "force"}),
 }
@@ -115,6 +115,81 @@ def validate_new_vm(
             errors["iso"] = f"ISO não encontrada: {iso}"
         params["iso"] = os.path.abspath(iso)
     return params, errors
+
+
+def validate_edit_vm(
+    current: dict[str, Any],
+    *,
+    memory_mb: int,
+    cpus: int,
+    disk_gb: int,
+    iso: str = "",
+    network_mode: str = "nat",
+    tap: str = "",
+) -> tuple[dict[str, Any], dict[str, str]]:
+    """Valida o formulário de edição contra a VM atual (resposta de vm.get).
+
+    Devolve (só os campos que mudaram, erros por campo). Nome, sistema e firmware não
+    entram: só mudam recriando a VM. O disco só pode aumentar.
+    """
+    errors: dict[str, str] = {}
+    changes: dict[str, Any] = {}
+
+    def check(field: str, fn: Any, *args: Any) -> Any:
+        try:
+            return fn(*args)
+        except ValidationError as exc:
+            errors[field] = str(exc)
+            return None
+
+    value = check("memory_mb", validate_memory_mb, memory_mb)
+    if value is not None and value != current["memory_mb"]:
+        changes["memory_mb"] = value
+    value = check("cpus", validate_cpus, cpus)
+    if value is not None and value != current["cpus"]:
+        changes["cpus"] = value
+    value = check("disk_gb", validate_disk_gb, disk_gb)
+    size = current["disk"]["size_gb"]
+    if value is not None and value < size:
+        errors["disk_gb"] = f"o disco tem {size} GB e só pode aumentar"
+    elif value is not None and value > size:
+        changes["disk_gb"] = value
+
+    iso = iso.strip()
+    if iso:
+        if not Path(iso).is_file():
+            errors["iso"] = f"ISO não encontrada: {iso}"
+        elif os.path.abspath(iso) != current.get("iso"):
+            changes["iso"] = os.path.abspath(iso)
+    elif current.get("iso"):
+        changes["iso"] = None  # esvaziar o campo ejeta a ISO
+
+    old_net = current["network"]
+    if network_mode == "bridge":
+        if old_net["mode"] != "bridge":
+            errors["network_mode"] = "o modo bridge foi substituído pelo modo tap"
+    elif network_mode == "tap":
+        tap = tap.strip()
+        if not tap:
+            errors["tap"] = "escolha um tap (crie com 'sudo edenvirt-net setup')"
+        else:
+            tap = check("tap", validate_iface, tap)
+            if tap is not None and (old_net["mode"] != "tap" or old_net.get("tap") != tap):
+                changes["network_mode"] = "tap"
+                changes["tap"] = tap
+    elif network_mode == "nat":
+        if old_net["mode"] != "nat":
+            changes["network_mode"] = "nat"
+    else:
+        errors["network_mode"] = "modo de rede inválido"
+    return changes, errors
+
+
+def disk_grow_question(name: str, old_gb: int, new_gb: int) -> str:
+    return (
+        f"Aumentar o disco de '{name}' de {old_gb} GB para {new_gb} GB?\n"
+        "Não dá para reduzir depois. O sistema dentro da VM precisará estender a partição."
+    )
 
 
 def validate_snapshot(name: str) -> str:

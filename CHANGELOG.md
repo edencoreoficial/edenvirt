@@ -5,6 +5,37 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo: 0.6.0, edição de VM existente. Falta o teste no lab.
+
+### Adicionado
+- `edenvirt edit NOME` altera uma VM **desligada**: `--memory MB`, `--cpus N`, `--iso ARQ` ou
+  `--no-iso` (monta, troca ou ejeta), `--network nat|tap`, `--tap NOME` (sozinho já muda para o
+  modo tap) e `--disk-size GB` (só aumenta). `--yes` dispensa a pergunta do aumento de disco,
+  `--undo` volta à configuração anterior e `--json` serve para scripts.
+- Método `vm.update` na API do daemon (recusa VM ligada ou pausada; repetir o mesmo valor
+  responde "nada alterado").
+- GUI: botão **Editar**, ativo só com a VM parada. Reaproveita o formulário da Nova VM com nome,
+  sistema e firmware travados, disco que só aumenta e **Salvar** ligado só quando algo mudou.
+  Aumentar o disco pede confirmação.
+- `qemu-img resize` via `disk.grow_disk`: compara com o tamanho real da imagem antes de agir.
+- `docs/roteiro-teste-lab-0.6.md`.
+
+### Segurança
+- Tudo é validado antes de gravar qualquer coisa; se um campo for inválido, nada muda (nem o
+  disco). O aumento de disco só roda depois das demais validações.
+- Cada edição guarda `<vm>.toml.bak`; `--undo` restaura por ele. O aumento do disco não é
+  desfeito, porque o disco só pode aumentar, e o desfazer avisa isso.
+- A ISO precisa ser um arquivo existente de caminho validado; o tap é conferido na hora (existe,
+  é tap, pertence ao usuário). O modo bridge continua recusado.
+- Nenhuma mudança de privilégio: nada roda como root e o `edenvirt-net` não foi tocado.
+
+### Observações
+- Com snapshots, o aumento funciona (verificado com `qemu-img` 8.2.2 e `qemu-img check` limpo),
+  mas restaurar um snapshot criado antes do aumento devolve o disco ao tamanho antigo. A CLI e a
+  GUI avisam. O sistema dentro da VM ainda precisa estender a partição.
+- Mudar o sistema ou o firmware, e renomear a VM, ficam fora: os dois primeiros só recriando a
+  VM, a renomeação vem na 0.6.1.
+
 ## [0.5.0] - 2026-12-16
 
 Testada em VM de lab Debian 13 com KVM real, sessão XFCE por `xrdp` (detalhes em "Validado no lab").

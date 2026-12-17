@@ -59,6 +59,7 @@ são recusados, não ignorados.
 | `vm.get` | `name` | configuração completa e `state` |
 | `vm.status` | `name` | `{name, state}` |
 | `vm.create` | `name`, `os_type`, `memory_mb`, `cpus`, `disk_gb`; opcionais `iso`, `network_mode` (`nat` ou `tap`), `tap`, `uefi` (`bridge` foi desativado: recusado com a orientação de usar `tap`) | configuração criada |
+| `vm.update` | `name` e ao menos um entre `memory_mb`, `cpus`, `iso` (`null` ejeta), `network_mode` (`nat` ou `tap`), `tap`, `disk_gb` (só aumenta); ou `undo: true` sozinho | configuração nova mais `changed`, `changes` (`{campo: [antes, depois]}`) e `warnings`. Recusa VM ligada ou pausada (`backend`), valores inválidos (`validation`) e `bridge`. Mesmo valor responde `changed: false` |
 | `vm.delete` | `name`; opcional `delete_disk` (padrão falso) | `{deleted, disk_deleted}` |
 | `vm.start` | `name` | `{started, state}` (`started` é falso se já estava ligada) |
 | `vm.stop` | `name`; opcionais `force`, `timeout` (1 a 600 s, padrão 60) | `{stopped, state}` |

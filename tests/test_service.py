@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from conftest import create_vm_with_disk
 
-from edenvirt.backend import disk
+from edenvirt.backend import disk, nettap
 from edenvirt.core.errors import BackendError, StoreError, ValidationError
 from edenvirt.daemon.service import UnknownMethodError
 
@@ -232,3 +232,220 @@ def test_snapshot_name_is_validated(svc, qemu_img):
         call(svc, "snapshot.create", name="vm1", snapshot="a;rm -rf /")
     with pytest.raises(ValidationError, match="obrigatórios"):
         call(svc, "snapshot.create", name="vm1")
+
+
+# -- vm.update (edição de VM existente) --------------------------------------
+GIB = 2**30
+
+
+@pytest.fixture
+def fake_disk(monkeypatch):
+    """Disco de 10 GiB sem qemu-img: registra os aumentos pedidos."""
+    state = {"size": 10 * GIB, "grown": [], "snapshots": []}
+    monkeypatch.setattr(disk, "virtual_size_bytes", lambda path, settings: state["size"])
+
+    def grow(path, size_gb, settings):
+        state["grown"].append(size_gb)
+        state["size"] = size_gb * GIB
+        return True
+
+    monkeypatch.setattr(disk, "grow_disk", grow)
+    monkeypatch.setattr(disk, "list_snapshots", lambda path, settings: state["snapshots"])
+    return state
+
+
+def test_update_memory_cpus_and_reports_changes(svc):
+    create_vm_with_disk(svc)
+    result = call(svc, "vm.update", name="vm1", memory_mb=4096, cpus=4)
+    assert result["changed"] is True
+    assert result["changes"] == {"memory_mb": [1024, 4096], "cpus": [2, 4]}
+    assert result["memory_mb"] == 4096 and result["warnings"] == []
+    assert call(svc, "vm.get", name="vm1")["cpus"] == 4
+
+
+def test_update_is_idempotent_and_keeps_backup_for_real_changes(svc):
+    create_vm_with_disk(svc)
+    call(svc, "vm.update", name="vm1", memory_mb=2048)
+    again = call(svc, "vm.update", name="vm1", memory_mb=2048)
+    assert again["changed"] is False and again["changes"] == {}
+    assert (svc.config_root / "vms" / "vm1.toml.bak").is_file()
+
+
+def test_update_needs_a_change_and_rejects_unknown_params(svc):
+    create_vm_with_disk(svc)
+    with pytest.raises(ValidationError, match="ao menos uma alteração"):
+        call(svc, "vm.update", name="vm1")
+    with pytest.raises(ValidationError, match="desconhecidos"):
+        call(svc, "vm.update", name="vm1", os_type="windows")
+    with pytest.raises(ValidationError, match="desconhecidos"):
+        call(svc, "vm.update", name="vm1", uefi=False)
+    with pytest.raises(StoreError, match="não encontrada"):
+        call(svc, "vm.update", name="fantasma", cpus=2)
+
+
+def test_update_invalid_values_change_nothing(svc):
+    create_vm_with_disk(svc)
+    with pytest.raises(ValidationError):
+        call(svc, "vm.update", name="vm1", memory_mb=4096, cpus=0)
+    with pytest.raises(ValidationError):
+        call(svc, "vm.update", name="vm1", memory_mb="muito")
+    got = call(svc, "vm.get", name="vm1")
+    assert got["memory_mb"] == 1024 and got["cpus"] == 2
+    assert not (svc.config_root / "vms" / "vm1.toml.bak").exists()
+
+
+def test_update_refuses_running_or_paused_vm(svc):
+    create_vm_with_disk(svc)
+    call(svc, "vm.start", name="vm1")
+    with pytest.raises(BackendError, match="desligue"):
+        call(svc, "vm.update", name="vm1", memory_mb=2048)
+    call(svc, "vm.pause", name="vm1")
+    with pytest.raises(BackendError, match="desligue"):
+        call(svc, "vm.update", name="vm1", memory_mb=2048)
+    assert call(svc, "vm.get", name="vm1")["memory_mb"] == 1024
+
+
+def test_update_iso_mount_replace_and_eject(svc, tmp_path):
+    create_vm_with_disk(svc)
+    iso1, iso2 = tmp_path / "a.iso", tmp_path / "b.iso"
+    iso1.write_bytes(b"x")
+    iso2.write_bytes(b"y")
+    first = call(svc, "vm.update", name="vm1", iso=str(iso1))
+    assert first["changes"]["iso"] == [None, str(iso1)]
+    second = call(svc, "vm.update", name="vm1", iso=str(iso2))
+    assert second["changes"]["iso"] == [str(iso1), str(iso2)]
+    ejected = call(svc, "vm.update", name="vm1", iso=None)
+    assert ejected["changes"]["iso"] == [str(iso2), None]
+    assert "iso" not in call(svc, "vm.get", name="vm1")
+    with pytest.raises(ValidationError, match="ISO não encontrada"):
+        call(svc, "vm.update", name="vm1", iso=str(tmp_path / "nao.iso"))
+    with pytest.raises(ValidationError):
+        call(svc, "vm.update", name="vm1", iso="relativo.iso")
+
+
+def test_update_network_switches_to_tap_and_back_keeping_mac(svc, monkeypatch):
+    info = create_vm_with_disk(svc)
+    mac = info["network"]["mac"]
+    checked = []
+    monkeypatch.setattr(nettap, "check_tap", lambda name, uid: checked.append(name))
+    result = call(svc, "vm.update", name="vm1", tap="tap-lab")  # --tap implica o modo tap
+    assert result["changes"]["network"] == ["nat", "tap (tap-lab)"]
+    assert result["network"]["mode"] == "tap" and result["network"]["mac"] == mac
+    assert checked == ["tap-lab"]
+    result = call(svc, "vm.update", name="vm1", network_mode="nat")
+    assert result["changes"]["network"] == ["tap (tap-lab)", "nat"]
+    assert result["network"]["mac"] == mac and "tap" not in result["network"]
+
+
+def test_update_network_rejects_bad_combinations(svc, monkeypatch):
+    create_vm_with_disk(svc)
+    monkeypatch.setattr(nettap, "check_tap", lambda name, uid: None)
+    with pytest.raises(ValidationError, match="obsoleto|bridge"):
+        call(svc, "vm.update", name="vm1", network_mode="bridge")
+    with pytest.raises(ValidationError, match="--tap só vale"):
+        call(svc, "vm.update", name="vm1", network_mode="nat", tap="tap-lab")
+    with pytest.raises(ValidationError, match="obrigatório"):
+        call(svc, "vm.update", name="vm1", network_mode="tap")
+    with pytest.raises(ValidationError):
+        call(svc, "vm.update", name="vm1", tap="a;b")
+    assert call(svc, "vm.get", name="vm1")["network"]["mode"] == "nat"
+
+
+def test_update_tap_must_exist_and_belong_to_user(svc):
+    create_vm_with_disk(svc)
+    with pytest.raises(BackendError, match="edenvirt-net setup"):
+        call(svc, "vm.update", name="vm1", tap="tap-nada")
+    assert call(svc, "vm.get", name="vm1")["network"]["mode"] == "nat"
+
+
+def test_update_migrates_legacy_bridge_vm_to_tap(svc, monkeypatch):
+    create_vm_with_disk(svc)
+    path = svc.config_root / "vms" / "vm1.toml"
+    text = path.read_text(encoding="utf-8").replace(
+        'mode = "nat"', 'mode = "bridge"\nbridge = "br0"'
+    )
+    path.write_text(text, encoding="utf-8")
+    assert call(svc, "vm.get", name="vm1")["network"]["mode"] == "bridge"
+    monkeypatch.setattr(nettap, "check_tap", lambda name, uid: None)
+    result = call(svc, "vm.update", name="vm1", tap="tap-lab")
+    assert result["changes"]["network"] == ["bridge (br0)", "tap (tap-lab)"]
+    # editar outro campo de uma VM em bridge não obriga a migrar
+    path.write_text(text, encoding="utf-8")
+    assert call(svc, "vm.update", name="vm1", cpus=4)["changes"] == {"cpus": [2, 4]}
+
+
+def test_update_disk_grows_and_warns(svc, fake_disk):
+    create_vm_with_disk(svc)
+    result = call(svc, "vm.update", name="vm1", disk_gb=30)
+    assert fake_disk["grown"] == [30]
+    assert result["changes"]["disk_gb"] == [10, 30] and result["disk"]["size_gb"] == 30
+    assert any("estenda a partição" in w for w in result["warnings"])
+    assert not any("snapshot" in w for w in result["warnings"])
+
+
+def test_update_disk_grow_warns_about_snapshots(svc, fake_disk):
+    create_vm_with_disk(svc)
+    fake_disk["snapshots"] = [object()]
+    result = call(svc, "vm.update", name="vm1", disk_gb=20)
+    assert any("snapshot" in w for w in result["warnings"])
+
+
+def test_update_disk_refuses_shrink_before_changing_anything(svc, fake_disk):
+    create_vm_with_disk(svc)
+    with pytest.raises(BackendError, match="só pode aumentar"):
+        call(svc, "vm.update", name="vm1", memory_mb=4096, disk_gb=5)
+    assert fake_disk["grown"] == []
+    assert call(svc, "vm.get", name="vm1")["memory_mb"] == 1024  # nada foi gravado
+
+
+def test_update_disk_same_size_does_not_resize(svc, fake_disk):
+    create_vm_with_disk(svc)
+    result = call(svc, "vm.update", name="vm1", disk_gb=10)
+    assert result["changed"] is False and fake_disk["grown"] == []
+
+
+def test_update_disk_before_first_start_only_changes_the_config(svc):
+    info = create_vm_with_disk(svc)
+    Path(info["disk"]["path"]).unlink()  # o disco só é criado no primeiro start
+    result = call(svc, "vm.update", name="vm1", disk_gb=40)
+    assert result["changes"]["disk_gb"] == [10, 40]
+    assert not Path(info["disk"]["path"]).exists()
+
+
+def test_update_disk_grow_then_failed_save_is_explained(svc, fake_disk, monkeypatch):
+    create_vm_with_disk(svc)
+
+    def boom(*args, **kwargs):
+        raise StoreError("disco cheio")
+
+    monkeypatch.setattr(svc.service._store, "save", boom)
+    with pytest.raises(StoreError, match="disco foi aumentado para 30 GB.*repita"):
+        call(svc, "vm.update", name="vm1", disk_gb=30)
+    assert fake_disk["grown"] == [30]
+
+
+def test_update_undo_restores_previous_configuration(svc):
+    create_vm_with_disk(svc)
+    call(svc, "vm.update", name="vm1", memory_mb=8192, cpus=8)
+    result = call(svc, "vm.update", name="vm1", undo=True)
+    assert result["changes"] == {"memory_mb": [8192, 1024], "cpus": [8, 2]}
+    assert call(svc, "vm.get", name="vm1")["memory_mb"] == 1024
+    again = call(svc, "vm.update", name="vm1", undo=True)
+    assert again["changed"] is False
+
+
+def test_update_undo_needs_a_backup_and_cannot_mix_changes(svc):
+    create_vm_with_disk(svc)
+    with pytest.raises(StoreError, match="não há backup"):
+        call(svc, "vm.update", name="vm1", undo=True)
+    call(svc, "vm.update", name="vm1", cpus=4)
+    with pytest.raises(ValidationError, match="não pode ser combinado"):
+        call(svc, "vm.update", name="vm1", undo=True, cpus=2)
+
+
+def test_update_undo_keeps_the_grown_disk_size(svc, fake_disk):
+    create_vm_with_disk(svc)
+    call(svc, "vm.update", name="vm1", disk_gb=30)
+    result = call(svc, "vm.update", name="vm1", undo=True)
+    assert result["disk"]["size_gb"] == 30  # o disco só aumenta
+    assert any("não é desfeito" in w for w in result["warnings"])

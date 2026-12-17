@@ -45,7 +45,7 @@ suspende o processo e a janela fica congelada (retome com `fg` ou encerre com `k
 
 | Estado | Ações liberadas |
 |---|---|
-| parada | Iniciar, Apagar, snapshots |
+| parada | Iniciar, Editar, Apagar, snapshots |
 | ligada | Desligar, Forçar desligamento, Pausar, Mostrar |
 | pausada | Retomar, Forçar desligamento |
 
@@ -62,6 +62,18 @@ O formulário valida enquanto você digita e só libera **Criar** quando tudo es
 firmware UEFI ou BIOS, e rede NAT ou "Rede de laboratório (tap)" (escolha um dos seus taps na
 lista; veja [rede-tap.md](rede-tap.md) para criá-los). A validação
 repete a do daemon, que confere tudo de novo ao receber o pedido.
+
+## Editar
+
+Com a VM parada, **Editar** abre o mesmo formulário da Nova VM, preenchido com a configuração
+atual. Nome, sistema e firmware ficam travados (só mudam recriando a VM). Dá para alterar
+memória, CPUs, ISO (apague o campo para ejetar), rede e disco. **Salvar** só liga quando algo
+mudou e tudo está válido.
+
+O disco só pode aumentar: o campo não aceita valor menor que o atual. Ao salvar um aumento, a GUI
+pede confirmação e, depois, lembra que é preciso estender a partição dentro da VM. Se a VM tiver
+snapshots, avisa que restaurar um snapshot criado antes do aumento devolve o disco ao tamanho
+antigo. Para desfazer uma edição, use `edenvirt edit NOME --undo` na CLI.
 
 ## Mostrar (console gráfico)
 

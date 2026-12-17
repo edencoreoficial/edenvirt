@@ -336,3 +336,91 @@ def test_create_with_tap_and_obsolete_bridge(edenvirt):
         "create", "vm-br", "--network", "bridge", "--bridge", "br0", "--disk", "5"
     )
     assert code == 1 and "--network tap" in err
+
+
+# -- edenvirt edit -----------------------------------------------------------
+def test_edit_shows_what_changed(edenvirt):
+    create_vm_with_disk(edenvirt.svc)
+    code, out, _ = edenvirt("edit", "vm1", "--memory", "4096", "--cpus", "4")
+    assert code == 0 and "VM 'vm1' atualizada" in out
+    assert "Memória: 1024 MB -> 4096 MB" in out and "CPUs: 2 -> 4" in out
+    code, out, _ = edenvirt("show", "vm1")
+    assert "4096 MB" in out
+    code, out, _ = edenvirt("edit", "vm1", "--memory", "4096")
+    assert code == 0 and "nada a alterar" in out
+
+
+def test_edit_without_options_and_with_bad_values(edenvirt):
+    create_vm_with_disk(edenvirt.svc)
+    code, _, err = edenvirt("edit", "vm1")
+    assert code == 1 and "ao menos uma opção" in err
+    code, _, err = edenvirt("edit", "vm1", "--cpus", "0")
+    assert code == 1 and "CPUs" in err
+    code, _, err = edenvirt("edit", "fantasma", "--cpus", "2")
+    assert code == 1 and "não encontrada" in err
+
+
+def test_edit_iso_mount_and_eject(edenvirt, tmp_path):
+    create_vm_with_disk(edenvirt.svc)
+    iso = tmp_path / "x.iso"
+    iso.write_bytes(b"x")
+    code, out, _ = edenvirt("edit", "vm1", "--iso", str(iso))
+    assert code == 0 and f"ISO: nenhuma -> {iso}" in out
+    code, out, _ = edenvirt("edit", "vm1", "--no-iso")
+    assert code == 0 and f"ISO: {iso} -> nenhuma" in out
+    with pytest.raises(SystemExit):
+        cli.main(["edit", "vm1", "--iso", str(iso), "--no-iso"])
+
+
+def test_edit_refuses_bridge_and_undo(edenvirt):
+    create_vm_with_disk(edenvirt.svc)
+    code, _, err = edenvirt("edit", "vm1", "--network", "bridge")
+    assert code == 1 and "tap" in err
+    edenvirt("edit", "vm1", "--memory", "2048")
+    code, out, _ = edenvirt("edit", "vm1", "--undo")
+    assert code == 0 and "restaurada para a configuração anterior" in out
+    assert "Memória: 2048 MB -> 1024 MB" in out
+
+
+def test_edit_json_output(edenvirt):
+    create_vm_with_disk(edenvirt.svc)
+    code, out, _ = edenvirt("edit", "vm1", "--cpus", "3", "--json")
+    data = json.loads(out)
+    assert code == 0 and data["changed"] is True and data["changes"] == {"cpus": [2, 3]}
+
+
+def test_edit_disk_grow_asks_for_confirmation(edenvirt, monkeypatch):
+    from edenvirt.backend import disk as disk_mod
+
+    grown = []
+    monkeypatch.setattr(disk_mod, "virtual_size_bytes", lambda path, settings: 10 * 2**30)
+    monkeypatch.setattr(disk_mod, "grow_disk", lambda path, gb, settings: grown.append(gb) or True)
+    monkeypatch.setattr(disk_mod, "list_snapshots", lambda path, settings: [])
+    create_vm_with_disk(edenvirt.svc)
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    code, _, err = edenvirt("edit", "vm1", "--disk-size", "30")
+    assert code == 1 and "--yes" in err and grown == []
+
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr("builtins.input", lambda _prompt: "nao")
+    code, out, _ = edenvirt("edit", "vm1", "--disk-size", "30")
+    assert code == 1 and "Cancelado" in out and grown == []
+
+    monkeypatch.setattr("builtins.input", lambda _prompt: "sim")
+    code, out, _ = edenvirt("edit", "vm1", "--disk-size", "30")
+    assert code == 0 and "Disco: 10 GB -> 30 GB" in out and grown == [30]
+    assert "estenda a partição" in out
+
+    code, out, _ = edenvirt("edit", "vm1", "--disk-size", "40", "--yes")
+    assert code == 0 and grown == [30, 40]
+
+
+def test_edit_disk_smaller_is_refused_without_prompt(edenvirt, monkeypatch):
+    from edenvirt.backend import disk as disk_mod
+
+    monkeypatch.setattr(disk_mod, "virtual_size_bytes", lambda path, settings: 10 * 2**30)
+    create_vm_with_disk(edenvirt.svc)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
+    code, _, err = edenvirt("edit", "vm1", "--disk-size", "5")
+    assert code == 1 and "só pode aumentar" in err

@@ -155,6 +155,83 @@ def cmd_create(client: Client, args: argparse.Namespace) -> int:
     return 0
 
 
+_EDIT_LABELS = {
+    "memory_mb": "Memória",
+    "cpus": "CPUs",
+    "iso": "ISO",
+    "network": "Rede",
+    "disk_gb": "Disco",
+}
+
+
+def _edit_value(field: str, value: Any) -> str:
+    if value is None:
+        return "nenhuma"
+    if field == "memory_mb":
+        return f"{value} MB"
+    if field == "disk_gb":
+        return f"{value} GB"
+    return str(value)
+
+
+def _confirm_disk_grow(client: Client, args: argparse.Namespace) -> bool:
+    """Aumentar o disco não tem volta: pede confirmação, salvo com --yes."""
+    if args.disk_size is None or args.yes:
+        return True
+    current = client.call("vm.get", {"name": args.name})["disk"]["size_gb"]
+    if args.disk_size <= current:
+        return True  # igual (nada a fazer) ou menor (o daemon recusa com a explicação)
+    if not sys.stdin.isatty():
+        raise EdenVirtError("para aumentar o disco sem terminal interativo, use --yes")
+    typed = input(
+        f"Aumentar o disco de '{args.name}' de {current} GB para {args.disk_size} GB? "
+        "Não dá para reduzir depois. Digite 'sim' para continuar: "
+    )
+    if typed.strip().lower() != "sim":
+        print("Cancelado.")
+        return False
+    return True
+
+
+def cmd_edit(client: Client, args: argparse.Namespace) -> int:
+    params: dict[str, Any] = {"name": args.name}
+    if args.memory is not None:
+        params["memory_mb"] = args.memory
+    if args.cpus is not None:
+        params["cpus"] = args.cpus
+    if args.iso:
+        params["iso"] = os.path.abspath(args.iso)
+    if args.no_iso:
+        params["iso"] = None
+    if args.network:
+        params["network_mode"] = args.network
+    if args.tap:
+        params["tap"] = args.tap
+    if args.disk_size is not None:
+        params["disk_gb"] = args.disk_size
+    if args.undo:
+        params["undo"] = True
+    if len(params) == 1:
+        raise EdenVirtError("informe ao menos uma opção de alteração (veja 'edenvirt edit --help')")
+    if not _confirm_disk_grow(client, args):
+        return 1
+    result = client.call("vm.update", params)
+    if args.json:
+        _print_json(result)
+        return 0
+    if not result["changed"]:
+        print(f"VM '{args.name}': nada a alterar.")
+    else:
+        verb = "restaurada para a configuração anterior" if args.undo else "atualizada"
+        print(f"VM '{args.name}' {verb}:")
+        for field, (before, after) in result["changes"].items():
+            label = _EDIT_LABELS.get(field, field)
+            print(f"  {label}: {_edit_value(field, before)} -> {_edit_value(field, after)}")
+    for warning in result["warnings"]:
+        print(f"Aviso: {warning}")
+    return 0
+
+
 def cmd_net(client: Client, args: argparse.Namespace) -> int:
     items = client.call("net.list")
     if args.json:
@@ -333,6 +410,28 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("--bridge", metavar="INTERFACE", help=argparse.SUPPRESS)
     p.add_argument("--bios", action="store_true", help="usa BIOS em vez de UEFI")
+
+    p = add("edit", "altera uma VM parada (memória, CPUs, ISO, rede e disco)", cmd_edit)
+    p.add_argument("--memory", type=int, metavar="MB", help="nova memória em MB")
+    p.add_argument("--cpus", type=int, help="novo número de CPUs")
+    iso_group = p.add_mutually_exclusive_group()
+    iso_group.add_argument("--iso", metavar="ARQUIVO", help="monta ou troca a imagem ISO")
+    iso_group.add_argument("--no-iso", action="store_true", help="ejeta a ISO")
+    p.add_argument(
+        "--network",
+        choices=NETWORK_MODES,
+        help="novo modo de rede: nat ou tap (bridge é obsoleto; use tap)",
+    )
+    p.add_argument("--tap", metavar="NOME", help="tap do seu usuário (já implica --network tap)")
+    p.add_argument(
+        "--disk-size",
+        type=int,
+        metavar="GB",
+        help="novo tamanho do disco em GB (só aumenta; não tem volta)",
+    )
+    p.add_argument("--yes", action="store_true", help="não pede confirmação ao aumentar o disco")
+    p.add_argument("--undo", action="store_true", help="desfaz a última edição")
+    p.add_argument("--json", action="store_true", help="saída em JSON")
 
     p = add("net", "lista os taps do seu usuário (rede em modo tap)", cmd_net, vm=False)
     p.add_argument("--json", action="store_true", help="saída em JSON")
