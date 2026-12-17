@@ -11,7 +11,7 @@ from edenvirt.gui import logic
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
-        ("stopped", {"start", "edit", "delete", "snapshots"}),
+        ("stopped", {"start", "edit", "rename", "delete", "snapshots"}),
         ("running", {"stop", "force", "pause", "show"}),
         ("paused", {"resume", "force"}),
         ("error", set()),
@@ -256,3 +256,15 @@ def test_validate_edit_vm_network():
 def test_disk_grow_question_names_the_sizes():
     text = logic.disk_grow_question("vm-1", 20, 40)
     assert "'vm-1'" in text and "20 GB" in text and "40 GB" in text and "reduzir" in text
+
+
+def test_validate_rename():
+    assert logic.validate_rename("  nova ", "antiga", {"antiga"}) == "nova"
+    with pytest.raises(ValidationError, match="igual ao atual"):
+        logic.validate_rename("antiga", "antiga", {"antiga"})
+    with pytest.raises(ValidationError, match="já existe"):
+        logic.validate_rename("outra", "antiga", {"antiga", "outra"})
+    with pytest.raises(ValidationError):
+        logic.validate_rename("Inválido!", "antiga", {"antiga"})
+    with pytest.raises(ValidationError):
+        logic.validate_rename("", "antiga", {"antiga"})

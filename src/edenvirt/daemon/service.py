@@ -13,6 +13,7 @@ Segurança por Design
 
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import logging
 import os
@@ -117,6 +118,7 @@ class VMService:
             "vm.get": self._get,
             "vm.create": self._create,
             "vm.update": self._update,
+            "vm.rename": self._rename,
             "vm.delete": self._delete,
             "vm.start": self._start,
             "vm.stop": self._stop,
@@ -371,6 +373,55 @@ class VMService:
                 self._store.save(restored, overwrite=True)
                 warnings.append("O aumento do disco não é desfeito: o disco só pode aumentar.")
         return restored, warnings
+
+    def _rename(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Renomeia uma VM parada: configuração e pasta de dados, com volta se algo falhar."""
+        _only(params, {"name", "new_name"}, {"name", "new_name"})
+        old_name = validate_name(params["name"])
+        new_name = validate_name(params["new_name"])
+        if old_name == new_name:
+            raise ValidationError("o nome novo é igual ao atual")
+        rt = self._rt(old_name)
+        self._rt(new_name)  # recusa cedo um nome que estoura o limite do socket
+        with contextlib.ExitStack() as stack:
+            for name in sorted((old_name, new_name)):  # ordem fixa evita impasse
+                stack.enter_context(self._vm_lock(name))
+            old = self._store.load(old_name)
+            self._require_stopped(rt, "renomeá-la")
+            if self._store.exists(new_name):
+                raise StoreError(f"a VM '{new_name}' já existe")
+            old_dir = self._data_root / "vms" / old_name
+            new_dir = self._data_root / "vms" / new_name
+            if old_dir.is_symlink():
+                raise BackendError(f"{old_dir} é um link simbólico; não vou mover")
+            if os.path.lexists(new_dir):
+                raise StoreError(f"já existe {new_dir}; remova-o ou escolha outro nome")
+            disk_path = old.disk.path
+            if disk_path.is_relative_to(old_dir):
+                # Disco na pasta padrão da VM acompanha a pasta; disco externo fica onde está.
+                disk_path = new_dir / disk_path.relative_to(old_dir)
+            new = dataclasses.replace(
+                old, name=new_name, disk=dataclasses.replace(old.disk, path=disk_path)
+            )
+            self._store.save(new)
+            moved = False
+            try:
+                if old_dir.is_dir():
+                    os.rename(old_dir, new_dir)
+                    moved = True
+                self._store.delete(old_name)
+            except BaseException as exc:
+                if moved:
+                    os.rename(new_dir, old_dir)
+                self._store.delete(new_name)
+                if isinstance(exc, OSError):
+                    raise StoreError(
+                        f"não consegui renomear a VM '{old_name}' ({exc}); nada foi alterado"
+                    ) from exc
+                raise
+            shutil.rmtree(rt.run_dir, ignore_errors=True)
+        log.info("api: VM %s renomeada para %s", old_name, new_name)
+        return {**self._describe(new, "stopped"), "old_name": old_name}
 
     def _delete(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"name", "delete_disk"}, {"name"})

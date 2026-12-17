@@ -45,7 +45,7 @@ suspende o processo e a janela fica congelada (retome com `fg` ou encerre com `k
 
 | Estado | Ações liberadas |
 |---|---|
-| parada | Iniciar, Editar, Apagar, snapshots |
+| parada | Iniciar, Editar, Renomear, Apagar, snapshots |
 | ligada | Desligar, Forçar desligamento, Pausar, Mostrar |
 | pausada | Retomar, Forçar desligamento |
 
@@ -74,6 +74,12 @@ O disco só pode aumentar: o campo não aceita valor menor que o atual. Ao salva
 pede confirmação e, depois, lembra que é preciso estender a partição dentro da VM. Se a VM tiver
 snapshots, avisa que restaurar um snapshot criado antes do aumento devolve o disco ao tamanho
 antigo. Para desfazer uma edição, use `edenvirt edit NOME --undo` na CLI.
+
+## Renomear
+
+Com a VM parada, **Renomear** pergunta o novo nome e confere na hora se é válido e se está livre.
+Move a pasta de dados da VM junto (disco e firmware) e mantém a VM selecionada com o nome novo.
+Disco em caminho personalizado fica onde está.
 
 ## Mostrar (console gráfico)
 

@@ -33,6 +33,7 @@ O disco é criado na primeira vez que a VM liga, em
 | `edenvirt stop NOME [--timeout S] [--force]` | Pede desligamento ao sistema (ACPI). Com `--force`, encerra o QEMU se o sistema não desligar no prazo. |
 | `edenvirt pause NOME` / `resume NOME` | Pausa e retoma. |
 | `edenvirt status NOME [--json]` | Mostra o estado. |
+| `edenvirt rename NOME NOVO_NOME` | Renomeia uma VM desligada (move a pasta e o disco). |
 | `edenvirt edit NOME [opções]` | Altera uma VM desligada (memória, CPUs, ISO, rede, aumento de disco). Veja "Editar uma VM". |
 | `edenvirt snapshot list\|create\|apply\|delete NOME [SNAPSHOT]` | Snapshots, com a VM desligada. |
 | `edenvirt console NOME [--serial]` | Abre o console SPICE no `remote-viewer`, ou o serial no terminal. |
@@ -76,6 +77,23 @@ Regras e cuidados:
 - **Desfazer:** `--undo` restaura a configuração anterior (a edição guarda um backup). Não pode
   ser combinado com outras opções e não reduz um disco já aumentado.
 - Sem nenhuma opção, o comando recusa e mostra a ajuda.
+
+## Renomear uma VM
+
+```bash
+edenvirt rename debian13 debian13-lab
+```
+
+A VM precisa estar desligada. O comando move a pasta de dados
+(`~/.local/share/edenvirt/vms/NOME` para `.../NOVO_NOME`, com o disco e o firmware UEFI) e
+atualiza a configuração. O MAC, os snapshots e os demais campos continuam iguais.
+
+- O nome novo segue a regra da criação (1 a 32 caracteres entre a-z, 0-9, `-` e `_`) e não pode
+  ser de outra VM nem de uma pasta de dados que já exista.
+- Se algo falhar no meio, a pasta volta ao lugar e nada é alterado.
+- Disco em caminho personalizado (fora da pasta padrão) não é movido: a VM é renomeada e o disco
+  continua onde está.
+- `edenvirt edit NOME --undo` não acompanha o nome novo: o backup da edição é do nome antigo.
 
 ## Console
 

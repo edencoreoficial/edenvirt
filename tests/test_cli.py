@@ -424,3 +424,27 @@ def test_edit_disk_smaller_is_refused_without_prompt(edenvirt, monkeypatch):
     monkeypatch.setattr(sys.stdin, "isatty", lambda: False)
     code, _, err = edenvirt("edit", "vm1", "--disk-size", "5")
     assert code == 1 and "só pode aumentar" in err
+
+
+# -- edenvirt rename ---------------------------------------------------------
+def test_rename_changes_the_name_everywhere(edenvirt):
+    info = create_vm_with_disk(edenvirt.svc, "antiga")
+    old_dir = Path(info["disk"]["path"]).parent
+    code, out, _ = edenvirt("rename", "antiga", "nova")
+    assert code == 0 and "VM 'antiga' renomeada para 'nova'." in out
+    assert not old_dir.exists() and old_dir.with_name("nova").is_dir()
+    code, out, _ = edenvirt("list")
+    assert "nova" in out and "antiga" not in out
+    code, _, err = edenvirt("rename", "antiga", "outra")
+    assert code == 1 and "não encontrada" in err
+
+
+def test_rename_errors_are_clear(edenvirt):
+    create_vm_with_disk(edenvirt.svc, "a")
+    create_vm_with_disk(edenvirt.svc, "b")
+    code, _, err = edenvirt("rename", "a", "b")
+    assert code == 1 and "já existe" in err
+    code, _, err = edenvirt("rename", "a", "a")
+    assert code == 1 and "igual ao atual" in err
+    code, _, err = edenvirt("rename", "a", "Maiúscula")
+    assert code == 1 and "nome" in err

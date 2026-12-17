@@ -149,7 +149,7 @@ def test_actions_follow_selected_state(harness, svc):
     w = h.window
     assert enabled(w) == {"new"}
     h.select("vm1")
-    wait_actions(w, {"new", "start", "edit", "delete"})
+    wait_actions(w, {"new", "start", "edit", "rename", "delete"})
     assert "Memória:   1024 MB" in w.details.toPlainText()
 
 
@@ -654,3 +654,47 @@ def test_edit_error_from_daemon_is_shown(harness, svc, monkeypatch):
     settle(h.window)
     assert vm_info(svc)["network"]["mode"] == "nat"
     assert not h.window._busy
+
+
+# -- renomear ----------------------------------------------------------------
+def test_rename_vm_through_window_keeps_selection(harness, svc):
+    create_vm_with_disk(svc, "antiga")
+    h = harness().open()
+    h.select("antiga")
+    h.answers.append("nova")
+    trigger(h.window, "rename")
+    wait_until(lambda: names_in_table(h.window) == ["nova"])
+    wait_until(lambda: h.window._current == "nova")
+    wait_until(lambda: "Nome:      nova" in h.window.details.toPlainText())
+    assert h.warnings == [] and not h.window._busy
+
+
+def test_rename_vm_invalid_or_cancelled_changes_nothing(harness, svc):
+    create_vm_with_disk(svc, "a")
+    create_vm_with_disk(svc, "b")
+    h = harness().open()
+    h.select("a")
+    for answer in ("b", "a", "Inválido!"):
+        h.answers.append(answer)
+        trigger(h.window, "rename")
+    h.answers.append(None)  # cancelou o diálogo
+    trigger(h.window, "rename")
+    settle(h.window)
+    assert len(h.warnings) == 3
+    assert not [c for c in h.client.calls if c[0] == "vm.rename"]
+    assert names_in_table(h.window) == ["a", "b"]
+
+
+def test_rename_error_from_daemon_is_shown(harness, svc):
+    create_vm_with_disk(svc, "a")
+    h = harness().open()
+    h.select("a")
+    leftover = Path(svc.service.handle("vm.get", {"name": "a"})["disk"]["path"]).parent.with_name(
+        "z"
+    )
+    leftover.mkdir()
+    h.answers.append("z")
+    trigger(h.window, "rename")
+    wait_until(lambda: any("já existe" in w for w in h.warnings))
+    settle(h.window)
+    assert names_in_table(h.window) == ["a"] and not h.window._busy

@@ -47,6 +47,7 @@ from .logic import (
     disk_grow_question,
     format_created,
     stop_error_hint,
+    validate_rename,
     validate_snapshot,
     viewer_command,
 )
@@ -147,6 +148,7 @@ class MainWindow(QMainWindow):
         toolbar.addSeparator()
         self._add_action(toolbar, "show", "Mostrar", self._show_vm)
         self._add_action(toolbar, "edit", "Editar", self._edit_vm)
+        self._add_action(toolbar, "rename", "Renomear", self._rename_vm)
         self._add_action(toolbar, "delete", "Apagar", self._delete_vm)
         self._update_actions()
 
@@ -344,6 +346,7 @@ class MainWindow(QMainWindow):
         *,
         timeout: float | None = None,
         decorate_error: Callable[[str, str], str] | None = None,
+        on_success: Callable[[], None] | None = None,
     ) -> None:
         self._busy.add(name)
         self._update_actions()
@@ -352,6 +355,8 @@ class MainWindow(QMainWindow):
             self._busy.discard(name)
             self._update_actions()
             self.statusBar().showMessage(done_text, 6000)
+            if on_success is not None:
+                on_success()
             if isinstance(result, dict) and result.get("warnings"):
                 self._warn("\n\n".join(result["warnings"]))
             self._refreshing = False
@@ -419,6 +424,33 @@ class MainWindow(QMainWindow):
         ):
             return
         self._run(name, "vm.update", {"name": name, **changes}, f"VM '{name}' atualizada.")
+
+    def _rename_vm(self) -> None:
+        name = self._current
+        if not name:
+            return
+        text = self._ask_text("Renomear VM", f"Novo nome para '{name}':", name)
+        if text is None:
+            return
+        try:
+            new_name = validate_rename(text, name, self.model.names())
+        except EdenVirtError as exc:
+            self._warn(str(exc))
+            return
+
+        def select_new() -> None:
+            # A seleção acompanha a VM, que agora tem outro nome.
+            if self._current == name:
+                self._current = new_name
+                self._current_state = None
+
+        self._run(
+            name,
+            "vm.rename",
+            {"name": name, "new_name": new_name},
+            f"VM '{name}' renomeada para '{new_name}'.",
+            on_success=select_new,
+        )
 
     def _start_vm(self) -> None:
         if self._current:

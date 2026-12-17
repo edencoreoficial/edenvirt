@@ -44,7 +44,7 @@ STATE_LABELS = {
 # Ações por estado. "snapshots" libera criar, restaurar e apagar e "edit" libera a edição
 # (o daemon só aceita as duas com a VM parada). Estado "error" ou desconhecido não libera nada.
 _ACTIONS_BY_STATE: dict[str, frozenset[str]] = {
-    "stopped": frozenset({"start", "edit", "delete", "snapshots"}),
+    "stopped": frozenset({"start", "edit", "rename", "delete", "snapshots"}),
     "running": frozenset({"stop", "force", "pause", "show"}),
     "paused": frozenset({"resume", "force"}),
 }
@@ -190,6 +190,16 @@ def disk_grow_question(name: str, old_gb: int, new_gb: int) -> str:
         f"Aumentar o disco de '{name}' de {old_gb} GB para {new_gb} GB?\n"
         "Não dá para reduzir depois. O sistema dentro da VM precisará estender a partição."
     )
+
+
+def validate_rename(new_name: str, current: str, existing_names: frozenset[str] | set[str]) -> str:
+    """Valida o nome novo da VM. Levanta ValidationError com a mensagem para mostrar."""
+    new_name = validate_name(new_name.strip())
+    if new_name == current:
+        raise ValidationError("o nome novo é igual ao atual")
+    if new_name in existing_names:
+        raise ValidationError(f"já existe uma VM chamada '{new_name}'")
+    return new_name
 
 
 def validate_snapshot(name: str) -> str:

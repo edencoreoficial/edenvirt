@@ -105,6 +105,16 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Prevenção:** com snapshots, restaurar um criado antes do aumento devolve o tamanho antigo;
   crie um snapshot novo depois de aumentar e estender.
 
+## Renomear VM recusado
+
+- **Sintoma:** `a VM 'x' já existe`, `já existe <pasta>; remova-o ou escolha outro nome` ou
+  `desligue a VM 'x' antes de renomeá-la`.
+- **Causa raiz:** o nome novo já é de outra VM, sobrou uma pasta de dados com esse nome (de uma VM
+  apagada sem `--disk`), ou a VM está ligada.
+- **Ação corretiva:** escolha outro nome; se a pasta sobrou de uma VM antiga, confira o conteúdo e
+  remova-a só se não precisar mais do disco; desligue a VM com `edenvirt stop NOME`.
+- **Prevenção:** apague VMs com `--disk` quando o disco não for mais necessário.
+
 ## Configuração da VM corrompida
 
 - **Sintoma:** `configuração da VM 'x' corrompida`.

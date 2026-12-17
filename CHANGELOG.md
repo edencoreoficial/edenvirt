@@ -5,6 +5,27 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo: 0.6.1, renomear VM. Falta o teste no lab.
+
+### Adicionado
+- `edenvirt rename NOME NOVO_NOME` renomeia uma VM **desligada**: move a pasta de dados
+  (`vms/NOME` para `vms/NOVO_NOME`, com o disco e o firmware UEFI), grava a configuração com o
+  caminho do disco corrigido e remove a antiga. MAC, snapshots e demais campos não mudam.
+- Método `vm.rename` na API do daemon.
+- GUI: botão **Renomear**, ativo só com a VM parada; a seleção acompanha a VM com o nome novo.
+
+### Segurança
+- O nome novo passa pela mesma validação da criação (sem travessia de diretório) e precisa estar
+  livre: sem configuração e sem pasta de dados com esse nome.
+- A configuração nova é gravada antes de mover a pasta; se mover a pasta ou remover a antiga
+  falhar, a pasta volta e a configuração nova é removida (nada fica pela metade).
+- Recusa pasta de dados que seja link simbólico. Disco fora da pasta padrão (caminho
+  personalizado) não é movido: a VM é renomeada e o caminho continua o mesmo.
+- Nenhuma mudança de privilégio: nada roda como root.
+
+### Observações
+- O backup da última edição (`--undo`) pertence ao nome antigo e não acompanha a VM renomeada.
+
 ## [0.6.0] - 2026-12-17
 
 Edição de VM existente. Testada em VM de lab Debian 13 com KVM real e `qemu-img` 8.2.2, CLI e GUI

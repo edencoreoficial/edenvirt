@@ -269,6 +269,12 @@ def cmd_delete(client: Client, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_rename(client: Client, args: argparse.Namespace) -> int:
+    result = client.call("vm.rename", {"name": args.name, "new_name": args.new_name})
+    print(f"VM '{args.name}' renomeada para '{result['name']}'.")
+    return 0
+
+
 def cmd_start(client: Client, args: argparse.Namespace) -> int:
     result = client.call("vm.start", {"name": args.name})
     print(f"VM '{args.name}' " + ("iniciada." if result["started"] else "já estava ligada."))
@@ -435,6 +441,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("net", "lista os taps do seu usuário (rede em modo tap)", cmd_net, vm=False)
     p.add_argument("--json", action="store_true", help="saída em JSON")
+
+    p = add("rename", "renomeia uma VM parada (move a pasta e o disco)", cmd_rename)
+    p.add_argument("new_name", metavar="NOVO_NOME", help="novo nome da VM")
 
     p = add("delete", "apaga uma VM (o disco é mantido, salvo com --disk)", cmd_delete)
     p.add_argument("--disk", action="store_true", help="apaga também o disco")

@@ -471,3 +471,121 @@ def test_snapshot_apply_keeps_config_when_size_matches_or_unreadable(svc, fake_d
     monkeypatch.setattr(disk, "virtual_size_bytes", broken)
     call(svc, "snapshot.apply", name="vm1", snapshot="antes")  # não derruba a restauração
     assert call(svc, "vm.get", name="vm1")["disk"]["size_gb"] == 10
+
+
+# -- vm.rename ---------------------------------------------------------------
+def test_rename_moves_config_and_data_folder(svc):
+    info = create_vm_with_disk(svc, "antiga", memory_mb=2048)
+    old_dir = Path(info["disk"]["path"]).parent
+    (old_dir / "OVMF_VARS.fd").write_bytes(b"vars")
+    result = call(svc, "vm.rename", name="antiga", new_name="nova")
+    new_dir = old_dir.with_name("nova")
+    assert result["name"] == "nova" and result["old_name"] == "antiga"
+    assert result["disk"]["path"] == str(new_dir / "disk.qcow2")
+    assert (new_dir / "disk.qcow2").is_file() and (new_dir / "OVMF_VARS.fd").read_bytes() == b"vars"
+    assert not old_dir.exists()
+    names = [v["name"] for v in call(svc, "vm.list")]
+    assert names == ["nova"]
+    got = call(svc, "vm.get", name="nova")
+    assert got["memory_mb"] == 2048 and got["network"]["mac"] == info["network"]["mac"]
+    with pytest.raises(StoreError, match="não encontrada"):
+        call(svc, "vm.get", name="antiga")
+    assert not (svc.config_root / "vms" / "antiga.toml").exists()
+    assert not (svc.config_root / "vms" / "antiga.toml.bak").exists()
+
+
+def test_rename_never_started_vm_has_no_data_folder(svc):
+    info = create_vm_with_disk(svc, "antiga")
+    Path(info["disk"]["path"]).unlink()
+    Path(info["disk"]["path"]).parent.rmdir()
+    result = call(svc, "vm.rename", name="antiga", new_name="nova")
+    assert result["disk"]["path"].endswith("/vms/nova/disk.qcow2")
+    assert [v["name"] for v in call(svc, "vm.list")] == ["nova"]
+
+
+def test_rename_validates_names_and_state(svc):
+    create_vm_with_disk(svc, "a")
+    create_vm_with_disk(svc, "b")
+    with pytest.raises(ValidationError, match="igual ao atual"):
+        call(svc, "vm.rename", name="a", new_name="a")
+    with pytest.raises(ValidationError):
+        call(svc, "vm.rename", name="a", new_name="Inválido!")
+    with pytest.raises(ValidationError):
+        call(svc, "vm.rename", name="a", new_name="../fora")
+    with pytest.raises(ValidationError, match="desconhecidos"):
+        call(svc, "vm.rename", name="a", new_name="c", extra=1)
+    with pytest.raises(StoreError, match="já existe"):
+        call(svc, "vm.rename", name="a", new_name="b")
+    with pytest.raises(StoreError, match="não encontrada"):
+        call(svc, "vm.rename", name="fantasma", new_name="c")
+    assert [v["name"] for v in call(svc, "vm.list")] == ["a", "b"]
+
+
+def test_rename_refuses_running_vm(svc):
+    create_vm_with_disk(svc, "a")
+    call(svc, "vm.start", name="a")
+    with pytest.raises(BackendError, match="desligue"):
+        call(svc, "vm.rename", name="a", new_name="c")
+    assert [v["name"] for v in call(svc, "vm.list")] == ["a"]
+
+
+def test_rename_refuses_existing_data_folder_and_symlink(svc, tmp_path):
+    info = create_vm_with_disk(svc, "a")
+    old_dir = Path(info["disk"]["path"]).parent
+    leftover = old_dir.with_name("c")
+    leftover.mkdir()
+    with pytest.raises(StoreError, match="já existe"):
+        call(svc, "vm.rename", name="a", new_name="c")
+    assert not (svc.config_root / "vms" / "c.toml").exists()
+    leftover.rmdir()
+    moved = tmp_path / "real"
+    old_dir.rename(moved)
+    old_dir.symlink_to(moved)
+    with pytest.raises(BackendError, match="link simbólico"):
+        call(svc, "vm.rename", name="a", new_name="c")
+    assert call(svc, "vm.get", name="a")["name"] == "a"
+
+
+def test_rename_external_disk_stays_where_it_is(svc, tmp_path):
+    create_vm_with_disk(svc, "a")
+    external = tmp_path / "externo" / "disco.qcow2"
+    external.parent.mkdir()
+    external.write_bytes(b"")
+    path = svc.config_root / "vms" / "a.toml"
+    import re
+
+    text = re.sub(r'path = ".*"', f'path = "{external}"', path.read_text(encoding="utf-8"))
+    path.write_text(text, encoding="utf-8")
+    result = call(svc, "vm.rename", name="a", new_name="b")
+    assert result["disk"]["path"] == str(external) and external.is_file()
+
+
+def test_rename_rolls_back_when_the_move_fails(svc, monkeypatch):
+    info = create_vm_with_disk(svc, "a")
+    old_dir = Path(info["disk"]["path"]).parent
+
+    def boom(src, dst):
+        raise OSError("sem permissão")
+
+    monkeypatch.setattr("edenvirt.daemon.service.os.rename", boom)
+    with pytest.raises(StoreError, match="nada foi alterado"):
+        call(svc, "vm.rename", name="a", new_name="b")
+    assert old_dir.is_dir() and call(svc, "vm.get", name="a")["name"] == "a"
+    assert not (svc.config_root / "vms" / "b.toml").exists()
+
+
+def test_rename_undoes_the_move_when_removing_old_config_fails(svc, monkeypatch):
+    info = create_vm_with_disk(svc, "a")
+    old_dir = Path(info["disk"]["path"]).parent
+    real_delete = svc.service._store.delete
+
+    def failing(name):
+        if name == "a":
+            raise OSError("somente leitura")
+        return real_delete(name)
+
+    monkeypatch.setattr(svc.service._store, "delete", failing)
+    with pytest.raises(StoreError, match="nada foi alterado"):
+        call(svc, "vm.rename", name="a", new_name="b")
+    assert old_dir.is_dir() and not old_dir.with_name("b").exists()
+    assert not (svc.config_root / "vms" / "b.toml").exists()
