@@ -134,7 +134,9 @@ def test_disconnect_disables_input(qapp, serial):
     win = SerialConsoleWindow("vm1", serial.path)
     try:
         pump(lambda: "Conectado" in win.status.text())
-        serial.conn.close()
+        pump(lambda: serial.conn is not None)
+        # shutdown acorda o recv da thread do servidor; só close() pode deixar a conexão aberta
+        serial.conn.shutdown(socket.SHUT_RDWR)
         pump(lambda: "Desconectado" in win.status.text())
         assert win.view.enabled_input is False
     finally:
