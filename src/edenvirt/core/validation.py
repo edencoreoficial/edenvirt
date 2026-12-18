@@ -18,7 +18,7 @@ from pathlib import Path
 from .errors import ValidationError
 
 OS_TYPES = ("linux", "windows", "other")
-NETWORK_MODES = ("nat", "tap", "bridge")
+NETWORK_MODES = ("nat", "tap", "bridge", "none")
 DISK_FORMATS = ("qcow2",)
 
 MIN_MEMORY_MB = 256

@@ -589,3 +589,93 @@ def test_rename_undoes_the_move_when_removing_old_config_fails(svc, monkeypatch)
         call(svc, "vm.rename", name="a", new_name="b")
     assert old_dir.is_dir() and not old_dir.with_name("b").exists()
     assert not (svc.config_root / "vms" / "b.toml").exists()
+
+
+# -- redes internas ----------------------------------------------------------
+def test_network_create_list_delete(svc):
+    assert call(svc, "network.list") == []
+    assert call(svc, "network.create", name="lab1")["name"] == "lab1"
+    assert call(svc, "network.list") == [{"name": "lab1", "active": False, "vms": []}]
+    with pytest.raises(StoreError, match="já existe"):
+        call(svc, "network.create", name="lab1")
+    with pytest.raises(ValidationError):
+        call(svc, "network.create", name="../x")
+    assert call(svc, "network.delete", name="lab1") == {"deleted": True}
+    with pytest.raises(StoreError, match="não encontrada"):
+        call(svc, "network.delete", name="lab1")
+
+
+def test_internal_requires_existing_network(svc):
+    with pytest.raises(StoreError, match="não existe"):
+        create_vm_with_disk(svc, internal="fantasma")
+    assert call(svc, "vm.list") == []
+
+
+def test_create_with_internal_and_delete_network_in_use(svc):
+    call(svc, "network.create", name="lab1")
+    info = create_vm_with_disk(svc, internal="lab1")
+    assert info["internal"]["network"] == "lab1"
+    assert call(svc, "network.list")[0]["vms"] == ["vm1"]
+    with pytest.raises(BackendError, match="em uso"):
+        call(svc, "network.delete", name="lab1")
+    call(svc, "vm.update", name="vm1", internal=None)
+    assert call(svc, "network.delete", name="lab1") == {"deleted": True}
+
+
+def test_update_internal_add_change_remove_keeps_mac(svc):
+    call(svc, "network.create", name="lab1")
+    call(svc, "network.create", name="lab2")
+    create_vm_with_disk(svc)
+    first = call(svc, "vm.update", name="vm1", internal="lab1")
+    assert first["changes"] == {"internal": [None, "lab1"]}
+    mac = first["internal"]["mac"]
+    same = call(svc, "vm.update", name="vm1", internal="lab1")
+    assert same["changed"] is False and same["internal"]["mac"] == mac
+    moved = call(svc, "vm.update", name="vm1", internal="lab2")
+    assert moved["changes"] == {"internal": ["lab1", "lab2"]}
+    removed = call(svc, "vm.update", name="vm1", internal=None)
+    assert removed["changes"] == {"internal": ["lab2", None]}
+    assert "internal" not in call(svc, "vm.get", name="vm1")
+    with pytest.raises(StoreError, match="não existe"):
+        call(svc, "vm.update", name="vm1", internal="fantasma")
+
+
+def test_update_none_mode_needs_internal(svc):
+    call(svc, "network.create", name="lab1")
+    create_vm_with_disk(svc)
+    with pytest.raises(ValidationError, match="rede interna"):
+        call(svc, "vm.update", name="vm1", network_mode="none")
+    assert call(svc, "vm.get", name="vm1")["network"]["mode"] == "nat"
+    call(svc, "vm.update", name="vm1", internal="lab1")
+    done = call(svc, "vm.update", name="vm1", network_mode="none")
+    assert done["network"]["mode"] == "none"
+    back = call(svc, "vm.update", name="vm1", network_mode="nat")
+    assert back["network"]["mode"] == "nat"
+
+
+def test_start_with_internal_brings_switch_up(svc):
+    from edenvirt.backend import netswitch
+
+    call(svc, "network.create", name="lab1")
+    create_vm_with_disk(svc, internal="lab1")
+    call(svc, "vm.start", name="vm1")
+    assert call(svc, "network.list")[0]["active"] is True
+    sock = svc.run_root / "r" / ".net" / "lab1" / "switch.sock"
+    assert netswitch.is_active(sock)
+    call(svc, "vm.stop", name="vm1")
+
+
+def test_start_refuses_when_network_was_removed_from_disk(svc):
+    call(svc, "network.create", name="lab1")
+    create_vm_with_disk(svc, internal="lab1")
+    (svc.config_root / "networks" / "lab1.toml").unlink()
+    with pytest.raises(StoreError, match="não existe"):
+        call(svc, "vm.start", name="vm1")
+
+
+def test_rename_keeps_internal(svc):
+    call(svc, "network.create", name="lab1")
+    create_vm_with_disk(svc, internal="lab1")
+    call(svc, "vm.rename", name="vm1", new_name="vm2")
+    assert call(svc, "vm.get", name="vm2")["internal"]["network"] == "lab1"
+    assert call(svc, "network.list")[0]["vms"] == ["vm2"]

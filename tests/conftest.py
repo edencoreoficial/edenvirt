@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import os
 import shutil
+import signal
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -149,7 +151,24 @@ def svc(tmp_path: Path):
             stop(rt, timeout=2, force=True)
         except Exception:  # noqa: BLE001, S110
             pass
+    kill_switches(run_root)
     shutil.rmtree(run_root, ignore_errors=True)
+
+
+def kill_switches(run_root: Path) -> None:
+    """Encerra os switches de rede interna que um teste deixou vivos."""
+    for entry in Path("/proc").iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            cmdline = (entry / "cmdline").read_bytes().decode(errors="replace")
+        except OSError:
+            continue
+        if "edenvirt.backend.switch" in cmdline and str(run_root) in cmdline:
+            try:
+                os.kill(int(entry.name), signal.SIGTERM)
+            except OSError:
+                pass
 
 
 def create_vm_with_disk(env: ServiceEnv, name: str = "vm1", **extra) -> dict:

@@ -698,3 +698,45 @@ def test_rename_error_from_daemon_is_shown(harness, svc):
     wait_until(lambda: any("já existe" in w for w in h.warnings))
     settle(h.window)
     assert names_in_table(h.window) == ["a"] and not h.window._busy
+
+
+def test_dialog_internal_network_choose_and_create(qapp, monkeypatch):
+    import edenvirt.gui.dialogs as dlg
+
+    dialog = NewVMDialog(set(), None, [], None, ["lab1"])
+    dialog.name.setText("vm-i")
+    assert [dialog.internal.itemData(i) for i in range(dialog.internal.count())] == ["", "lab1"]
+    assert "internal" not in dialog.params()
+    dialog.internal.setCurrentIndex(1)
+    assert dialog.params()["internal"] == "lab1" and dialog.new_networks() == []
+    monkeypatch.setattr(dlg.QInputDialog, "getText", staticmethod(lambda *a, **k: ("nova", True)))
+    dialog._new_internal()
+    assert dialog.params()["internal"] == "nova" and dialog.new_networks() == ["nova"]
+    dialog.internal.setCurrentIndex(1)  # voltou para uma existente: nada a criar
+    assert dialog.new_networks() == []
+
+
+def test_dialog_internal_network_refuses_bad_name(qapp, monkeypatch):
+    import edenvirt.gui.dialogs as dlg
+
+    dialog = NewVMDialog(set())
+    monkeypatch.setattr(dlg.QInputDialog, "getText", staticmethod(lambda *a, **k: ("../x", True)))
+    dialog._new_internal()
+    assert dialog.internal.count() == 1 and "nome inválido" in dialog.message.text()
+
+
+def test_edit_dialog_shows_and_removes_internal(qapp):
+    info = {
+        "name": "v",
+        "os_type": "linux",
+        "uefi": True,
+        "memory_mb": 1024,
+        "cpus": 1,
+        "disk": {"size_gb": 10},
+        "network": {"mode": "nat", "mac": "52:54:00:00:00:02"},
+        "internal": {"network": "lab1", "mac": "52:54:00:00:00:01"},
+    }
+    dialog = EditVMDialog(info, None, [], ["lab1", "lab2"])
+    assert dialog.internal.currentData() == "lab1" and dialog.params() == {}
+    dialog.internal.setCurrentIndex(0)
+    assert dialog.params() == {"internal": None}

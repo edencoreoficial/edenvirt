@@ -56,10 +56,13 @@ são recusados, não ignorados.
 | `hello` | nenhum | `daemon`, `version`, `protocol`, `accel`, `pid` |
 | `vm.list` | nenhum | lista de `{name, os_type, memory_mb, cpus, state}`; configuração corrompida aparece com `state: "error"` e `error` |
 | `net.list` | nenhum | lista de `{name, bridge}` com os taps do usuário do daemon (`bridge` vazio se o tap não estiver ligado a nenhuma) |
+| `network.list` | nenhum | lista de `{name, active, vms}` das redes internas (`active`: o switch está de pé; `vms`: as VMs que usam a rede) |
+| `network.create` | `name` | `{name, active, vms}`; recusa nome inválido (`validation`) ou já usado (`store`) |
+| `network.delete` | `name` | `{deleted}`; recusa rede inexistente (`store`) ou em uso por alguma VM (`backend`) |
 | `vm.get` | `name` | configuração completa e `state` |
 | `vm.status` | `name` | `{name, state}` |
-| `vm.create` | `name`, `os_type`, `memory_mb`, `cpus`, `disk_gb`; opcionais `iso`, `network_mode` (`nat` ou `tap`), `tap`, `uefi` (`bridge` foi desativado: recusado com a orientação de usar `tap`) | configuração criada |
-| `vm.update` | `name` e ao menos um entre `memory_mb`, `cpus`, `iso` (`null` ejeta), `network_mode` (`nat` ou `tap`), `tap`, `disk_gb` (só aumenta); ou `undo: true` sozinho | configuração nova mais `changed`, `changes` (`{campo: [antes, depois]}`) e `warnings`. Recusa VM ligada ou pausada (`backend`), valores inválidos (`validation`) e `bridge`. Mesmo valor responde `changed: false` |
+| `vm.create` | `name`, `os_type`, `memory_mb`, `cpus`, `disk_gb`; opcionais `iso`, `network_mode` (`nat`, `tap` ou `none`), `tap`, `internal` (nome de uma rede interna existente), `uefi` (`bridge` foi desativado: recusado com a orientação de usar `tap`) | configuração criada |
+| `vm.update` | `name` e ao menos um entre `memory_mb`, `cpus`, `iso` (`null` ejeta), `network_mode` (`nat`, `tap` ou `none`), `tap`, `internal` (nome da rede; `null` remove a placa), `disk_gb` (só aumenta); ou `undo: true` sozinho | configuração nova mais `changed`, `changes` (`{campo: [antes, depois]}`) e `warnings`. Recusa VM ligada ou pausada (`backend`), valores inválidos (`validation`) e `bridge`. Mesmo valor responde `changed: false` |
 | `vm.rename` | `name`, `new_name` | configuração da VM com o nome novo e `old_name`. Recusa VM ligada ou pausada (`backend`), nome inválido ou igual (`validation`), nome já usado por outra VM ou por uma pasta de dados (`store`) e pasta de dados que seja link simbólico (`backend`) |
 | `vm.delete` | `name`; opcional `delete_disk` (padrão falso) | `{deleted, disk_deleted}` |
 | `vm.start` | `name` | `{started, state}` (`started` é falso se já estava ligada) |

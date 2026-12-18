@@ -32,7 +32,17 @@ BRIDGE_OBSOLETE = (
     "'--network tap --tap NOME' (veja docs/rede-tap.md)"
 )
 
-_TOP_KEYS = {"name", "os_type", "memory_mb", "cpus", "uefi", "iso", "disk", "network"}
+_TOP_KEYS = {
+    "name",
+    "os_type",
+    "memory_mb",
+    "cpus",
+    "uefi",
+    "iso",
+    "disk",
+    "network",
+    "internal",
+}
 _REQUIRED_TOP_KEYS = {"name", "os_type", "memory_mb", "cpus", "disk"}
 
 
@@ -87,6 +97,29 @@ class NetworkConfig:
 
 
 @dataclass(frozen=True)
+class InternalConfig:
+    """Segunda placa de rede da VM, ligada a uma rede interna nomeada (só entre VMs)."""
+
+    network: str
+    mac: str = ""
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "network", validate_name(self.network))
+        mac = validate_mac(self.mac) if self.mac else generate_mac()
+        object.__setattr__(self, "mac", mac)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"network": self.network, "mac": self.mac}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> InternalConfig:
+        _reject_unknown(data, {"network", "mac"}, "internal")
+        if "network" not in data:
+            raise ValidationError("internal.network é obrigatório")
+        return cls(network=data["network"], mac=data.get("mac", ""))
+
+
+@dataclass(frozen=True)
 class DiskConfig:
     path: Path
     size_gb: int
@@ -119,6 +152,7 @@ class VMConfig:
     network: NetworkConfig = field(default_factory=NetworkConfig)
     iso: Path | None = None
     uefi: bool = True
+    internal: InternalConfig | None = None
 
     def __post_init__(self) -> None:
         validate_name(self.name)
@@ -128,6 +162,10 @@ class VMConfig:
         validate_bool(self.uefi, "uefi")
         if not isinstance(self.disk, DiskConfig) or not isinstance(self.network, NetworkConfig):
             raise ValidationError("disk e network devem ser DiskConfig e NetworkConfig")
+        if self.internal is not None and not isinstance(self.internal, InternalConfig):
+            raise ValidationError("internal deve ser InternalConfig")
+        if self.network.mode == "none" and self.internal is None:
+            raise ValidationError("sem rede principal, a VM precisa de uma rede interna")
         if self.iso is not None:
             object.__setattr__(self, "iso", validate_path(self.iso, "iso"))
 
@@ -146,6 +184,7 @@ class VMConfig:
         bridge: str = "",
         tap: str = "",
         uefi: bool = True,
+        internal: str = "",
     ) -> VMConfig:
         """Cria uma VM nova com o disco no diretório de dados padrão."""
         validate_name(name)
@@ -161,6 +200,7 @@ class VMConfig:
             network=NetworkConfig(mode=network_mode, tap=tap),
             iso=Path(iso) if iso else None,
             uefi=uefi,
+            internal=InternalConfig(network=internal) if internal else None,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -175,6 +215,8 @@ class VMConfig:
             data["iso"] = str(self.iso)
         data["disk"] = self.disk.to_dict()
         data["network"] = self.network.to_dict()
+        if self.internal is not None:
+            data["internal"] = self.internal.to_dict()
         return data
 
     @classmethod
@@ -185,6 +227,8 @@ class VMConfig:
             raise ValidationError(f"campos obrigatórios ausentes: {', '.join(sorted(missing))}")
         if not isinstance(data["disk"], dict) or not isinstance(data.get("network", {}), dict):
             raise ValidationError("disk e network devem ser tabelas")
+        if "internal" in data and not isinstance(data["internal"], dict):
+            raise ValidationError("internal deve ser uma tabela")
         return cls(
             name=data["name"],
             os_type=data["os_type"],
@@ -194,6 +238,7 @@ class VMConfig:
             iso=Path(data["iso"]) if data.get("iso") else None,
             disk=DiskConfig.from_dict(data["disk"]),
             network=NetworkConfig.from_dict(data.get("network", {})),
+            internal=InternalConfig.from_dict(data["internal"]) if "internal" in data else None,
         )
 
 

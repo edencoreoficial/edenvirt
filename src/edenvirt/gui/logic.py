@@ -74,6 +74,7 @@ def validate_new_vm(
     uefi: bool = True,
     network_mode: str = "nat",
     tap: str = "",
+    internal: str = "",
     existing_names: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Valida o formulário. Devolve (parâmetros para vm.create, erros por campo)."""
@@ -108,6 +109,11 @@ def validate_new_vm(
             errors["tap"] = "escolha um tap (crie com 'sudo edenvirt-net setup')"
         else:
             params["tap"] = check("tap", validate_iface, tap)
+    internal = internal.strip()
+    if internal:
+        params["internal"] = check("internal", validate_name, internal)
+    if network_mode == "none" and not internal:
+        errors["internal"] = "sem rede principal, escolha uma rede interna"
     iso = iso.strip()
     if iso:
         path = Path(iso)
@@ -126,6 +132,7 @@ def validate_edit_vm(
     iso: str = "",
     network_mode: str = "nat",
     tap: str = "",
+    internal: str = "",
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Valida o formulário de edição contra a VM atual (resposta de vm.get).
 
@@ -180,8 +187,22 @@ def validate_edit_vm(
     elif network_mode == "nat":
         if old_net["mode"] != "nat":
             changes["network_mode"] = "nat"
+    elif network_mode == "none":
+        if old_net["mode"] != "none":
+            changes["network_mode"] = "none"
     else:
         errors["network_mode"] = "modo de rede inválido"
+
+    internal = internal.strip()
+    old_internal = (current.get("internal") or {}).get("network", "")
+    if internal:
+        value = check("internal", validate_name, internal)
+        if value is not None and value != old_internal:
+            changes["internal"] = value
+    elif old_internal:
+        changes["internal"] = None  # "Nenhuma" remove a placa
+    if network_mode == "none" and not internal:
+        errors["internal"] = "sem rede principal, escolha uma rede interna"
     return changes, errors
 
 
@@ -224,8 +245,13 @@ def describe_vm(info: dict[str, Any]) -> str:
         f"Firmware:  {'UEFI' if info['uefi'] else 'BIOS'}",
         f"Disco:     {info['disk']['path']} ({info['disk']['size_gb']} GB)",
         f"ISO:       {info.get('iso', '-')}",
-        f"Rede:      {network}, MAC {net['mac']}",
+        f"Rede:      {network}, MAC {net['mac']}"
+        if net["mode"] != "none"
+        else "Rede:      nenhuma",
     ]
+    internal = info.get("internal")
+    if internal:
+        lines.append(f"Rede int.: {internal['network']}, MAC {internal['mac']}")
     return "\n".join(lines)
 
 

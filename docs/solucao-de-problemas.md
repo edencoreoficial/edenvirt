@@ -77,6 +77,30 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
   Para outra VM ao mesmo tempo: `sudo edenvirt-net add-tap --tap tap-vm2`.
 - **Prevenção:** um tap por VM ligada. Veja [rede-tap.md](rede-tap.md).
 
+## Rede interna: VM não inicia ou as VMs não se enxergam
+
+- **Sintoma:** `a rede interna 'X' não existe`; `o switch da rede 'X' não iniciou`; ou as VMs
+  ligam, mas o `ping` entre elas não responde.
+- **Causa raiz:** a rede não foi criada (ou foi removida de `~/.config/edenvirt/networks`); o
+  switch não conseguiu abrir o socket (caminho longo demais, pasta de runtime sem permissão); ou
+  as VMs estão sem IP na mesma faixa (não há DHCP na rede interna).
+- **Ação corretiva:**
+  ```bash
+  edenvirt network list
+  edenvirt network create lab1
+  cat $XDG_RUNTIME_DIR/edenvirt/.net/lab1/switch.log
+  ```
+  Dentro das VMs, dê IPs da mesma faixa (`ip addr add 10.10.0.1/24 dev INTERFACE`) e confira a
+  interface com `ip link` (a placa interna é a segunda).
+- **Prevenção:** veja [redes-internas.md](redes-internas.md). Use nomes de rede curtos.
+
+## Rede interna: apagar recusado
+
+- **Sintoma:** `a rede 'X' está em uso pelas VMs: ...`.
+- **Causa raiz:** alguma VM ainda tem a placa nessa rede.
+- **Ação corretiva:** `edenvirt edit NOME --no-internal` em cada VM listada, e repita o `delete`.
+- **Prevenção:** `edenvirt network list` mostra quem usa cada rede.
+
 ## VM em modo bridge antigo não inicia
 
 - **Sintoma:** `a VM usa o modo bridge antigo, que não funciona com o sandbox do QEMU`.

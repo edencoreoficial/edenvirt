@@ -5,6 +5,31 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo 0.7.0: redes internas nomeadas (VM com VM, sem root).
+
+### Adicionado
+- **Redes internas nomeadas**: `edenvirt network create|list|delete`. As VMs de uma rede conversam
+  entre si e não enxergam o host nem a internet (equivalente à "rede interna" do VirtualBox).
+- Segunda placa de rede por VM: `--internal REDE` em `create` e `edit`, `--no-internal` em
+  `edit`. Modo de rede `none` para VM só com rede interna.
+- Switch de camada 2 em espaço de usuário (`edenvirt.backend.switch`), um processo por rede,
+  separado do daemon: sobe com a 1ª VM e sai sozinho quando a última desliga.
+- API: `network.list`, `network.create`, `network.delete`; `internal` em `vm.create` e `vm.update`.
+- GUI: campo **Rede interna** em Nova VM e Editar, com botão **Nova...**.
+- Documentação: `docs/redes-internas.md` e `docs/roteiro-teste-lab-0.7.md`.
+
+### Segurança
+- Nada roda como root e nenhum tap é criado. O socket do switch é `600` em pasta `700` do
+  runtime do usuário; só o próprio usuário conecta.
+- O QEMU conecta ao switch dentro do mesmo sandbox seccomp (`spawn=deny`).
+- O switch limita o tamanho do quadro, a fila por cliente e o número de conexões; um cliente que
+  viola o protocolo é desconectado sem derrubar a rede. Nenhum conteúdo de quadro vai para log.
+- Nomes de rede validados como nomes de VM (sem travessia); apagar rede em uso é recusado.
+- VMs antigas continuam válidas: a segunda placa é uma tabela `[internal]` opcional no TOML.
+
+### Corrigido
+- `docs/uso-gui.md` ainda dizia que não havia edição de VM.
+
 ## [0.6.1] - 2026-12-17
 
 Renomear VM. Testada em VM de lab Debian 13 com KVM real, CLI e GUI (sessão XFCE por `xrdp`),

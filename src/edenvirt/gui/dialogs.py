@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QFormLayout,
     QHBoxLayout,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QPushButton,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from ..core.errors import ValidationError
 from ..core.validation import (
     MAX_CPUS,
     MAX_DISK_GB,
@@ -28,11 +30,16 @@ from ..core.validation import (
     MIN_DISK_GB,
     MIN_MEMORY_MB,
     OS_TYPES,
+    validate_name,
 )
 from .logic import validate_edit_vm, validate_new_vm
 
 OS_LABELS = {"linux": "Linux", "windows": "Windows", "other": "Outro"}
-NETWORK_LABELS = {"nat": "NAT (padrão)", "tap": "Rede de laboratório (tap)"}
+NETWORK_LABELS = {
+    "nat": "NAT (padrão)",
+    "tap": "Rede de laboratório (tap)",
+    "none": "Nenhuma (só rede interna)",
+}
 
 
 class NewVMDialog(QDialog):
@@ -48,9 +55,11 @@ class NewVMDialog(QDialog):
         parent: QWidget | None = None,
         taps: list[str] | None = None,
         current: dict[str, Any] | None = None,
+        networks: list[str] | None = None,
     ) -> None:
         super().__init__(parent)
         self._current = current
+        self._new_networks: list[str] = []
         self.setWindowTitle("Nova VM" if current is None else f"Editar VM '{current['name']}'")
         self.setMinimumWidth(460)
         self._existing = frozenset(existing_names)
@@ -94,6 +103,16 @@ class NewVMDialog(QDialog):
             "tap do seu usuário" if taps else "nenhum tap: rode 'sudo edenvirt-net setup'"
         )
         self.tap.setEnabled(False)
+        self.internal = QComboBox()
+        self.internal.addItem("Nenhuma", "")
+        for net_name in networks or []:
+            self.internal.addItem(net_name, net_name)
+        self.internal.setToolTip("Segunda placa: conversa só com VMs na mesma rede interna.")
+        new_net = QPushButton("Nova...")
+        new_net.clicked.connect(self._new_internal)
+        internal_row = QHBoxLayout()
+        internal_row.addWidget(self.internal, 1)
+        internal_row.addWidget(new_net)
 
         if current is not None:
             self._load_current(current, taps or [])
@@ -108,6 +127,7 @@ class NewVMDialog(QDialog):
         form.addRow("Firmware", self.firmware)
         form.addRow("Rede", self.network)
         form.addRow("Tap", self.tap)
+        form.addRow("Rede interna", internal_row)
 
         self.message = QLabel()
         self.message.setWordWrap(True)
@@ -131,6 +151,7 @@ class NewVMDialog(QDialog):
             spin.valueChanged.connect(self._revalidate)
         self.os_type.currentIndexChanged.connect(self._revalidate)
         self.network.currentIndexChanged.connect(self._on_network)
+        self.internal.currentIndexChanged.connect(self._revalidate)
         self._revalidate()
 
     def _load_current(self, current: dict[str, Any], taps: list[str]) -> None:
@@ -160,6 +181,32 @@ class NewVMDialog(QDialog):
                 self.tap.addItem(tap)
             self.tap.setCurrentText(tap)
         self.tap.setEnabled(net["mode"] == "tap")
+        wanted = (current.get("internal") or {}).get("network", "")
+        if wanted:
+            if self.internal.findData(wanted) < 0:
+                self.internal.addItem(wanted, wanted)
+            self.internal.setCurrentIndex(self.internal.findData(wanted))
+
+    def _new_internal(self) -> None:
+        text, ok = QInputDialog.getText(self, "Nova rede interna", "Nome da rede:")
+        if not ok:
+            return
+        text = text.strip()
+        try:
+            validate_name(text)
+        except ValidationError as exc:
+            self.message.setText(str(exc))
+            self.message.setStyleSheet("color: #b00020;")
+            return
+        if self.internal.findData(text) < 0:
+            self.internal.addItem(f"{text} (será criada)", text)
+            self._new_networks.append(text)
+        self.internal.setCurrentIndex(self.internal.findData(text))
+
+    def new_networks(self) -> list[str]:
+        """Redes criadas neste formulário que o escolhido ainda precisa registrar."""
+        chosen = self.internal.currentData()
+        return [name for name in self._new_networks if name == chosen]
 
     def _browse_iso(self) -> None:
         path, _ = QFileDialog.getOpenFileName(
@@ -182,6 +229,7 @@ class NewVMDialog(QDialog):
                 iso=self.iso.text(),
                 network_mode=self.network.currentData(),
                 tap=self.tap.currentText(),
+                internal=self.internal.currentData() or "",
             )
         return validate_new_vm(
             name=self.name.text(),
@@ -193,6 +241,7 @@ class NewVMDialog(QDialog):
             uefi=bool(self.firmware.currentData()),
             network_mode=self.network.currentData(),
             tap=self.tap.currentText(),
+            internal=self.internal.currentData() or "",
             existing_names=self._existing,
         )
 
@@ -222,8 +271,9 @@ class EditVMDialog(NewVMDialog):
         current: dict[str, Any],
         parent: QWidget | None = None,
         taps: list[str] | None = None,
+        networks: list[str] | None = None,
     ) -> None:
-        super().__init__(set(), parent, taps, current)
+        super().__init__(set(), parent, taps, current, networks)
 
 
 class DeleteDialog(QDialog):

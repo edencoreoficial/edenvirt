@@ -97,3 +97,24 @@ def test_disk_rejects_bad_values():
         DiskConfig(path="/a/b.qcow2", size_gb=10, format="vmdk")
     with pytest.raises(ValidationError):
         DiskConfig(path="b.qcow2", size_gb=10)
+
+
+def test_internal_nic_roundtrip_and_validation():
+    from edenvirt.core.errors import ValidationError
+    from edenvirt.core.models import InternalConfig, VMConfig
+
+    vm = VMConfig.create("a", "linux", 1024, 1, 5, data_root=Path("/tmp/x"), internal="lab1")
+    assert vm.internal is not None and vm.internal.network == "lab1"
+    assert vm.internal.mac != vm.network.mac
+    again = VMConfig.from_dict(vm.to_dict())
+    assert again == vm
+    old = VMConfig.create("b", "linux", 1024, 1, 5, data_root=Path("/tmp/x"))
+    assert old.internal is None and "internal" not in old.to_dict()
+    with pytest.raises(ValidationError):
+        InternalConfig(network="../x")
+    with pytest.raises(ValidationError, match="rede interna"):
+        VMConfig.create("c", "linux", 1024, 1, 5, data_root=Path("/tmp/x"), network_mode="none")
+    none_ok = VMConfig.create(
+        "d", "linux", 1024, 1, 5, data_root=Path("/tmp/x"), network_mode="none", internal="lab1"
+    )
+    assert none_ok.network.mode == "none"

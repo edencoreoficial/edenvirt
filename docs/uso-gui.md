@@ -60,7 +60,8 @@ Durante uma operação em andamento, as ações daquela VM ficam desativadas at�
 O formulário valida enquanto você digita e só libera **Criar** quando tudo está correto: nome
 (1 a 32 caracteres entre a-z, 0-9, `-` e `_`), memória, CPUs, disco, ISO existente (opcional),
 firmware UEFI ou BIOS, e rede NAT ou "Rede de laboratório (tap)" (escolha um dos seus taps na
-lista; veja [rede-tap.md](rede-tap.md) para criá-los). A validação
+lista; veja [rede-tap.md](rede-tap.md) para criá-los), mais a **Rede interna** opcional (segunda
+placa, só entre VMs; **Nova...** cria a rede na hora; veja [redes-internas.md](redes-internas.md)). A validação
 repete a do daemon, que confere tudo de novo ao receber o pedido.
 
 ## Editar
@@ -106,4 +107,3 @@ como na CLI (`--disk`).
 
 - O console gráfico abre numa janela do `remote-viewer`; ainda não é embutido.
 - Não há console serial na GUI; use `edenvirt console NOME --serial`.
-- Não há edição de uma VM existente (memória, CPUs, rede); por enquanto, recrie a VM.

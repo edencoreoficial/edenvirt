@@ -6,7 +6,7 @@ import pytest
 from edenvirt.backend.layout import VMRuntime
 from edenvirt.backend.qemu import BackendSettings, build_command, command_for_display
 from edenvirt.core.errors import BackendError
-from edenvirt.core.models import VMConfig
+from edenvirt.core.models import InternalConfig, NetworkConfig, VMConfig
 
 
 def value_after(cmd, flag):
@@ -116,6 +116,7 @@ def test_commas_are_escaped_in_option_values(env):
         pidfile=run_dir / "qemu.pid",
         log_file=run_dir / "qemu.log",
         vars_path=env.rt.vars_path,
+        net_root=run_dir.parent / ".net",
     )
     cmd = build_command(env.vm, rt, env.settings)
     assert value_after(cmd, "-qmp") == "unix:/run/a,,b/vm1/qmp.sock,server=on,wait=off"
@@ -130,3 +131,32 @@ def test_invalid_accel():
 def test_display_string_is_quoted(env):
     text = command_for_display(build_command(env.vm, env.rt, env.settings))
     assert text.startswith(env.settings.qemu_binary)
+
+
+def test_internal_nic_uses_stream_netdev_on_private_socket(env):
+    vm = replace(env.vm, internal=InternalConfig(network="lab1"))
+    cmd = build_command(vm, env.rt, env.settings)
+    netdevs = all_values(cmd, "-netdev")
+    assert netdevs[0] == "user,id=net0"
+    sock = env.rt.net_root / "lab1" / "switch.sock"
+    assert netdevs[1] == f"stream,id=net1,server=off,addr.type=unix,addr.path={sock}"
+    nics = [d for d in all_values(cmd, "-device") if d.startswith("virtio-net-pci")]
+    assert len(nics) == 2
+    assert vm.network.mac in nics[0] and vm.internal.mac in nics[1]
+    assert vm.network.mac != vm.internal.mac
+
+
+def test_internal_only_vm_has_a_single_nic(env):
+    vm = replace(
+        env.vm, network=NetworkConfig(mode="none"), internal=InternalConfig(network="lab1")
+    )
+    cmd = build_command(vm, env.rt, env.settings)
+    assert all_values(cmd, "-netdev") == [
+        f"stream,id=net1,server=off,addr.type=unix,addr.path={env.rt.net_root}/lab1/switch.sock"
+    ]
+    assert not any("net0" in d for d in all_values(cmd, "-device"))
+
+
+def test_vm_without_internal_has_no_stream_netdev(env):
+    cmd = build_command(env.vm, env.rt, env.settings)
+    assert not any(n.startswith("stream") for n in all_values(cmd, "-netdev"))

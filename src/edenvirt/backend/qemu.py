@@ -23,7 +23,7 @@ from pathlib import Path
 
 from ..core.errors import BackendError
 from ..core.models import VMConfig
-from .layout import VMRuntime
+from .layout import VMRuntime, switch_sock
 
 ACCELERATORS = ("kvm", "tcg")
 
@@ -119,12 +119,21 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
             "ide-cd,drive=cd0,bootindex=1",
         ]
 
-    if vm.network.mode == "tap":
-        netdev = f"tap,id=net0,ifname={vm.network.tap},script=no,downscript=no"
-    else:
-        netdev = "user,id=net0"
     nic = "e1000e" if windows else "virtio-net-pci"
-    cmd += ["-netdev", netdev, "-device", f"{nic},netdev=net0,mac={vm.network.mac}"]
+    if vm.network.mode != "none":
+        if vm.network.mode == "tap":
+            netdev = f"tap,id=net0,ifname={vm.network.tap},script=no,downscript=no"
+        else:
+            netdev = "user,id=net0"
+        cmd += ["-netdev", netdev, "-device", f"{nic},netdev=net0,mac={vm.network.mac}"]
+    if vm.internal is not None:
+        sock = switch_sock(rt.net_root, vm.internal.network)
+        cmd += [
+            "-netdev",
+            f"stream,id=net1,server=off,addr.type=unix,addr.path={_esc(sock)}",
+            "-device",
+            f"{nic},netdev=net1,mac={vm.internal.mac}",
+        ]
 
     cmd += [
         "-device", "VGA" if windows or vm.os_type == "other" else "virtio-vga",

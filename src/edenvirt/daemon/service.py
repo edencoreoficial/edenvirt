@@ -24,11 +24,12 @@ from pathlib import Path
 from typing import Any
 
 from .. import __version__
-from ..backend import disk, nettap, runtime
-from ..backend.layout import VMRuntime
+from ..backend import disk, netswitch, nettap, runtime
+from ..backend.layout import NET_DIR, VMRuntime
 from ..backend.qemu import BackendSettings, find_ovmf
 from ..core.errors import BackendError, EdenVirtError, StoreError, ValidationError
-from ..core.models import BRIDGE_OBSOLETE, NetworkConfig, VMConfig
+from ..core.models import BRIDGE_OBSOLETE, InternalConfig, NetworkConfig, VMConfig
+from ..core.netstore import NetStore
 from ..core.store import VMStore
 from ..core.validation import (
     validate_bool,
@@ -45,7 +46,7 @@ _MIN_STOP_TIMEOUT = 1.0
 _MAX_STOP_TIMEOUT = 600.0
 _DEFAULT_STOP_TIMEOUT = 60.0
 _GIB = 2**30
-_EDITABLE = {"memory_mb", "cpus", "iso", "network_mode", "tap", "disk_gb"}
+_EDITABLE = {"memory_mb", "cpus", "iso", "network_mode", "tap", "disk_gb", "internal"}
 
 
 class UnknownMethodError(EdenVirtError):
@@ -86,6 +87,10 @@ def _diff(old: VMConfig, new: VMConfig) -> dict[str, list[Any]]:
         new.network.bridge,
     ):
         changes["network"] = [_net_label(old.network), _net_label(new.network)]
+    old_internal = old.internal.network if old.internal else None
+    new_internal = new.internal.network if new.internal else None
+    if old_internal != new_internal:
+        changes["internal"] = [old_internal, new_internal]
     if old.disk.size_gb != new.disk.size_gb:
         changes["disk_gb"] = [old.disk.size_gb, new.disk.size_gb]
     return changes
@@ -106,6 +111,8 @@ class VMService:
         settings: BackendSettings,
     ) -> None:
         self._store = VMStore(config_root)
+        self._nets = NetStore(config_root)
+        self._net_lock = threading.Lock()
         self._data_root = Path(data_root)
         self._runtime_root = Path(runtime_root)
         self._settings = settings
@@ -115,6 +122,9 @@ class VMService:
             "hello": self._hello,
             "vm.list": self._list,
             "net.list": self._net_list,
+            "network.list": self._network_list,
+            "network.create": self._network_create,
+            "network.delete": self._network_delete,
             "vm.get": self._get,
             "vm.create": self._create,
             "vm.update": self._update,
@@ -203,6 +213,60 @@ class VMService:
         _only(params, set())
         return nettap.list_taps(os.getuid())
 
+    def _require_network(self, name: str) -> None:
+        if not self._nets.exists(name):
+            raise StoreError(
+                f"a rede interna '{name}' não existe; crie com: edenvirt network create {name}"
+            )
+
+    def _network_users(self, name: str) -> list[str]:
+        users = []
+        for vm_name in self._store.list_names():
+            try:
+                vm = self._store.load(vm_name)
+            except StoreError:
+                continue
+            if vm.internal is not None and vm.internal.network == name:
+                users.append(vm_name)
+        return users
+
+    def _network_list(self, params: dict[str, Any]) -> list[dict[str, Any]]:
+        _only(params, set())
+        rt_root = self._runtime_root / NET_DIR
+        return [
+            {
+                "name": name,
+                "active": netswitch.network_active(rt_root, name),
+                "vms": self._network_users(name),
+            }
+            for name in self._nets.list_names()
+        ]
+
+    def _network_create(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, {"name"}, {"name"})
+        name = validate_name(params["name"])
+        with self._net_lock:
+            self._nets.create(name)
+        log.info("api: rede interna %s criada", name)
+        return {"name": name, "active": False, "vms": []}
+
+    def _network_delete(self, params: dict[str, Any]) -> dict[str, Any]:
+        _only(params, {"name"}, {"name"})
+        name = validate_name(params["name"])
+        with self._net_lock:
+            if not self._nets.exists(name):
+                raise StoreError(f"rede interna '{name}' não encontrada")
+            users = self._network_users(name)
+            if users:
+                raise BackendError(
+                    f"a rede '{name}' está em uso pelas VMs: {', '.join(users)}; "
+                    "tire a rede delas antes (edenvirt edit NOME --no-internal)"
+                )
+            self._nets.delete(name)
+            shutil.rmtree(self._runtime_root / NET_DIR / name, ignore_errors=True)
+        log.info("api: rede interna %s apagada", name)
+        return {"deleted": True}
+
     def _get(self, params: dict[str, Any]) -> dict[str, Any]:
         vm, rt = self._load(params, {"name"})
         return self._describe(vm, runtime.status(rt))
@@ -223,8 +287,12 @@ class VMService:
             "bridge",
             "tap",
             "uefi",
+            "internal",
         }
         _only(params, allowed, {"name", "os_type", "memory_mb", "cpus", "disk_gb"})
+        internal = params.get("internal") or ""
+        if internal:
+            self._require_network(internal)
         name = validate_name(params["name"])
         iso = params.get("iso")
         if iso is not None:
@@ -247,6 +315,7 @@ class VMService:
                 bridge=params.get("bridge", ""),
                 tap=params.get("tap", ""),
                 uefi=uefi,
+                internal=internal,
             )
             if vm.disk.path.exists():
                 raise StoreError(
@@ -298,6 +367,15 @@ class VMService:
             fields["iso"] = iso
         if "network_mode" in params or "tap" in params:
             fields["network"] = self._plan_network(old, params)
+        if "internal" in params:
+            wanted_net = params["internal"]
+            if wanted_net is None:
+                fields["internal"] = None
+            else:
+                name_net = validate_name(wanted_net)
+                self._require_network(name_net)
+                same = old.internal is not None and old.internal.network == name_net
+                fields["internal"] = old.internal if same else InternalConfig(network=name_net)
         grow_gb: int | None = None
         if "disk_gb" in params:
             wanted = validate_disk_gb(params["disk_gb"])
@@ -319,6 +397,8 @@ class VMService:
             raise ValidationError(BRIDGE_OBSOLETE)
         tap = params.get("tap", old.network.tap if mode == "tap" else "")
         if mode == "nat" and tap:
+            raise ValidationError("--tap só vale com a rede em modo tap")
+        if mode == "none" and tap:
             raise ValidationError("--tap só vale com a rede em modo tap")
         if mode == "tap" and not tap:
             raise ValidationError("informe o tap com --tap NOME (veja os seus com 'edenvirt net')")
@@ -447,6 +527,8 @@ class VMService:
 
     def _start(self, params: dict[str, Any]) -> dict[str, Any]:
         vm, rt = self._load(params, {"name"})
+        if vm.internal is not None:
+            self._require_network(vm.internal.network)
         with self._vm_lock(vm.name):
             started = runtime.start(vm, rt, self._settings_for(vm))
         return {"started": started, "state": runtime.status(rt)}

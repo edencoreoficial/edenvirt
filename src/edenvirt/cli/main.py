@@ -126,7 +126,14 @@ def cmd_show(client: Client, args: argparse.Namespace) -> int:
     rede = net["mode"] + (
         f" ({net.get('tap') or net['bridge']})" if net.get("tap") or net.get("bridge") else ""
     )
-    print(f"Rede:      {rede}, MAC {net['mac']}")
+    if net["mode"] == "none":
+        rede = "nenhuma"
+        print(f"Rede:      {rede}")
+    else:
+        print(f"Rede:      {rede}, MAC {net['mac']}")
+    internal = info.get("internal")
+    if internal:
+        print(f"Rede int.: {internal['network']}, MAC {internal['mac']}")
     return 0
 
 
@@ -146,6 +153,8 @@ def cmd_create(client: Client, args: argparse.Namespace) -> int:
         params["bridge"] = args.bridge
     if args.tap:
         params["tap"] = args.tap
+    if args.internal:
+        params["internal"] = args.internal
     info = client.call("vm.create", params)
     print(
         f"VM '{info['name']}' criada ({info['memory_mb']} MB, {info['cpus']} CPUs, "
@@ -160,6 +169,7 @@ _EDIT_LABELS = {
     "cpus": "CPUs",
     "iso": "ISO",
     "network": "Rede",
+    "internal": "Rede interna",
     "disk_gb": "Disco",
 }
 
@@ -207,6 +217,10 @@ def cmd_edit(client: Client, args: argparse.Namespace) -> int:
         params["network_mode"] = args.network
     if args.tap:
         params["tap"] = args.tap
+    if args.internal:
+        params["internal"] = args.internal
+    if args.no_internal:
+        params["internal"] = None
     if args.disk_size is not None:
         params["disk_gb"] = args.disk_size
     if args.undo:
@@ -229,6 +243,32 @@ def cmd_edit(client: Client, args: argparse.Namespace) -> int:
             print(f"  {label}: {_edit_value(field, before)} -> {_edit_value(field, after)}")
     for warning in result["warnings"]:
         print(f"Aviso: {warning}")
+    return 0
+
+
+def cmd_network(client: Client, args: argparse.Namespace) -> int:
+    action = args.network_action
+    if action == "list":
+        items = client.call("network.list")
+        if args.json:
+            _print_json(items)
+            return 0
+        if not items:
+            print("Nenhuma rede interna. Crie uma com: edenvirt network create NOME")
+            return 0
+        _table(
+            ["REDE", "ESTADO", "VMS"],
+            [
+                [i["name"], "ativa" if i["active"] else "parada", ", ".join(i["vms"]) or "-"]
+                for i in items
+            ],
+        )
+        return 0
+    client.call(f"network.{action}", {"name": args.net_name})
+    done = {"create": "criada", "delete": "apagada"}[action]
+    print(f"Rede interna '{args.net_name}' {done}.")
+    if action == "create":
+        print(f"Para usar: edenvirt edit NOME --internal {args.net_name}")
     return 0
 
 
@@ -408,12 +448,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--network",
         choices=NETWORK_MODES,
         default="nat",
-        help="modo de rede: nat (padrão) ou tap; bridge é obsoleto (use tap)",
+        help="modo de rede: nat (padrão), tap ou none (só rede interna); bridge é obsoleto",
     )
     p.add_argument(
         "--tap", metavar="NOME", help="tap do seu usuário (modo tap; veja 'edenvirt net')"
     )
     p.add_argument("--bridge", metavar="INTERFACE", help=argparse.SUPPRESS)
+    p.add_argument(
+        "--internal",
+        metavar="REDE",
+        help="liga uma segunda placa à rede interna REDE (só entre VMs; crie com 'network create')",
+    )
     p.add_argument("--bios", action="store_true", help="usa BIOS em vez de UEFI")
 
     p = add("edit", "altera uma VM parada (memória, CPUs, ISO, rede e disco)", cmd_edit)
@@ -425,9 +470,16 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--network",
         choices=NETWORK_MODES,
-        help="novo modo de rede: nat ou tap (bridge é obsoleto; use tap)",
+        help="novo modo de rede: nat, tap ou none (só rede interna; bridge é obsoleto)",
     )
     p.add_argument("--tap", metavar="NOME", help="tap do seu usuário (já implica --network tap)")
+    internal_group = p.add_mutually_exclusive_group()
+    internal_group.add_argument(
+        "--internal", metavar="REDE", help="liga a segunda placa à rede interna REDE"
+    )
+    internal_group.add_argument(
+        "--no-internal", action="store_true", help="remove a placa da rede interna"
+    )
     p.add_argument(
         "--disk-size",
         type=int,
@@ -458,6 +510,20 @@ def build_parser() -> argparse.ArgumentParser:
 
     add("pause", "pausa uma VM", cmd_pause)
     add("resume", "retoma uma VM pausada", cmd_resume)
+
+    p = sub.add_parser("network", help="gerencia redes internas (só entre VMs, sem root)")
+    nets = p.add_subparsers(dest="network_action", required=True, metavar="AÇÃO")
+    for action, text, needs_name in (
+        ("list", "lista as redes internas", False),
+        ("create", "cria uma rede interna", True),
+        ("delete", "apaga uma rede interna sem VMs", True),
+    ):
+        np_ = nets.add_parser(action, help=text, description=text)
+        if needs_name:
+            np_.add_argument("net_name", metavar="REDE", help="nome da rede interna")
+        else:
+            np_.add_argument("--json", action="store_true", help="saída em JSON")
+        np_.set_defaults(func=cmd_network)
 
     p = add("status", "mostra o estado de uma VM", cmd_status)
     p.add_argument("--json", action="store_true", help="saída em JSON")

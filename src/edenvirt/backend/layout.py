@@ -17,6 +17,21 @@ from ..core.errors import BackendError
 from ..core.validation import validate_name
 
 _MAX_SOCKET_PATH = 100
+NET_DIR = ".net"  # começa com ponto: nunca colide com o nome de uma VM
+
+
+def switch_dir(net_root: Path, network: str) -> Path:
+    return Path(net_root) / validate_name(network)
+
+
+def switch_sock(net_root: Path, network: str) -> Path:
+    sock = switch_dir(net_root, network) / "switch.sock"
+    if len(str(sock).encode()) > _MAX_SOCKET_PATH:
+        raise BackendError(
+            f"caminho de socket longo demais ({len(str(sock))} caracteres); "
+            "use um nome de rede mais curto ou um XDG_RUNTIME_DIR mais curto"
+        )
+    return sock
 
 
 @dataclass(frozen=True)
@@ -29,6 +44,7 @@ class VMRuntime:
     pidfile: Path
     log_file: Path
     vars_path: Path
+    net_root: Path
 
     @classmethod
     def for_vm(cls, name: str, *, runtime_root: Path, data_root: Path) -> VMRuntime:
@@ -43,6 +59,7 @@ class VMRuntime:
             pidfile=run_dir / "qemu.pid",
             log_file=run_dir / "qemu.log",
             vars_path=Path(data_root) / "vms" / name / "OVMF_VARS.fd",
+            net_root=Path(runtime_root) / NET_DIR,
         )
         for sock in (rt.qmp_sock, rt.spice_sock, rt.serial_sock):
             if len(str(sock).encode()) > _MAX_SOCKET_PATH:

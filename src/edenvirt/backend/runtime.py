@@ -21,7 +21,7 @@ from pathlib import Path
 
 from ..core.errors import BackendError, QMPError
 from ..core.models import VMConfig
-from . import disk, nettap
+from . import disk, netswitch, nettap
 from .layout import VMRuntime
 from .qemu import BackendSettings, build_command
 from .qmp import QMPClient
@@ -148,6 +148,8 @@ def start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: float
     cmd = build_command(vm, rt, settings)
     if vm.network.mode == "tap":
         nettap.check_tap(vm.network.tap, os.getuid())
+    if vm.internal is not None:
+        netswitch.ensure(rt.net_root, vm.internal.network)
     prepare(vm, rt, settings)
     log.info("iniciando VM %s", vm.name)
 

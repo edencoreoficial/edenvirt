@@ -27,7 +27,8 @@ ambiente.
 ## O que ele faz
 
 - Cria e valida configurações de VM (nome, CPU, memória, disco qcow2, ISO, rede NAT ou tap para
-  laboratório, veja [docs/rede-tap.md](docs/rede-tap.md)).
+  laboratório, veja [docs/rede-tap.md](docs/rede-tap.md)), mais uma segunda placa em rede
+  interna nomeada, só entre VMs e sem root ([docs/redes-internas.md](docs/redes-internas.md)).
 - Monta a linha de comando do QEMU com sandbox, sem shell e sem root.
 - Inicia, pausa, retoma e desliga VMs, de forma idempotente.
 - Controla o QEMU pelo QMP, em socket Unix.
@@ -143,8 +144,8 @@ qual item você quer pegar, para não duplicar esforço.
   [roteiro da 0.2.0](docs/roteiro-teste-lab-0.2.md) e relatar numa issue.
 - **Unidade systemd de usuário para o daemon:** validada no Debian 13; testar em outras
   distros ([docs/uso-cli.md](docs/uso-cli.md)).
-- **Redes nomeadas:** além de NAT e tap, redes "host-only" e "interna" criadas e escolhidas
-  pelo nome, como no VirtualBox ([docs/rede-tap.md](docs/rede-tap.md)).
+- **Rede host-only nomeada:** a rede interna (VM com VM) já existe; falta a que também enxerga o
+  host, que hoje se faz com tap ([docs/rede-tap.md](docs/rede-tap.md)).
 - **GUI em PySide6:** assistente "Nova VM" passo a passo, edição de VM existente e tela de
   configurações (a janela principal já existe na 0.3.0).
 - **Console embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.

@@ -36,6 +36,7 @@ O disco é criado na primeira vez que a VM liga, em
 | `edenvirt rename NOME NOVO_NOME` | Renomeia uma VM desligada (move a pasta e o disco). |
 | `edenvirt edit NOME [opções]` | Altera uma VM desligada (memória, CPUs, ISO, rede, aumento de disco). Veja "Editar uma VM". |
 | `edenvirt snapshot list\|create\|apply\|delete NOME [SNAPSHOT]` | Snapshots, com a VM desligada. |
+| `edenvirt network list|create|delete [REDE]` | Redes internas, só entre VMs, sem root. Veja [redes-internas.md](redes-internas.md). |
 | `edenvirt console NOME [--serial]` | Abre o console SPICE no `remote-viewer`, ou o serial no terminal. |
 | `edenvirt delete NOME [--disk] [--yes]` | Apaga a VM. O disco só é apagado com `--disk`, e pede que você digite o nome da VM (ou use `--yes`). |
 
@@ -52,6 +53,8 @@ edenvirt edit debian13 --iso ~/isos/debian-13.iso      # monta ou troca a ISO
 edenvirt edit debian13 --no-iso                        # ejeta
 edenvirt edit debian13 --network tap --tap tap-lab     # --tap sozinho já implica o modo tap
 edenvirt edit debian13 --network nat
+edenvirt edit debian13 --internal lab1                 # segunda placa em uma rede interna
+edenvirt edit debian13 --no-internal                   # remove a placa interna
 edenvirt edit debian13 --disk-size 40                  # só aumenta; pede confirmação
 edenvirt edit debian13 --undo                          # volta à configuração anterior
 ```
@@ -73,6 +76,8 @@ Regras e cuidados:
   de quando ele foi criado.
 - **Rede:** o tap é conferido na hora (precisa existir e ser seu). `--tap` só vale no modo tap.
   O modo `bridge` é recusado; use `tap`.
+- **Rede interna:** a rede precisa existir (`edenvirt network create`). `--network none` só vale
+  com uma rede interna. Veja [redes-internas.md](redes-internas.md).
 - **Sistema e firmware** não mudam por aqui: crie outra VM.
 - **Desfazer:** `--undo` restaura a configuração anterior (a edição guarda um backup). Não pode
   ser combinado com outras opções e não reduz um disco já aumentado.

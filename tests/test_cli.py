@@ -456,3 +456,28 @@ def test_delete_disk_on_never_started_vm_says_there_was_no_disk(edenvirt):
     Path(info["disk"]["path"]).parent.rmdir()
     code, out, _ = edenvirt("delete", "nunca", "--disk", "--yes")
     assert code == 0 and "Não havia disco para apagar" in out and "use --disk" not in out
+
+
+def test_network_create_list_delete_and_use(edenvirt):
+    code, out, _ = edenvirt("network", "list")
+    assert code == 0 and "Nenhuma rede interna" in out
+    code, out, _ = edenvirt("network", "create", "lab1")
+    assert code == 0 and "criada" in out
+    code, _, err = edenvirt("network", "create", "lab1")
+    assert code == 1 and "já existe" in err
+    code, _, err = edenvirt("create", "vm-x", "--disk", "5", "--internal", "fantasma")
+    assert code == 1 and "não existe" in err
+    code, _, _ = edenvirt("create", "vm-i", "--disk", "5", "--internal", "lab1")
+    assert code == 0
+    code, out, _ = edenvirt("show", "vm-i")
+    assert "Rede int.: lab1" in out
+    code, out, _ = edenvirt("network", "list")
+    assert "lab1" in out and "parada" in out and "vm-i" in out
+    code, _, err = edenvirt("network", "delete", "lab1")
+    assert code == 1 and "em uso" in err
+    code, out, _ = edenvirt("edit", "vm-i", "--no-internal")
+    assert code == 0 and "Rede interna: lab1 -> nenhuma" in out
+    code, out, _ = edenvirt("network", "delete", "lab1")
+    assert code == 0 and "apagada" in out
+    code, out, _ = edenvirt("network", "list", "--json")
+    assert json.loads(out) == []

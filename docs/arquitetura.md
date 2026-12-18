@@ -77,6 +77,10 @@ informado pelo daemon (`gui/logic.py`). O daemon continua sendo quem valida e de
 - **Apagar disco é explícito.** `delete` mantém o disco por padrão; com `--disk` só atua no
   diretório fixo da VM e recusa link simbólico.
 
+- **Redes internas por switch em espaço de usuário.** Um processo `edenvirt.backend.switch` por
+  rede, separado do daemon (reiniciar o daemon não derruba a rede), sobe com a 1ª VM e sai com a
+  última. As VMs conectam por `-netdev stream` num socket Unix 600. Sem root e sem tap; o acesso
+  ao host continua sendo o modo tap. Veja [redes-internas.md](redes-internas.md).
 - **QEMU/KVM como motor.** Reescrever um hypervisor não compensa: o KVM já está no kernel.
 - **Console no MVP:** o comando `edenvirt console` (e, depois, o botão "Mostrar" da GUI) abre
   o `remote-viewer` no socket SPICE. Console embutido na janela fica para depois da GUI.

@@ -268,3 +268,32 @@ def test_validate_rename():
         logic.validate_rename("Inválido!", "antiga", {"antiga"})
     with pytest.raises(ValidationError):
         logic.validate_rename("", "antiga", {"antiga"})
+
+
+def test_validate_new_vm_internal_network():
+    params, errors = logic.validate_new_vm(
+        name="a", os_type="linux", memory_mb=1024, cpus=1, disk_gb=5, internal="lab1"
+    )
+    assert errors == {} and params["internal"] == "lab1"
+    _, errors = logic.validate_new_vm(
+        name="a", os_type="linux", memory_mb=1024, cpus=1, disk_gb=5, internal="../x"
+    )
+    assert "internal" in errors
+    _, errors = logic.validate_new_vm(
+        name="a", os_type="linux", memory_mb=1024, cpus=1, disk_gb=5, network_mode="none"
+    )
+    assert "rede interna" in errors["internal"]
+
+
+def test_validate_edit_vm_internal_add_change_remove():
+    base = current_vm()
+    params, _ = logic.validate_edit_vm(base, **same(internal="lab1"))
+    assert params == {"internal": "lab1"}
+    with_net = {**base, "internal": {"network": "lab1", "mac": "52:54:00:00:00:01"}}
+    assert logic.validate_edit_vm(with_net, **same(internal="lab1")) == ({}, {})
+    params, _ = logic.validate_edit_vm(with_net, **same(internal="lab2"))
+    assert params == {"internal": "lab2"}
+    params, _ = logic.validate_edit_vm(with_net, **same(internal=""))
+    assert params == {"internal": None}
+    _, errors = logic.validate_edit_vm(base, **same(network_mode="none"))
+    assert "internal" in errors

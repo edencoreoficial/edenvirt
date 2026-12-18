@@ -373,47 +373,72 @@ class MainWindow(QMainWindow):
 
         self.backend.call(method, params, ok, fail, timeout=timeout)
 
+    def _fetch_choices(self, then: Callable[[list[str], list[str]], None]) -> None:
+        """Lê os taps e as redes internas do usuário (sem travar a janela) e chama `then`."""
+
+        def got_taps(result: Any) -> None:
+            self._fetch_networks([item["name"] for item in result], then)
+
+        def no_taps(_code: str, _message: str) -> None:
+            self._fetch_networks([], then)
+
+        self.backend.call("net.list", {}, got_taps, no_taps)
+
+    def _fetch_networks(
+        self, taps: list[str], then: Callable[[list[str], list[str]], None]
+    ) -> None:
+        def got(result: Any) -> None:
+            then(taps, [item["name"] for item in result])
+
+        def none(_code: str, _message: str) -> None:
+            then(taps, [])
+
+        self.backend.call("network.list", {}, got, none)
+
+    def _create_networks(self, names: list[str], then: Callable[[], None]) -> None:
+        """Cria, em sequência, as redes novas escolhidas no formulário e segue."""
+        if not names:
+            then()
+            return
+
+        def ok(_result: Any) -> None:
+            self._create_networks(names[1:], then)
+
+        def fail(_code: str, message: str) -> None:
+            self._warn(f"Não foi possível criar a rede interna '{names[0]}': {message}")
+
+        self.backend.call("network.create", {"name": names[0]}, ok, fail)
+
     def _new_vm(self) -> None:
-        """Busca os taps do usuário e só então abre o formulário (sem travar a janela)."""
+        self._fetch_choices(self._open_new_vm)
 
-        def ok(result: Any) -> None:
-            self._open_new_vm([item["name"] for item in result])
-
-        def fail(_code: str, _message: str) -> None:
-            self._open_new_vm([])
-
-        self.backend.call("net.list", {}, ok, fail)
-
-    def _open_new_vm(self, taps: list[str]) -> None:
-        dialog = NewVMDialog(self.model.names(), self, taps)
+    def _open_new_vm(self, taps: list[str], networks: list[str]) -> None:
+        dialog = NewVMDialog(self.model.names(), self, taps, None, networks)
         if dialog.exec() != NewVMDialog.DialogCode.Accepted:
             return
         params = dialog.params()
         name = params["name"]
-        self._run(name, "vm.create", params, f"VM '{name}' criada.")
+        self._create_networks(
+            dialog.new_networks(),
+            lambda: self._run(name, "vm.create", params, f"VM '{name}' criada."),
+        )
 
     def _edit_vm(self) -> None:
-        """Lê a VM e os taps e só então abre o formulário (sem travar a janela)."""
+        """Lê a VM, os taps e as redes e só então abre o formulário (sem travar a janela)."""
         name = self._current
         if not name:
             return
 
         def got_info(info: dict[str, Any]) -> None:
-            def got_taps(result: Any) -> None:
-                self._open_edit_vm(info, [item["name"] for item in result])
-
-            def no_taps(_code: str, _message: str) -> None:
-                self._open_edit_vm(info, [])
-
-            self.backend.call("net.list", {}, got_taps, no_taps)
+            self._fetch_choices(lambda taps, networks: self._open_edit_vm(info, taps, networks))
 
         def fail(_code: str, message: str) -> None:
             self._warn(f"Não foi possível ler a VM: {message}")
 
         self.backend.call("vm.get", {"name": name}, got_info, fail)
 
-    def _open_edit_vm(self, info: dict[str, Any], taps: list[str]) -> None:
-        dialog = EditVMDialog(info, self, taps)
+    def _open_edit_vm(self, info: dict[str, Any], taps: list[str], networks: list[str]) -> None:
+        dialog = EditVMDialog(info, self, taps, networks)
         if dialog.exec() != EditVMDialog.DialogCode.Accepted:
             return
         changes = dialog.params()
@@ -423,7 +448,12 @@ class MainWindow(QMainWindow):
             disk_grow_question(name, info["disk"]["size_gb"], new_size)
         ):
             return
-        self._run(name, "vm.update", {"name": name, **changes}, f"VM '{name}' atualizada.")
+        self._create_networks(
+            dialog.new_networks(),
+            lambda: self._run(
+                name, "vm.update", {"name": name, **changes}, f"VM '{name}' atualizada."
+            ),
+        )
 
     def _rename_vm(self) -> None:
         name = self._current
