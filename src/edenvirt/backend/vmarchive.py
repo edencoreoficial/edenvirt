@@ -265,7 +265,7 @@ def export_vm(
         raise ValidationError(f"destino inválido: {target}")
     if target.exists() and not overwrite:
         raise ValidationError(
-            f"{target} já existe; escolha outro nome ou use a opção de sobrescrever"
+            f"{target} já existe; escolha outro nome (na CLI, --force sobrescreve)"
         )
     work = Path(tempfile.mkdtemp(prefix=".evm-export-", dir=parent))
     os.chmod(work, 0o700)

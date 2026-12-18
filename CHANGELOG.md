@@ -3,9 +3,12 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.10.0] - 2026-12-17
 
 Exportar e importar VMs (arquivo `.evm`) e sugestão de recursos limitada pelo computador.
+Testado em VM de lab Debian 13 com KVM real, seguindo `docs/roteiro-teste-lab-0.10.md`:
+exportar com snapshot, recusas, importar com nome em uso e com outro nome, VM importada ligando,
+arquivos hostis recusados sem rastro e botões da GUI.
 
 ### Adicionado
 - `edenvirt export NOME ARQUIVO.evm [--force]` e `edenvirt import ARQUIVO.evm [--name NOME]`. O
@@ -19,6 +22,7 @@ Exportar e importar VMs (arquivo `.evm`) e sugestão de recursos limitada pelo c
 - Nova função `suggested_resources` na lógica da GUI.
 
 ### Alterado
+- A mensagem de destino existente na exportação cita `--force` na CLI.
 - O assistente "Nova VM" limita a memória sugerida a 50% da memória do computador e as CPUs ao
   total do computador, em vez de sugerir valores que o lab não comporta.
 

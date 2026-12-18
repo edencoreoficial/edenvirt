@@ -20,7 +20,7 @@ edenvirt --version
 shellcheck install.sh scripts/*.sh scripts/edenvirt-net
 ```
 
-Esperado: `edenvirt 0.10.0.dev0`, testes verdes, ruff e shellcheck sem saída.
+Esperado: `edenvirt 0.10.0`, testes verdes, ruff e shellcheck sem saída.
 
 ## 2. Exportar e importar pela CLI
 
