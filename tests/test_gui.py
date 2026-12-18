@@ -770,3 +770,25 @@ def test_serial_refuses_socket_outside_runtime(harness, svc, monkeypatch):
     wait_until(lambda: bool(h.warnings))
     assert "fora do diretório" in h.warnings[0]
     assert h.window._serial_windows == {}
+
+
+def test_cancel_wizard_creates_nothing(harness, svc, monkeypatch):
+    import edenvirt.gui.main_window as mw
+
+    class Cancelled(NewVMWizard):
+        def exec(self):
+            self.name_page.name.setText("cancelada")
+            self.network_page.advanced.setChecked(True)
+            self.network_page._new_networks.append("rede-cancelada")
+            self.network_page.internal.addItem("rede-cancelada", "rede-cancelada")
+            self.network_page.internal.setCurrentIndex(1)
+            self.reject()
+            return self.result()
+
+    monkeypatch.setattr(mw, "NewVMWizard", Cancelled)
+    h = harness().open()
+    trigger(h.window, "new")
+    settle(h.window)
+    assert "cancelada" not in names_in_table(h.window)
+    assert svc.service.handle("network.list", {}) == []
+    assert h.warnings == []

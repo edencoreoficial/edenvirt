@@ -8,7 +8,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.8.0** publicada (console serial dentro da GUI, com teclado direto). O projeto, antes chamado edenvm-manager, passou a se chamar
+Versão **0.9.0** publicada (assistente "Nova VM" passo a passo, com sugestões por tipo de sistema). O projeto, antes chamado edenvm-manager, passou a se chamar
 **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e `edenvirt-net`. Quem usa a
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 

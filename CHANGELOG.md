@@ -3,9 +3,11 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.9.0] - 2026-12-17
 
-Alvo 0.9.0: assistente "Nova VM".
+Assistente "Nova VM". Testado em VM de lab Debian 13 com KVM real, seguindo
+`docs/roteiro-teste-lab-0.9.md`: caminho feliz com a VM ligando ao criar, nome inválido, avisos
+de memória sem bloquear, rede interna nova criada junto com a VM e cancelamento sem criar nada.
 
 ### Adicionado
 - GUI: **Nova VM** vira um assistente de cinco passos (tipo de sistema, nome e ISO, recursos,
@@ -19,6 +21,10 @@ Alvo 0.9.0: assistente "Nova VM".
 
 ### Alterado
 - **Editar** continua sendo o formulário único; o formulário de criação só é usado por ele.
+
+### Corrigido
+- Teste do console serial deixava a conexão aberta ao fechar o socket do servidor falso;
+  passou a usar `shutdown`.
 
 ### Segurança
 - As sugestões são só preenchimento: cada passo valida com as regras do formulário e o daemon
