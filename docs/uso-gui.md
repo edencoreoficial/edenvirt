@@ -100,7 +100,9 @@ você digita direto nela, sem terminal e sem `Ctrl+]`. Serve para VM sem tela gr
 Linux com `console=ttyS0`), para o shell do firmware UEFI e para ver o boot.
 
 - **Teclado:** letras, setas, `Tab`, `Esc`, `Home`/`End`, `PageUp`/`PageDown`, `Delete`, `F1` a
-  `F4` e `Ctrl`+letra (por exemplo `Ctrl+C`) vão para a VM.
+  `F4` e `Ctrl`+letra (por exemplo `Ctrl+C`) vão para a VM. O shell do firmware UEFI não
+  entende a tecla `Delete` pela serial (ele mostra `[3~`); use `Backspace` nele. Num Linux
+  convidado com `console=ttyS0`, `Delete` funciona normalmente.
 - **Copiar e colar:** botão direito (**Copiar** e **Colar**) ou `Ctrl+Shift+C` e
   `Ctrl+Shift+V`. O texto colado vira digitação (quebra de linha vira `Enter`), então não
   embaralha como ao colar num terminal.

@@ -3,15 +3,15 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.8.0] - 2026-12-17
 
-Alvo 0.8.0: console serial na GUI.
+Console serial na GUI. Testada em VM de lab Debian 13 com KVM real, seguindo `docs/roteiro-teste-lab-0.8.md`: UEFI Shell legível, teclado, copiar e colar, aviso de console em uso e VM desligada com a janela aberta.
 
 ### Adicionado
 - GUI: botão **Console serial** (com a VM ligada) abre uma janela com emulador de terminal
   (80x25, histórico de 2000 linhas), teclado direto, copiar e colar, sem terminal externo e sem
   `Ctrl+]`. Fechar a janela só desconecta; a VM segue ligada.
-- Dependência da GUI: `pyte` (extra `gui`; `./install.sh --gui` instala).
+- Dependência da GUI: `pyte` (também no extra `dev`, usado pelos testes) (extra `gui`; `./install.sh --gui` instala).
 - Documentação: seção "Console serial" em `docs/uso-gui.md` e dois itens em
   `docs/solucao-de-problemas.md`; roteiro `docs/roteiro-teste-lab-0.8.md`.
 

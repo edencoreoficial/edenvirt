@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "edenvirt"
-version = "0.8.0.dev0"
+version = "0.8.0"
 description = "Gerenciador de máquinas virtuais da EdenCore sobre QEMU/KVM"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -19,7 +19,7 @@ edenvirt-gui = "edenvirt.gui.app:main"
 
 [project.optional-dependencies]
 gui = ["PySide6-Essentials>=6.6", "pyte>=0.8.2"]
-dev = ["pytest", "ruff"]
+dev = ["pytest", "ruff", "pyte>=0.8.2"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
