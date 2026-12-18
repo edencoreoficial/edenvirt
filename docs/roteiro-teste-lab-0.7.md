@@ -6,9 +6,12 @@ e que tudo o que é perigoso é recusado. Passos 1 a 8 rodam no terminal SSH; o 
 funciona no terminal XFCE dentro da sessão `mstsc` (túnel: `ssh -L 3390:localhost:3389
 edencore@192.168.20.204` no PowerShell, mantido aberto, e `mstsc` em `localhost:3390`).
 
-As VMs deste roteiro não precisam de sistema instalado: o firmware UEFI tenta obter DHCP pela
-rede ao iniciar, e o script de escuta mostra esses quadros. Isso prova que cada placa interna
-chega ao switch e que o switch entrega o tráfego.
+As VMs deste roteiro não precisam de sistema instalado: o firmware UEFI tem `ifconfig` e `ping`,
+usados pelo console serial (`edenvirt console NOME --serial`, saída com `Ctrl+]`). Regras do UEFI
+Shell: rode `connect -r` antes de `ifconfig -l` (os drivers de rede só ficam prontos depois);
+`ifconfig -s INTERFACE static IP MASCARA GATEWAY` exige um gateway (`0.0.0.0` é recusado, use
+`10.10.0.254`); a configuração some quando a VM reinicia; **digite** os comandos, não cole texto
+no console (o shell tenta executar cada linha). Use um console por vez.
 
 ## 1. Atualizar e rodar os testes
 
@@ -58,33 +61,46 @@ Esperado: "a rede interna 'fantasma' não existe" (com o comando para criar); "s
 a VM precisa de uma rede interna"; `delete` recusa ("em uso pelas VMs: net-a, net-b"); nenhuma
 VM `net-c` criada.
 
-## 4. Ligar as duas VMs e escutar a rede
-
-Terminal A (fica escutando por 90 s):
-
-```bash
-python3 ~/edenvirt/scripts/lab_sniff_internal.py lab1 90
-```
-
-Se aparecer "sem switch ativo", é normal antes de ligar a primeira VM: ligue a `net-a` primeiro
-(terminal B) e repita o comando do terminal A em seguida.
-
-Terminal B:
+## 4. Ligar as duas VMs e fazer ping pela rede interna
 
 ```bash
 edenvirt start net-a
 edenvirt network list
+ls -ld $XDG_RUNTIME_DIR/edenvirt/.net/lab1
 ls -l $XDG_RUNTIME_DIR/edenvirt/.net/lab1/
 pgrep -af "edenvirt.backend.switch"
 edenvirt start net-b
 ```
 
-Esperado: depois do `start net-a`, `network list` mostra `lab1` **ativa**; o socket
-`switch.sock` tem modo `srw-------` e a pasta é `drwx------`; existe um processo
-`python -m edenvirt.backend.switch --socket .../lab1/switch.sock`. No terminal A aparecem linhas
-`origem ... destino ff:ff:ff:ff:ff:ff tipo 0x...` com o MAC da placa interna de **cada** VM (compare
-com `edenvirt show net-a` e `show net-b`) e, no fim, `2 origens`. O sniffer recebe porque
-broadcast vai a todos os clientes do switch.
+Esperado: `lab1` **ativa** depois do `start net-a`; pasta `drwx------`, socket `srw-------`; um
+processo `python -m edenvirt.backend.switch --socket .../lab1/switch.sock`.
+
+Console da `net-b` (só tem a placa interna, então é `eth0`, MAC igual ao do `show net-b`):
+
+```bash
+edenvirt console net-b --serial
+```
+
+No `Shell>`: `connect -r`, depois `ifconfig -l` (confira o MAC) e
+
+```text
+ifconfig -s eth0 static 10.10.0.2 255.255.255.0 10.10.0.254
+```
+
+Saia com `Ctrl+]` e abra o console da `net-a`, onde a placa interna é a `eth1` (a `eth0` é o NAT):
+
+```bash
+edenvirt console net-a --serial
+```
+
+```text
+connect -r
+ifconfig -s eth1 static 10.10.0.1 255.255.255.0 10.10.0.254
+ping 10.10.0.2
+```
+
+Esperado: respostas do `10.10.0.2` e `0% packet loss`. O ping sai da placa interna da `net-a`,
+passa pelo switch e volta da `net-b`, que não tem nenhuma outra rede.
 
 ## 5. Isolamento entre redes
 
@@ -92,25 +108,29 @@ broadcast vai a todos os clientes do switch.
 edenvirt network create lab2
 edenvirt create net-d --memory 512 --cpus 1 --disk 2 --network none --internal lab2
 edenvirt start net-d
-python3 ~/edenvirt/scripts/lab_sniff_internal.py lab2 40
 pgrep -af "edenvirt.backend.switch"
+edenvirt console net-d --serial
 ```
 
-Esperado: o sniffer da `lab2` mostra só o MAC da `net-d` (nenhum MAC de `net-a` ou `net-b`); há
-dois processos switch, um por rede.
+No `Shell>` da `net-d`: `connect -r`, `ifconfig -s eth0 static 10.10.0.3 255.255.255.0 10.10.0.254`
+e `ping 10.10.0.2`.
+
+Esperado: dois processos switch (um por rede) e o `ping` **sem resposta** (timeout), mesmo com IPs
+na mesma faixa.
 
 ## 6. Reiniciar o daemon não derruba a rede
+
+Com `net-a` e `net-b` ligadas (e já configuradas no passo 4):
 
 ```bash
 systemctl --user restart edenvirtd
 edenvirt list
 edenvirt network list
 pgrep -af "edenvirt.backend.switch"
-python3 ~/edenvirt/scripts/lab_sniff_internal.py lab1 15
 ```
 
-Esperado: as VMs seguem `running`, as redes seguem ativas com os mesmos processos, e o sniffer
-ainda conecta.
+Esperado: as VMs seguem `ligada`, `lab1` segue ativa e o PID do switch é o mesmo de antes. No
+console da `net-a`, `ping 10.10.0.2` continua respondendo.
 
 ## 7. O switch some sozinho
 
@@ -147,7 +167,7 @@ Esperado: a 1ª edição mostra `Rede interna: lab1 -> lab2`; a repetida diz "na
 `delete lab2` é recusado (apague a `net-d` antes, ou tire a rede dela).
 
 ```bash
-edenvirt delete net-d
+edenvirt delete net-d --disk --yes
 edenvirt network delete lab2
 edenvirt network list
 ```
@@ -184,12 +204,14 @@ edenvirt network list
 edenvirt list
 ```
 
-Esperado: tudo vazio e `ls ~/.config/edenvirt/networks/` sem arquivos.
+Esperado: tudo vazio, `ls ~/.local/share/edenvirt/vms/` e `ls ~/.config/edenvirt/networks/` sem
+arquivos (apagar uma VM sem `--disk` deixa a pasta de dados).
 
 ## Checklist de segurança da 0.7.0
 
 - [ ] Nenhum passo exigiu root
 - [ ] Socket do switch `600` e pasta `700` (passo 4)
+- [ ] Ping entre as duas VMs pela rede interna (passo 4)
 - [ ] Redes diferentes não se enxergam (passo 5)
 - [ ] Reiniciar o daemon não derruba VMs nem rede (passo 6)
 - [ ] O switch sai sozinho e remove o socket (passo 7)

@@ -5,7 +5,12 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Alvo 0.7.0: redes internas nomeadas (VM com VM, sem root).
+## [0.7.0] - 2026-12-17
+
+Redes internas nomeadas (VM com VM, sem root). Testada em VM de lab Debian 13 com KVM real, CLI e
+GUI (sessão XFCE por `xrdp`), seguindo `docs/roteiro-teste-lab-0.7.md`: ping entre duas VMs pela
+rede interna (uma delas sem NAT), isolamento entre redes, daemon reiniciado com as VMs ligadas e
+switch encerrando sozinho.
 
 ### Adicionado
 - **Redes internas nomeadas**: `edenvirt network create|list|delete`. As VMs de uma rede conversam
@@ -17,6 +22,7 @@ Alvo 0.7.0: redes internas nomeadas (VM com VM, sem root).
 - API: `network.list`, `network.create`, `network.delete`; `internal` em `vm.create` e `vm.update`.
 - GUI: campo **Rede interna** em Nova VM e Editar, com botão **Nova...**.
 - Documentação: `docs/redes-internas.md` e `docs/roteiro-teste-lab-0.7.md`.
+- `docs/roteiro-teste-lab-0.7.md` ensina o teste de ping pelo UEFI Shell (`ifconfig` e `ping`).
 
 ### Segurança
 - Nada roda como root e nenhum tap é criado. O socket do switch é `600` em pasta `700` do
