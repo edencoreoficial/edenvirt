@@ -38,7 +38,7 @@ from PySide6.QtWidgets import (
 from .. import __version__
 from ..core.errors import EdenVirtError
 from .backend import Backend
-from .dialogs import DeleteDialog, EditVMDialog, NewVMDialog
+from .dialogs import DeleteDialog, EditVMDialog
 from .logic import (
     available_actions,
     daemon_summary,
@@ -54,6 +54,7 @@ from .logic import (
 )
 from .models import VMListModel
 from .serial_console import SerialConsoleWindow
+from .wizard import NewVMWizard
 
 REFRESH_MS = 3000
 STOP_TIMEOUT = 30.0
@@ -419,14 +420,22 @@ class MainWindow(QMainWindow):
         self._fetch_choices(self._open_new_vm)
 
     def _open_new_vm(self, taps: list[str], networks: list[str]) -> None:
-        dialog = NewVMDialog(self.model.names(), self, taps, None, networks)
-        if dialog.exec() != NewVMDialog.DialogCode.Accepted:
+        wizard = NewVMWizard(self.model.names(), self, taps, networks)
+        if wizard.exec() != NewVMWizard.DialogCode.Accepted:
             return
-        params = dialog.params()
+        params = wizard.params()
         name = params["name"]
+        start_after = wizard.start_after()
+
+        def created() -> None:
+            if start_after:
+                self._run(name, "vm.start", {"name": name}, f"VM '{name}' iniciada.")
+
         self._create_networks(
-            dialog.new_networks(),
-            lambda: self._run(name, "vm.create", params, f"VM '{name}' criada."),
+            wizard.new_networks(),
+            lambda: self._run(
+                name, "vm.create", params, f"VM '{name}' criada.", on_success=created
+            ),
         )
 
     def _edit_vm(self) -> None:

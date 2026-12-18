@@ -22,6 +22,7 @@ from edenvirt.gui import logic  # noqa: E402
 from edenvirt.gui.backend import Backend  # noqa: E402
 from edenvirt.gui.dialogs import DeleteDialog, NewVMDialog  # noqa: E402
 from edenvirt.gui.main_window import MainWindow  # noqa: E402
+from edenvirt.gui.wizard import NewVMWizard  # noqa: E402
 
 
 @pytest.fixture(scope="session")
@@ -456,13 +457,13 @@ def test_new_vm_dialog_params_refuses_invalid(qapp):
 def test_create_vm_through_window(harness, svc, monkeypatch):
     import edenvirt.gui.main_window as mw
 
-    class Prefilled(NewVMDialog):
+    class Prefilled(NewVMWizard):
         def exec(self):
-            self.name.setText("criada-gui")
-            self.memory.setValue(512)
+            self.name_page.name.setText("criada-gui")
+            self.resources_page.memory.setValue(512)
             return self.DialogCode.Accepted
 
-    monkeypatch.setattr(mw, "NewVMDialog", Prefilled)
+    monkeypatch.setattr(mw, "NewVMWizard", Prefilled)
     h = harness().open()
     trigger(h.window, "new")
     wait_until(lambda: names_in_table(h.window) == ["criada-gui"])

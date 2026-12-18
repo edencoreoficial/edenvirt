@@ -3,6 +3,27 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Alvo 0.9.0: assistente "Nova VM".
+
+### Adicionado
+- GUI: **Nova VM** vira um assistente de cinco passos (tipo de sistema, nome e ISO, recursos,
+  rede, resumo). Sugestões de memória, CPUs e disco por tipo: Linux servidor, Linux com área de
+  trabalho, Windows e Outro. Tudo editável; opção de ligar a VM logo depois de criar.
+- GUI: o assistente mostra memória e CPUs do computador e avisa (sem bloquear) quando a VM pede
+  mais de 75% da memória ou mais CPUs do que existem.
+- Rede no assistente: NAT por padrão; tap, rede interna e BIOS em "Opções avançadas".
+- Documentação: seção "Nova VM" reescrita em `docs/uso-gui.md`; roteiro
+  `docs/roteiro-teste-lab-0.9.md`.
+
+### Alterado
+- **Editar** continua sendo o formulário único; o formulário de criação só é usado por ele.
+
+### Segurança
+- As sugestões são só preenchimento: cada passo valida com as regras do formulário e o daemon
+  valida de novo ao criar. Nada novo roda como root.
+
 ## [0.8.0] - 2026-12-17
 
 Console serial na GUI. Testada em VM de lab Debian 13 com KVM real, seguindo `docs/roteiro-teste-lab-0.8.md`: UEFI Shell legível, teclado, copiar e colar, aviso de console em uso e VM desligada com a janela aberta.

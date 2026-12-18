@@ -16,6 +16,7 @@ import os
 import re
 import shutil
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -50,6 +51,88 @@ _ACTIONS_BY_STATE: dict[str, frozenset[str]] = {
 }
 
 _SAFE_SOCKET_PATH = re.compile(r"^/[A-Za-z0-9_./-]+$")
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Sugestão do assistente "Nova VM" para um tipo de sistema. Tudo continua editável."""
+
+    key: str
+    label: str
+    os_type: str
+    memory_mb: int
+    cpus: int
+    disk_gb: int
+    description: str
+
+
+PROFILES: tuple[Profile, ...] = (
+    Profile(
+        "linux-server",
+        "Linux servidor (Debian/Ubuntu)",
+        "linux",
+        2048,
+        2,
+        20,
+        "Instalação em modo texto ou mínima, sem área de trabalho. Bom para laboratório de redes.",
+    ),
+    Profile(
+        "linux-desktop",
+        "Linux com área de trabalho",
+        "linux",
+        4096,
+        2,
+        40,
+        "Debian, Ubuntu ou derivados com ambiente gráfico. Pede mais memória e disco.",
+    ),
+    Profile(
+        "windows",
+        "Windows",
+        "windows",
+        4096,
+        2,
+        64,
+        "Windows 10 e similares. O EdenVirt ainda não tem TPM virtual: o Windows 11 não instala.",
+    ),
+    Profile(
+        "other",
+        "Outro / genérico",
+        "other",
+        1024,
+        1,
+        10,
+        "BSD, firewalls, roteadores virtuais e o que não se encaixa acima. Valores mínimos.",
+    ),
+)
+PROFILE_BY_KEY = {p.key: p for p in PROFILES}
+DEFAULT_PROFILE = "linux-server"
+HOST_MEMORY_WARN_RATIO = 0.75
+
+
+def host_resources() -> tuple[int, int]:
+    """(memória total em MB, CPUs) do computador. (0, 0) se não der para saber."""
+    try:
+        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // (1024 * 1024)
+    except (ValueError, OSError, AttributeError):
+        memory = 0
+    return int(memory), os.cpu_count() or 0
+
+
+def resource_warnings(memory_mb: int, cpus: int, host_memory_mb: int, host_cpus: int) -> list[str]:
+    """Avisos (não bloqueiam) quando a VM pede mais do que o computador tem."""
+    warnings: list[str] = []
+    if host_memory_mb > 0:
+        if memory_mb > host_memory_mb:
+            warnings.append(
+                f"Memória acima do total do computador ({host_memory_mb} MB): a VM não vai ligar."
+            )
+        elif memory_mb > host_memory_mb * HOST_MEMORY_WARN_RATIO:
+            warnings.append(
+                f"Memória acima de 75% do computador ({host_memory_mb} MB): ele pode ficar lento."
+            )
+    if host_cpus > 0 and cpus > host_cpus:
+        warnings.append(f"Mais CPUs do que o computador tem ({host_cpus}): a VM ficará mais lenta.")
+    return warnings
 
 
 def state_label(state: str) -> str:

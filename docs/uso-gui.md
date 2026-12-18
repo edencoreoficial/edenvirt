@@ -57,16 +57,30 @@ Durante uma operação em andamento, as ações daquela VM ficam desativadas at�
 
 ## Nova VM
 
-O formulário valida enquanto você digita e só libera **Criar** quando tudo está correto: nome
-(1 a 32 caracteres entre a-z, 0-9, `-` e `_`), memória, CPUs, disco, ISO existente (opcional),
-firmware UEFI ou BIOS, e rede NAT ou "Rede de laboratório (tap)" (escolha um dos seus taps na
-lista; veja [rede-tap.md](rede-tap.md) para criá-los), mais a **Rede interna** opcional (segunda
-placa, só entre VMs; **Nova...** cria a rede na hora; veja [redes-internas.md](redes-internas.md)). A validação
-repete a do daemon, que confere tudo de novo ao receber o pedido.
+**Nova VM** abre um assistente em cinco passos. **Avançar** só liga quando o passo está válido, e
+dá para voltar a qualquer momento sem perder o que você digitou.
+
+1. **Tipo de sistema:** Linux servidor (Debian/Ubuntu), Linux com área de trabalho, Windows ou
+   Outro. Isso só define sugestões para o passo 3. O Windows ainda não tem TPM virtual, então o
+   Windows 11 não instala; Windows 10 e similares funcionam.
+2. **Nome e instalador:** nome de 1 a 32 caracteres entre a-z, 0-9, `-` e `_`, e ISO opcional
+   (dá para escolher depois em **Editar**).
+3. **Recursos:** memória, CPUs e disco já preenchidos pelo tipo (servidor 2 GB, 2 CPUs, 20 GB;
+   área de trabalho 4 GB, 2 CPUs, 40 GB; Windows 4 GB, 2 CPUs, 64 GB; outro 1 GB, 1 CPU, 10 GB).
+   Tudo é editável. O assistente mostra quanto o seu computador tem e avisa, sem bloquear, se a
+   memória passa de 75% dele ou se há mais CPUs do que ele tem.
+4. **Rede:** NAT por padrão, que dá internet à VM sem root. **Opções avançadas** libera a rede
+   de laboratório (tap; veja [rede-tap.md](rede-tap.md)), a **Rede interna** opcional (segunda
+   placa, só entre VMs; **Nova...** cria a rede na hora; veja
+   [redes-internas.md](redes-internas.md)) e o firmware BIOS. Fechar as opções volta ao padrão.
+5. **Resumo:** mostra tudo antes de **Criar**, com a opção de ligar a VM logo depois. O disco só
+   é criado na primeira vez que a VM liga.
+
+A validação é a mesma do daemon, que confere tudo de novo ao receber o pedido.
 
 ## Editar
 
-Com a VM parada, **Editar** abre o mesmo formulário da Nova VM, preenchido com a configuração
+Com a VM parada, **Editar** abre um formulário único (não o assistente), preenchido com a configuração
 atual. Nome, sistema e firmware ficam travados (só mudam recriando a VM). Dá para alterar
 memória, CPUs, ISO (apague o campo para ejetar), rede e disco. **Salvar** só liga quando algo
 mudou e tudo está válido.
