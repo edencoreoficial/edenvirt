@@ -93,6 +93,29 @@ Ponteiro do mouse: enquanto a VM está no shell UEFI ou num sistema sem o driver
 release pointer", e `Shift+F12` solta o mouse. Com o sistema instalado e o driver do tablet ativo
 (a VM já tem um `usb-tablet`), o ponteiro passa a entrar e sair da janela sem captura.
 
+## Console serial
+
+Com a VM ligada, **Console serial** abre uma janela da própria GUI ligada à porta serial da VM:
+você digita direto nela, sem terminal e sem `Ctrl+]`. Serve para VM sem tela gráfica (servidor
+Linux com `console=ttyS0`), para o shell do firmware UEFI e para ver o boot.
+
+- **Teclado:** letras, setas, `Tab`, `Esc`, `Home`/`End`, `PageUp`/`PageDown`, `Delete`, `F1` a
+  `F4` e `Ctrl`+letra (por exemplo `Ctrl+C`) vão para a VM.
+- **Copiar e colar:** botão direito (**Copiar** e **Colar**) ou `Ctrl+Shift+C` e
+  `Ctrl+Shift+V`. O texto colado vira digitação (quebra de linha vira `Enter`), então não
+  embaralha como ao colar num terminal.
+- **Histórico:** a janela guarda as últimas 2000 linhas e dá para rolar com a barra ou o mouse.
+- **Fechar a janela** só desconecta; a VM continua ligada. Se a VM desligar, a janela avisa
+  "Desconectado".
+- **Um cliente por vez:** o QEMU aceita uma conexão serial por vez. Se
+  `edenvirt console NOME --serial` estiver aberto em outro terminal, a janela mostra "Sem resposta
+  do console"; feche o outro e abra de novo.
+- Uma VM sem sistema instalado mostra o menu do firmware UEFI. Um Linux só escreve na serial se
+  estiver configurado para isso (`console=ttyS0,115200` no kernel).
+
+A janela emula um terminal de 80 colunas por 25 linhas, sem cores. Por segurança, a GUI só
+conecta se o socket estiver dentro do diretório de runtime do seu usuário.
+
 ## Desligar e Forçar desligamento
 
 **Desligar** envia o pedido ACPI e espera até 30 segundos. Se o sistema da VM ignorar, a GUI avisa

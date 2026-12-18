@@ -45,7 +45,7 @@ STATE_LABELS = {
 # (o daemon só aceita as duas com a VM parada). Estado "error" ou desconhecido não libera nada.
 _ACTIONS_BY_STATE: dict[str, frozenset[str]] = {
     "stopped": frozenset({"start", "edit", "rename", "delete", "snapshots"}),
-    "running": frozenset({"stop", "force", "pause", "show"}),
+    "running": frozenset({"stop", "force", "pause", "show", "serial"}),
     "paused": frozenset({"resume", "force"}),
 }
 
@@ -288,6 +288,17 @@ def spice_uri(socket_path: str) -> str:
     if os.path.commonpath([real, base]) != base:
         raise EdenVirtError("o socket SPICE está fora do diretório de runtime; recusando")
     return f"spice+unix://{socket_path}"
+
+
+def serial_socket_path(socket_path: str) -> str:
+    """Caminho do socket serial para a GUI. Recusa caminho fora do runtime do usuário."""
+    if not _SAFE_SOCKET_PATH.fullmatch(socket_path):
+        raise EdenVirtError("caminho do socket serial com caractere inesperado; recusando")
+    real = os.path.realpath(socket_path)
+    base = os.path.realpath(paths.runtime_dir())
+    if os.path.commonpath([real, base]) != base:
+        raise EdenVirtError("o socket serial está fora do diretório de runtime; recusando")
+    return socket_path
 
 
 def viewer_command(socket_path: str) -> list[str]:

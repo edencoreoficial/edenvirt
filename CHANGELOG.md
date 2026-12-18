@@ -5,6 +5,23 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
+Alvo 0.8.0: console serial na GUI.
+
+### Adicionado
+- GUI: botão **Console serial** (com a VM ligada) abre uma janela com emulador de terminal
+  (80x25, histórico de 2000 linhas), teclado direto, copiar e colar, sem terminal externo e sem
+  `Ctrl+]`. Fechar a janela só desconecta; a VM segue ligada.
+- Dependência da GUI: `pyte` (extra `gui`; `./install.sh --gui` instala).
+- Documentação: seção "Console serial" em `docs/uso-gui.md` e dois itens em
+  `docs/solucao-de-problemas.md`; roteiro `docs/roteiro-teste-lab-0.8.md`.
+
+### Segurança
+- A GUI só conecta ao socket serial se ele estiver dentro do diretório de runtime do usuário
+  (mesma regra do SPICE).
+- A saída da VM é tratada como não confiável: só vira texto numa grade fixa, com histórico
+  limitado; sequências desconhecidas são ignoradas.
+- Texto colado perde caracteres de controle. Nada novo roda como root.
+
 ## [0.7.0] - 2026-12-17
 
 Redes internas nomeadas (VM com VM, sem root). Testada em VM de lab Debian 13 com KVM real, CLI e

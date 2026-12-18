@@ -107,6 +107,8 @@ atualiza a configuração. O MAC, os snapshots e os demais campos continuam igua
 - **Serial:** `edenvirt console NOME --serial` usa o `socat` no próprio terminal. Para sair,
   aperte `Ctrl+]`. Só mostra algo se o sistema da VM escrever na porta serial (uma VM sem
   sistema instalado mostra o menu do firmware UEFI).
+- **Na GUI**, o botão **Console serial** faz o mesmo sem terminal e sem `Ctrl+]`
+  ([uso-gui.md](uso-gui.md)).
 - **Outra tecla de saída:** em alguns teclados e terminais (por exemplo ABNT2 no Windows
   Terminal) o `Ctrl+]` não chega à VM. Escolha outra com `--escape`:
   `edenvirt console NOME --serial --escape 'ctrl-\'`. Aceita `ctrl-]`, `ctrl-\`, `ctrl-^`,

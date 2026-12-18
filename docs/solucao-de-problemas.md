@@ -205,6 +205,23 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
   `edenvirt console NOME --serial` (precisa do `socat`).
 - **Prevenção:** o `install.sh` instala o `virt-viewer`.
 
+## Console serial da GUI sem resposta
+
+- **Sintoma:** a janela do **Console serial** diz "Sem resposta do console" ou "Desconectado".
+- **Causa raiz:** o QEMU aceita um cliente serial por vez; `edenvirt console NOME --serial` (ou
+  outra janela) pode estar conectado. A VM também pode simplesmente não escrever na serial
+  (Linux sem `console=ttyS0`), ou ter desligado.
+- **Ação corretiva:** feche o outro console (`Ctrl+]` no terminal), feche e abra a janela de
+  novo. Para um Linux, acrescente `console=ttyS0,115200` à linha do kernel.
+- **Prevenção:** use só um console serial por VM.
+
+## A GUI avisa que falta o pacote pyte
+
+- **Sintoma:** "o console serial da GUI precisa do pacote pyte".
+- **Causa raiz:** a GUI foi instalada antes da 0.8.0 e o `pyte` não estava no ambiente virtual.
+- **Ação corretiva:** `./install.sh --gui` de novo e reabra a GUI.
+- **Prevenção:** depois de um `git pull`, rode o `install.sh` (veja [uso-gui.md](uso-gui.md)).
+
 ## Ctrl+] não sai do console serial
 
 - **Sintoma:** `edenvirt console NOME --serial` não encerra ao apertar `Ctrl+]`.

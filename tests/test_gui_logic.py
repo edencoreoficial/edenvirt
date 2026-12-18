@@ -12,7 +12,7 @@ from edenvirt.gui import logic
     ("state", "expected"),
     [
         ("stopped", {"start", "edit", "rename", "delete", "snapshots"}),
-        ("running", {"stop", "force", "pause", "show"}),
+        ("running", {"stop", "force", "pause", "show", "serial"}),
         ("paused", {"resume", "force"}),
         ("error", set()),
         ("unknown", set()),
@@ -297,3 +297,20 @@ def test_validate_edit_vm_internal_add_change_remove():
     assert params == {"internal": None}
     _, errors = logic.validate_edit_vm(base, **same(network_mode="none"))
     assert "internal" in errors
+
+
+def test_serial_socket_path_ok_and_refusals(runtime, tmp_path):
+    path = str(runtime / "vm1" / "serial.sock")
+    assert logic.serial_socket_path(path) == path
+    for bad in ("relativo/serial.sock", "/tmp/a b/serial.sock", ""):
+        with pytest.raises(EdenVirtError):
+            logic.serial_socket_path(bad)
+    with pytest.raises(EdenVirtError, match="fora do diretório"):
+        logic.serial_socket_path(str(tmp_path / "alheio" / "serial.sock"))
+
+
+def test_serial_action_only_while_running():
+    assert "serial" in logic.available_actions("running")
+    for state in ("stopped", "paused", "error", "unknown"):
+        assert "serial" not in logic.available_actions(state)
+    assert logic.available_actions("running", busy=True) == frozenset()

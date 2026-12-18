@@ -46,12 +46,14 @@ from .logic import (
     describe_vm,
     disk_grow_question,
     format_created,
+    serial_socket_path,
     stop_error_hint,
     validate_rename,
     validate_snapshot,
     viewer_command,
 )
 from .models import VMListModel
+from .serial_console import SerialConsoleWindow
 
 REFRESH_MS = 3000
 STOP_TIMEOUT = 30.0
@@ -82,6 +84,7 @@ class MainWindow(QMainWindow):
         self.backend = backend
         self._launcher = launcher
         self._viewers: list[Any] = []
+        self._serial_windows: dict[str, SerialConsoleWindow] = {}
         self._busy: set[str] = set()
         self._current: str | None = None
         self._current_state: str | None = None
@@ -147,6 +150,7 @@ class MainWindow(QMainWindow):
         self._add_action(toolbar, "resume", "Retomar", self._resume_vm)
         toolbar.addSeparator()
         self._add_action(toolbar, "show", "Mostrar", self._show_vm)
+        self._add_action(toolbar, "serial", "Console serial", self._serial_vm)
         self._add_action(toolbar, "edit", "Editar", self._edit_vm)
         self._add_action(toolbar, "rename", "Renomear", self._rename_vm)
         self._add_action(toolbar, "delete", "Apagar", self._delete_vm)
@@ -181,6 +185,8 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event: QCloseEvent) -> None:  # noqa: N802 - nome do Qt
         self.timer.stop()
+        for window in list(self._serial_windows.values()):
+            window.close()
         self.backend.shutdown()
         super().closeEvent(event)
 
@@ -550,6 +556,30 @@ class MainWindow(QMainWindow):
             if proc is not None:
                 self._viewers.append(proc)
             self.statusBar().showMessage(f"Console de '{name}' aberto.", 6000)
+
+        self.backend.call("vm.console", {"name": name}, ok, lambda _c, m: self._warn(m))
+
+    def _serial_vm(self) -> None:
+        name = self._current
+        if not name:
+            return
+        existing = self._serial_windows.get(name)
+        if existing is not None:
+            existing.raise_()
+            existing.activateWindow()
+            return
+
+        def ok(info: dict[str, str]) -> None:
+            try:
+                path = serial_socket_path(info["serial"])
+                window = SerialConsoleWindow(name, path, self)
+            except (EdenVirtError, OSError) as exc:
+                self._warn(str(exc))
+                return
+            self._serial_windows[name] = window
+            window.closed.connect(lambda n: self._serial_windows.pop(n, None))
+            window.show()
+            self.statusBar().showMessage(f"Console serial de '{name}' aberto.", 6000)
 
         self.backend.call("vm.console", {"name": name}, ok, lambda _c, m: self._warn(m))
 

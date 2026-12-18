@@ -169,6 +169,7 @@ def test_start_pause_resume_stop_cycle(harness, svc):
             "force",
             "pause",
             "show",
+            "serial",
         },
     )
 
@@ -740,3 +741,31 @@ def test_edit_dialog_shows_and_removes_internal(qapp):
     assert dialog.internal.currentData() == "lab1" and dialog.params() == {}
     dialog.internal.setCurrentIndex(0)
     assert dialog.params() == {"internal": None}
+
+
+def test_serial_button_opens_one_window_per_vm(harness, svc, monkeypatch):
+    create_vm_with_disk(svc, "vm1")
+    monkeypatch.setattr(logic.paths, "runtime_dir", lambda: svc.run_root / "r")
+    h = harness().open()
+    h.select("vm1")
+    trigger(h.window, "start")
+    wait_until(lambda: h.window.model.state_of("vm1") == "running")
+    trigger(h.window, "serial")
+    wait_until(lambda: "vm1" in h.window._serial_windows)
+    first = h.window._serial_windows["vm1"]
+    h.window._serial_vm()  # segundo clique: traz a mesma janela para a frente
+    assert h.window._serial_windows["vm1"] is first
+    first.close()
+    assert "vm1" not in h.window._serial_windows
+
+
+def test_serial_refuses_socket_outside_runtime(harness, svc, monkeypatch):
+    create_vm_with_disk(svc, "vm1")
+    monkeypatch.setattr(logic.paths, "runtime_dir", lambda: svc.run_root / "r")
+    h = harness({"vm.console": lambda _p: {"spice": "x", "serial": "/tmp/alheio/serial.sock"}})
+    h.open()
+    h.select("vm1")
+    h.window._serial_vm()
+    wait_until(lambda: bool(h.warnings))
+    assert "fora do diretório" in h.warnings[0]
+    assert h.window._serial_windows == {}
