@@ -21,9 +21,9 @@ def qapp():
     return QApplication.instance() or QApplication([])
 
 
-def make(qapp, names=(), taps=None, networks=None, host=(16384, 8)):
+def make(qapp, names=(), taps=None, networks=None, host=(16384, 8), hostonly=None):
     wiz.host_resources = lambda: host  # fixa o computador para o teste não depender do lab
-    wizard = NewVMWizard(set(names), None, taps, networks)
+    wizard = NewVMWizard(set(names), None, taps, networks, hostonly)
     wizard.restart()
     return wizard
 
@@ -227,3 +227,39 @@ def test_suggestions_shrink_on_a_small_computer(qapp):
     assert r.warnings.text() == "" and next_enabled(wizard)
     r.memory.setValue(4096)  # o usuário pode subir: aparece o aviso
     assert "não vai ligar" in r.warnings.text()
+
+
+def test_hostonly_network_choice_and_summary(qapp):
+    wizard = make(qapp, hostonly=["lab", "dev"])
+    go_next(wizard)
+    wizard.name_page.name.setText("ho")
+    go_next(wizard)
+    go_next(wizard)
+    page = wizard.network_page
+    page.advanced.setChecked(True)
+    assert not page.hostonly.isEnabled()
+    page.network.setCurrentIndex(page.network.findData("hostonly"))
+    assert page.hostonly.isEnabled() and next_enabled(wizard)
+    page.hostonly.setCurrentIndex(page.hostonly.findData("dev"))
+    params = wizard.params()
+    assert params["network_mode"] == "hostonly" and params["hostonly"] == "dev"
+    go_next(wizard)
+    assert (
+        "host-only" in wizard.summary_page.text.text()
+        and "(dev)" in wizard.summary_page.text.text()
+    )
+    wizard.back()
+    page.advanced.setChecked(False)  # fechar volta ao padrão
+    assert wizard.params()["network_mode"] == "nat" and "hostonly" not in wizard.params()
+
+
+def test_hostonly_without_networks_explains_how_to_create(qapp):
+    wizard = make(qapp)
+    go_next(wizard)
+    wizard.name_page.name.setText("ho")
+    go_next(wizard)
+    go_next(wizard)
+    page = wizard.network_page
+    page.advanced.setChecked(True)
+    page.network.setCurrentIndex(page.network.findData("hostonly"))
+    assert not next_enabled(wizard) and "hostonly create" in page.message.text()

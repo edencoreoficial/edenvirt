@@ -123,9 +123,8 @@ def cmd_show(client: Client, args: argparse.Namespace) -> int:
     print(f"Firmware:  {'UEFI' if info['uefi'] else 'BIOS'}")
     print(f"Disco:     {info['disk']['path']} ({info['disk']['size_gb']} GB)")
     print(f"ISO:       {info.get('iso', '-')}")
-    rede = net["mode"] + (
-        f" ({net.get('tap') or net['bridge']})" if net.get("tap") or net.get("bridge") else ""
-    )
+    extra = net.get("tap") or net.get("bridge") or net.get("hostonly")
+    rede = net["mode"] + (f" ({extra})" if extra else "")
     if net["mode"] == "none":
         rede = "nenhuma"
         print(f"Rede:      {rede}")
@@ -153,6 +152,10 @@ def cmd_create(client: Client, args: argparse.Namespace) -> int:
         params["bridge"] = args.bridge
     if args.tap:
         params["tap"] = args.tap
+    if args.hostonly:
+        params["hostonly"] = args.hostonly
+        if args.network == "nat":
+            params["network_mode"] = "hostonly"
     if args.internal:
         params["internal"] = args.internal
     info = client.call("vm.create", params)
@@ -217,6 +220,8 @@ def cmd_edit(client: Client, args: argparse.Namespace) -> int:
         params["network_mode"] = args.network
     if args.tap:
         params["tap"] = args.tap
+    if args.hostonly:
+        params["hostonly"] = args.hostonly
     if args.internal:
         params["internal"] = args.internal
     if args.no_internal:
@@ -273,6 +278,8 @@ def cmd_network(client: Client, args: argparse.Namespace) -> int:
 
 
 def cmd_net(client: Client, args: argparse.Namespace) -> int:
+    if args.hostonly:
+        return _cmd_net_hostonly(client, args)
     items = client.call("net.list")
     if args.json:
         _print_json(items)
@@ -284,6 +291,24 @@ def cmd_net(client: Client, args: argparse.Namespace) -> int:
         )
         return 0
     _table(["TAP", "BRIDGE"], [[item["name"], item["bridge"] or "-"] for item in items])
+    return 0
+
+
+def _cmd_net_hostonly(client: Client, args: argparse.Namespace) -> int:
+    items = client.call("net.hostonly")
+    if args.json:
+        _print_json(items)
+        return 0
+    if not items:
+        print(
+            "Nenhuma rede host-only sua encontrada. "
+            "Crie uma com: sudo edenvirt-net hostonly create NOME (veja docs/rede-hostonly.md)"
+        )
+        return 0
+    _table(
+        ["REDE", "TAPS", "LIVRES"],
+        [[i["name"], str(i["taps"]), str(i["free"])] for i in items],
+    )
     return 0
 
 
@@ -481,10 +506,18 @@ def build_parser() -> argparse.ArgumentParser:
         "--network",
         choices=NETWORK_MODES,
         default="nat",
-        help="modo de rede: nat (padrão), tap ou none (só rede interna); bridge é obsoleto",
+        help=(
+            "modo de rede: nat (padrão), tap, hostonly (rede só com o computador) ou none "
+            "(só rede interna); bridge é obsoleto"
+        ),
     )
     p.add_argument(
         "--tap", metavar="NOME", help="tap do seu usuário (modo tap; veja 'edenvirt net')"
+    )
+    p.add_argument(
+        "--hostonly",
+        metavar="REDE",
+        help="rede host-only (já implica --network hostonly; veja 'edenvirt net --hostonly')",
     )
     p.add_argument("--bridge", metavar="INTERFACE", help=argparse.SUPPRESS)
     p.add_argument(
@@ -503,9 +536,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--network",
         choices=NETWORK_MODES,
-        help="novo modo de rede: nat, tap ou none (só rede interna; bridge é obsoleto)",
+        help="novo modo de rede: nat, tap, hostonly ou none (só rede interna; bridge é obsoleto)",
     )
     p.add_argument("--tap", metavar="NOME", help="tap do seu usuário (já implica --network tap)")
+    p.add_argument(
+        "--hostonly", metavar="REDE", help="rede host-only (já implica --network hostonly)"
+    )
     internal_group = p.add_mutually_exclusive_group()
     internal_group.add_argument(
         "--internal", metavar="REDE", help="liga a segunda placa à rede interna REDE"
@@ -524,6 +560,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--json", action="store_true", help="saída em JSON")
 
     p = add("net", "lista os taps do seu usuário (rede em modo tap)", cmd_net, vm=False)
+    p.add_argument("--hostonly", action="store_true", help="lista as redes host-only")
     p.add_argument("--json", action="store_true", help="saída em JSON")
 
     p = add("rename", "renomeia uma VM parada (move a pasta e o disco)", cmd_rename)

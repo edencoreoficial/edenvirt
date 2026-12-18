@@ -12,15 +12,17 @@ Segurança por Design
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import os
 import shutil
 import subprocess
+import threading
 import time
 from pathlib import Path
 
 from ..core.errors import BackendError, QMPError
-from ..core.models import VMConfig
+from ..core.models import NetworkConfig, VMConfig
 from . import disk, netswitch, nettap
 from .layout import VMRuntime
 from .qemu import BackendSettings, build_command
@@ -34,6 +36,9 @@ _LOG_TAIL_CHARS = 500
 # Processos iniciados por este processo Python. Guardados só para recolher o
 # código de saída (evita zumbis); o QEMU não depende deles para continuar vivo.
 _children: list[subprocess.Popen[bytes]] = []
+
+# Escolher um tap livre e o QEMU abri-lo precisam acontecer sem outra VM no meio.
+_HOSTONLY_LOCK = threading.Lock()
 
 
 def _reap() -> None:
@@ -134,6 +139,23 @@ def _wait_qmp(rt: VMRuntime, proc: subprocess.Popen[bytes], timeout: float) -> N
 
 def start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: float = 15.0) -> bool:
     """Inicia a VM. Idempotente: retorna False se ela já estava ligada."""
+    if vm.network.mode != "hostonly":
+        return _start(vm, rt, settings, wait=wait)
+    _reap()
+    if is_running(rt):
+        return False
+    # Rede host-only: a configuração guarda só o nome da rede. O tap livre é escolhido agora
+    # e a VM sobe como no modo tap, com o mesmo sandbox.
+    with _HOSTONLY_LOCK:
+        tap = nettap.pick_hostonly_tap(vm.network.hostonly, os.getuid())
+        log.info("VM %s usa o tap %s da rede host-only %s", vm.name, tap, vm.network.hostonly)
+        launch = dataclasses.replace(
+            vm, network=NetworkConfig(mode="tap", mac=vm.network.mac, tap=tap)
+        )
+        return _start(launch, rt, settings, wait=wait)
+
+
+def _start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: float) -> bool:
     _reap()
     if is_running(rt):
         return False

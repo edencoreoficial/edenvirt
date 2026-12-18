@@ -197,13 +197,21 @@ class _ResourcesPage(QWizardPage):
 
 
 class _NetworkPage(QWizardPage):
-    def __init__(self, wizard: NewVMWizard, taps: list[str], networks: list[str]) -> None:
+    def __init__(
+        self,
+        wizard: NewVMWizard,
+        taps: list[str],
+        networks: list[str],
+        hostonly: list[str],
+    ) -> None:
         super().__init__()
         self._wizard = wizard
         self._new_networks: list[str] = []
         self.setTitle("Rede")
         self.setSubTitle("NAT dá internet à VM sem configurar nada e sem root. Serve à maioria.")
-        self.advanced = QCheckBox("Opções avançadas (rede de laboratório, rede interna, BIOS)")
+        self.advanced = QCheckBox(
+            "Opções avançadas (rede só com o computador, laboratório, rede interna, BIOS)"
+        )
         self.network = QComboBox()
         for key in NETWORK_LABELS:
             self.network.addItem(NETWORK_LABELS[key], key)
@@ -215,6 +223,16 @@ class _NetworkPage(QWizardPage):
             "tap do seu usuário" if taps else "nenhum tap: rode 'sudo edenvirt-net setup'"
         )
         self.tap.setEnabled(False)
+        self.hostonly = QComboBox()
+        if hostonly:
+            for net_name in hostonly:
+                self.hostonly.addItem(net_name, net_name)
+        else:
+            self.hostonly.addItem("nenhuma: rode 'sudo edenvirt-net hostonly create NOME'", "")
+        self.hostonly.setToolTip(
+            "VM e computador conversam; sem internet e sem acesso às outras máquinas da LAN."
+        )
+        self.hostonly.setEnabled(False)
         self.internal = QComboBox()
         self.internal.addItem("Nenhuma", "")
         for net_name in networks:
@@ -233,6 +251,7 @@ class _NetworkPage(QWizardPage):
         form = QFormLayout(self.box)
         form.addRow("Rede", self.network)
         form.addRow("Tap", self.tap)
+        form.addRow("Rede host-only", self.hostonly)
         form.addRow("Rede interna", internal_row)
         form.addRow("Firmware", self.firmware)
         self.box.setVisible(False)
@@ -248,6 +267,7 @@ class _NetworkPage(QWizardPage):
         self.advanced.toggled.connect(self._toggle)
         self.network.currentIndexChanged.connect(self._on_network)
         self.tap.lineEdit().textChanged.connect(self._changed)
+        self.hostonly.currentIndexChanged.connect(self._changed)
         self.internal.currentIndexChanged.connect(self._changed)
 
     def _toggle(self, on: bool) -> None:
@@ -260,6 +280,7 @@ class _NetworkPage(QWizardPage):
 
     def _on_network(self) -> None:
         self.tap.setEnabled(self.network.currentData() == "tap")
+        self.hostonly.setEnabled(self.network.currentData() == "hostonly")
         self._changed()
 
     def _new_internal(self) -> None:
@@ -283,7 +304,9 @@ class _NetworkPage(QWizardPage):
 
     def _errors(self) -> dict[str, str]:
         _params, errors = self._wizard.validate()
-        return {k: v for k, v in errors.items() if k in ("network_mode", "tap", "internal")}
+        return {
+            k: v for k, v in errors.items() if k in ("network_mode", "tap", "hostonly", "internal")
+        }
 
     def _changed(self) -> None:
         _show(self.message, list(self._errors().values()), _ERROR_STYLE)
@@ -316,8 +339,8 @@ class _SummaryPage(QWizardPage):
             return
         profile = PROFILE_BY_KEY[self._wizard.profile_key()]
         net = NETWORK_LABELS[params["network_mode"]]
-        if params.get("tap"):
-            net += f" ({params['tap']})"
+        if params.get("tap") or params.get("hostonly"):
+            net += f" ({params.get('tap') or params['hostonly']})"
         lines = [
             f"Nome: {params['name']}",
             f"Tipo: {profile.label}",
@@ -345,6 +368,7 @@ class NewVMWizard(QWizard):
         parent: QWidget | None = None,
         taps: list[str] | None = None,
         networks: list[str] | None = None,
+        hostonly: list[str] | None = None,
     ) -> None:
         super().__init__(parent)
         self._existing = frozenset(existing_names)
@@ -354,7 +378,7 @@ class NewVMWizard(QWizard):
         self.profile_page = _ProfilePage()
         self.name_page = _NamePage(self)
         self.resources_page = _ResourcesPage(self)
-        self.network_page = _NetworkPage(self, taps or [], networks or [])
+        self.network_page = _NetworkPage(self, taps or [], networks or [], hostonly or [])
         self.summary_page = _SummaryPage(self)
         for page in (
             self.profile_page,
@@ -386,6 +410,7 @@ class NewVMWizard(QWizard):
             network_mode=net.network.currentData(),
             tap=net.tap.currentText(),
             internal=net.internal.currentData() or "",
+            hostonly=net.hostonly.currentData() or "",
             existing_names=self._existing,
         )
 

@@ -1,4 +1,5 @@
 import json
+import os
 import threading
 from pathlib import Path
 
@@ -679,3 +680,46 @@ def test_rename_keeps_internal(svc):
     call(svc, "vm.rename", name="vm1", new_name="vm2")
     assert call(svc, "vm.get", name="vm2")["internal"]["network"] == "lab1"
     assert call(svc, "network.list")[0]["vms"] == ["vm2"]
+
+
+def make_hostonly_sysfs(root, name, taps, uid, busy=()):
+    bridge = root / f"ho-{name}"
+    (bridge / "bridge").mkdir(parents=True)
+    for tap in taps:
+        d = root / tap
+        d.mkdir()
+        (d / "tun_flags").write_text("0x1002\n")
+        (d / "owner").write_text(f"{uid}\n")
+        (d / "master").symlink_to(f"../ho-{name}")
+        (d / "carrier").write_text("1\n" if tap in busy else "0\n")
+
+
+def test_hostonly_create_update_and_listing(svc, monkeypatch, tmp_path):
+    monkeypatch.setattr(nettap, "SYSFS_NET", tmp_path)
+    make_hostonly_sysfs(
+        tmp_path, "lab", ["ht-lab-01", "ht-lab-02"], os.getuid(), busy={"ht-lab-01"}
+    )
+    assert call(svc, "net.hostonly") == [{"name": "lab", "bridge": "ho-lab", "taps": 2, "free": 1}]
+    base = {"os_type": "linux", "memory_mb": 1024, "cpus": 1, "disk_gb": 5}
+    info = call(svc, "vm.create", name="vm-ho", network_mode="hostonly", hostonly="lab", **base)
+    assert info["network"]["mode"] == "hostonly" and info["network"]["hostonly"] == "lab"
+    assert "tap" not in info["network"]
+    with pytest.raises(BackendError, match="não existe.*hostonly create"):
+        call(svc, "vm.create", name="vm-x", network_mode="hostonly", hostonly="outra", **base)
+    with pytest.raises(ValidationError, match="host-only"):
+        call(svc, "vm.create", name="vm-y", network_mode="hostonly", hostonly="", **base)
+    create_vm_with_disk(svc, "vm1")
+    done = call(svc, "vm.update", name="vm1", hostonly="lab")  # --hostonly implica o modo
+    assert done["changes"]["network"] == ["nat", "hostonly (lab)"]
+    again = call(svc, "vm.update", name="vm1", hostonly="lab")
+    assert again["changed"] is False
+    back = call(svc, "vm.update", name="vm1", network_mode="nat")
+    assert back["network"]["mode"] == "nat" and "hostonly" not in back["network"]
+    with pytest.raises(ValidationError, match="não os dois"):
+        call(svc, "vm.update", name="vm1", hostonly="lab", tap="tap-a")
+    with pytest.raises(ValidationError, match="--hostonly"):
+        call(svc, "vm.update", name="vm1", network_mode="nat", hostonly="lab")
+    with pytest.raises(ValidationError, match="informe a rede"):
+        call(svc, "vm.update", name="vm1", network_mode="hostonly")
+    with pytest.raises(BackendError, match="não existe"):
+        call(svc, "vm.update", name="vm1", hostonly="fantasma")

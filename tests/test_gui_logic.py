@@ -253,6 +253,39 @@ def test_validate_edit_vm_network():
     assert logic.validate_edit_vm(legacy, **same(network_mode="bridge")) == ({}, {})
 
 
+def test_validate_new_vm_hostonly():
+    params, errors = logic.validate_new_vm(**good(network_mode="hostonly", hostonly=" lab "))
+    assert errors == {} and params["hostonly"] == "lab" and params["network_mode"] == "hostonly"
+    _, errors = logic.validate_new_vm(**good(network_mode="hostonly", hostonly=""))
+    assert "hostonly create" in errors["hostonly"]
+    _, errors = logic.validate_new_vm(**good(network_mode="hostonly", hostonly="Lab Grande"))
+    assert "host-only" in errors["hostonly"]
+    params, _ = logic.validate_new_vm(**good(hostonly="lab"))  # ignorado fora do modo hostonly
+    assert "hostonly" not in params
+
+
+def test_validate_edit_vm_hostonly():
+    params, errors = logic.validate_edit_vm(
+        current_vm(), **same(network_mode="hostonly", hostonly="lab")
+    )
+    assert errors == {} and params == {"network_mode": "hostonly", "hostonly": "lab"}
+    on_ho = current_vm(network={"mode": "hostonly", "hostonly": "lab", "mac": "m"})
+    assert logic.validate_edit_vm(on_ho, **same(network_mode="hostonly", hostonly="lab")) == (
+        {},
+        {},
+    )
+    changed = logic.validate_edit_vm(on_ho, **same(network_mode="hostonly", hostonly="dev"))[0]
+    assert changed == {"network_mode": "hostonly", "hostonly": "dev"}
+    _, errors = logic.validate_edit_vm(current_vm(), **same(network_mode="hostonly", hostonly=""))
+    assert "hostonly create" in errors["hostonly"]
+
+
+def test_describe_vm_shows_the_host_only_network():
+    info = current_vm(network={"mode": "hostonly", "hostonly": "lab", "mac": "52:54:00:00:00:01"})
+    info.setdefault("state", "stopped")
+    assert "hostonly (lab)" in logic.describe_vm(info)
+
+
 def test_disk_grow_question_names_the_sizes():
     text = logic.disk_grow_question("vm-1", 20, 40)
     assert "'vm-1'" in text and "20 GB" in text and "40 GB" in text and "reduzir" in text

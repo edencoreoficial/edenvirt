@@ -118,3 +118,22 @@ def test_internal_nic_roundtrip_and_validation():
         "d", "linux", 1024, 1, 5, data_root=Path("/tmp/x"), network_mode="none", internal="lab1"
     )
     assert none_ok.network.mode == "none"
+
+
+def test_hostonly_network_rules():
+    from edenvirt.core.models import NetworkConfig
+
+    net = NetworkConfig(mode="hostonly", hostonly="lab-1")
+    assert net.to_dict() == {"mode": "hostonly", "mac": net.mac, "hostonly": "lab-1"}
+    assert NetworkConfig.from_dict(net.to_dict()) == net
+    with pytest.raises(ValidationError, match="obrigatório"):
+        NetworkConfig(mode="hostonly")
+    with pytest.raises(ValidationError, match="não valem"):
+        NetworkConfig(mode="hostonly", hostonly="lab", tap="tap-a")
+    with pytest.raises(ValidationError, match="exigem o modo"):
+        NetworkConfig(mode="nat", hostonly="lab")
+    with pytest.raises(ValidationError, match="só pode ser usado no modo hostonly"):
+        NetworkConfig(mode="tap", tap="tap-a", hostonly="lab")
+    for bad in ("Lab", "../x", "muito-longo-demais", "a b"):
+        with pytest.raises(ValidationError, match="host-only"):
+            NetworkConfig(mode="hostonly", hostonly=bad)

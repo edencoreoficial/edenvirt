@@ -25,8 +25,17 @@
 #   edenvirt-net add-tap [--user USUARIO] [--bridge BR] --tap TAP
 #   edenvirt-net list
 #   edenvirt-net remove --tap TAP | --bridge BR
+#   edenvirt-net hostonly create NOME [--user USUARIO] [--ip CIDR] [--taps N]
+#   edenvirt-net hostonly delete NOME
+#   edenvirt-net hostonly list
 #   edenvirt-net apply            recria o que está no net.conf (usado no boot)
 #   Opções globais: --dry-run (só mostra os comandos), -h/--help.
+#
+# Redes host-only: `hostonly create NOME` cria a bridge `ho-NOME` (isolada, sem placa física,
+# sem NAT e sem ip_forward), dá um IP ao computador nela e deixa uma reserva de taps
+# `ht-NOME-NN` do usuário. O edenvirt escolhe um tap livre ao ligar cada VM. As VMs alcançam
+# qualquer serviço do computador que escute em todas as interfaces (0.0.0.0); este script
+# não mexe em firewall. Tudo fica registrado no net.conf como as demais bridges e taps.
 #
 # Idempotente: pode ser executado quantas vezes quiser.
 
@@ -41,6 +50,9 @@ readonly IFACE_RE='^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$'
 readonly USER_RE='^[a-z_][a-z0-9_-]{0,31}$'
 readonly CIDR_RE='^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})/([0-9]{1,2})$'
 readonly MIN_UID=1000
+readonly HOSTONLY_RE='^[a-z0-9][a-z0-9-]{0,7}$'
+readonly DEFAULT_HOSTONLY_TAPS=8
+readonly MAX_HOSTONLY_TAPS=16
 
 DRY_RUN=0
 CONF="${DEFAULT_CONF}"
@@ -58,12 +70,20 @@ Uso:
   ${PROG} add-tap [--user USUARIO] [--bridge BR] --tap TAP
   ${PROG} list
   ${PROG} remove --tap TAP | --bridge BR
+  ${PROG} hostonly create NOME [--user USUARIO] [--ip CIDR] [--taps N]
+  ${PROG} hostonly delete NOME
+  ${PROG} hostonly list
   ${PROG} apply
 Opções globais: --dry-run (só mostra os comandos), -h/--help
 
 setup cria a bridge de laboratório (isolada, sem placa física) e um tap do seu usuário.
 Padrões: bridge ${DEFAULT_BRIDGE}, tap ${DEFAULT_TAP}, usuário = quem rodou o sudo.
 Depois, como usuário comum: edenvirt net
+
+hostonly cria uma rede só entre o computador e as VMs (bridge ho-NOME, sem internet, sem NAT).
+NOME tem 1 a 8 caracteres (a-z, 0-9, '-'). Padrões: IP 10.99.N.1/24 (primeiro N livre) e
+${DEFAULT_HOSTONLY_TAPS} taps (máximo ${MAX_HOSTONLY_TAPS}). Depois, como usuário comum:
+edenvirt create NOME_DA_VM --hostonly NOME
 EOF
 }
 
@@ -274,10 +294,10 @@ default_user() {
 
 parse_opts() {
   # Preenche OPT_USER, OPT_BRIDGE, OPT_TAP e OPT_IP.
-  OPT_USER="" OPT_BRIDGE="" OPT_TAP="" OPT_IP=""
+  OPT_USER="" OPT_BRIDGE="" OPT_TAP="" OPT_IP="" OPT_TAPS=""
   while (($#)); do
     case "$1" in
-      --user | --bridge | --tap | --ip)
+      --user | --bridge | --tap | --ip | --taps)
         (($# >= 2)) || die "a opção $1 precisa de um valor"
         [[ -n "$2" ]] || die "a opção $1 não aceita valor vazio"
         case "$1" in
@@ -285,6 +305,7 @@ parse_opts() {
           --bridge) OPT_BRIDGE="$2" ;;
           --tap) OPT_TAP="$2" ;;
           --ip) OPT_IP="$2" ;;
+          --taps) OPT_TAPS="$2" ;;
         esac
         shift 2
         ;;
@@ -389,6 +410,129 @@ cmd_remove() {
   fi
 }
 
+# ---- redes host-only ----------------------------------------------------------
+tap_busy() {
+  # Um QEMU com o tap aberto deixa o carrier em 1. Interface baixa não tem carrier legível.
+  [[ "$(cat "/sys/class/net/$1/carrier" 2>/dev/null || true)" == "1" ]]
+}
+
+hostonly_free_cidr() {
+  # Primeiro 10.99.N.1/24 que nenhuma bridge registrada usa.
+  local n entry
+  for ((n = 0; n <= 255; n++)); do
+    local used=0
+    for entry in "${BRIDGES[@]}"; do
+      [[ "${entry#* }" == "10.99.${n}."* ]] && used=1
+    done
+    ((used)) || {
+      printf '10.99.%d.1/24\n' "${n}"
+      return 0
+    }
+  done
+  die "não há sub-rede 10.99.N.0/24 livre; informe uma com --ip"
+}
+
+hostonly_tap_name() { printf 'ht-%s-%02d\n' "$1" "$2"; }
+
+cmd_hostonly_create() {
+  local name="${1:-}"
+  shift || true
+  [[ -n "${name}" ]] || die "informe o nome da rede: ${PROG} hostonly create NOME"
+  [[ "${name}" =~ ${HOSTONLY_RE} ]] || die "nome inválido: use 1 a 8 caracteres entre a-z, 0-9 e '-'"
+  parse_opts "$@"
+  local user="${OPT_USER:-}" cidr="${OPT_IP:-}" count="${OPT_TAPS:-${DEFAULT_HOSTONLY_TAPS}}"
+  local bridge="ho-${name}" i tap entry current=""
+  [[ -n "${user}" ]] || user="$(default_user)"
+  check_user "${user}"
+  [[ "${count}" =~ ^[0-9]{1,2}$ ]] || die "--taps deve estar entre 1 e ${MAX_HOSTONLY_TAPS}"
+  count=$((10#${count}))
+  ((count >= 1 && count <= MAX_HOSTONLY_TAPS)) || die "--taps deve estar entre 1 e ${MAX_HOSTONLY_TAPS}"
+  if [[ -n "${cidr}" ]]; then
+    valid_cidr "${cidr}" || die "CIDR inválido: '${cidr}' (exemplo: 10.99.0.1/24)"
+  fi
+  require_root
+  load_conf
+  refuse_foreign bridge "${bridge}"
+  if has_bridge "${bridge}"; then
+    for entry in "${BRIDGES[@]}"; do
+      [[ "${entry%% *}" == "${bridge}" ]] && current="${entry#* }"
+    done
+    if [[ -n "${cidr}" && "${cidr}" != "${current}" ]]; then
+      die "a rede '${name}' já existe com o IP ${current}; apague (hostonly delete) e crie de novo"
+    fi
+  else
+    [[ -n "${cidr}" ]] || cidr="$(hostonly_free_cidr)"
+    BRIDGES+=("${bridge} ${cidr}")
+  fi
+  for ((i = 1; i <= count; i++)); do
+    tap="$(hostonly_tap_name "${name}" "${i}")"
+    refuse_foreign tap "${tap}"
+    has_tap "${tap}" || TAPS+=("${tap} ${user} ${bridge}")
+  done
+  save_conf
+  apply_all
+  enable_unit
+  log "rede host-only '${name}' pronta: bridge '${bridge}', ${count} taps do usuário '${user}'."
+  log "Conferir: edenvirt net --hostonly"
+  log "Usar: edenvirt create NOME_DA_VM --hostonly ${name}"
+}
+
+cmd_hostonly_delete() {
+  local name="${1:-}" bridge entry tap_entry tap
+  [[ -n "${name}" ]] || die "informe o nome da rede: ${PROG} hostonly delete NOME"
+  [[ "${name}" =~ ${HOSTONLY_RE} ]] || die "nome inválido: '${name}'"
+  bridge="ho-${name}"
+  require_root
+  load_conf
+  has_bridge "${bridge}" || die "a rede host-only '${name}' não foi criada pelo ${PROG}"
+  local doomed=()
+  for tap_entry in "${TAPS[@]}"; do
+    [[ "${tap_entry##* }" == "${bridge}" ]] && doomed+=("${tap_entry%% *}")
+  done
+  for tap in "${doomed[@]}"; do
+    ((DRY_RUN)) || ! tap_busy "${tap}" || die "o tap '${tap}' está em uso por uma VM ligada; desligue-a antes"
+  done
+  for tap in "${doomed[@]}"; do
+    iface_exists "${tap}" && run ip tuntap del dev "${tap}" mode tap
+    drop_tap "${tap}"
+  done
+  iface_exists "${bridge}" && run ip link delete dev "${bridge}" type bridge
+  drop_bridge "${bridge}"
+  save_conf
+  log "rede host-only '${name}' removida (${#doomed[@]} taps)."
+}
+
+cmd_hostonly_list() {
+  load_conf
+  local entry name cidr state tap_entry count free any=0
+  for entry in "${BRIDGES[@]}"; do
+    read -r name cidr <<<"${entry}"
+    [[ "${name}" == ho-* ]] || continue
+    any=1
+    state="ausente"
+    iface_exists "${name}" && state="ativa"
+    count=0 free=0
+    for tap_entry in "${TAPS[@]}"; do
+      [[ "${tap_entry##* }" == "${name}" ]] || continue
+      count=$((count + 1))
+      tap_busy "${tap_entry%% *}" || free=$((free + 1))
+    done
+    printf 'rede %-9s ip %-18s taps %2d livres %2d %s\n' "${name#ho-}" "${cidr}" "${count}" "${free}" "${state}"
+  done
+  ((any)) || log "nenhuma rede host-only. Rode: sudo ${PROG} hostonly create NOME"
+}
+
+cmd_hostonly() {
+  local action="${1:-}"
+  shift || true
+  case "${action}" in
+    create) cmd_hostonly_create "$@" ;;
+    delete) cmd_hostonly_delete "$@" ;;
+    list) cmd_hostonly_list ;;
+    *) die "use: ${PROG} hostonly create|delete|list" ;;
+  esac
+}
+
 cmd_apply() {
   require_root
   load_conf
@@ -442,6 +586,7 @@ main() {
     add-tap) cmd_add_tap "${args[@]:1}" ;;
     list) cmd_list ;;
     remove) cmd_remove "${args[@]:1}" ;;
+    hostonly) cmd_hostonly "${args[@]:1}" ;;
     apply) cmd_apply ;;
     *) die "comando desconhecido: ${cmd}. Use --help" ;;
   esac

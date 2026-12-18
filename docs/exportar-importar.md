@@ -17,7 +17,9 @@ Funciona na CLI (`edenvirt export` e `edenvirt import`) e na GUI (botões **Expo
 - **Estado de uma VM ligada.** A VM precisa estar desligada.
 - **ISO** (o instalador): escolha de novo, em **Editar**.
 - **MAC e tap.** A importação gera MAC novo, para duas cópias não brigarem na mesma rede. Um tap
-  é do computador de origem, então a VM importada volta para NAT.
+  é do computador de origem, então a VM importada volta para NAT. Uma VM em rede host-only leva
+  o nome da rede: se ela existir no computador de destino, a VM a usa; se não, volta para NAT com
+  o aviso do comando para criá-la (`sudo edenvirt-net hostonly create NOME`).
 
 ## Exportar
 
@@ -66,8 +68,8 @@ inspeciona o conteúdo do sistema dentro do disco.
   seu computador é recusado.
 - Tudo é extraído numa pasta temporária; se algo falhar, nada fica na pasta das VMs.
 
-## Formato (versão 1)
+## Formato (versão 1 e 2)
 
 Um tar sem compressão com três itens, nesta ordem: `manifest.toml`, `disk.qcow2` (opcional) e
-`OVMF_VARS.fd` (opcional). O manifesto traz `format = "edenvirt-vm"` e `version = 1`. Uma versão
+`OVMF_VARS.fd` (opcional). O manifesto traz `format = "edenvirt-vm"` e `version = 1`; a versão 2 só é usada quando a VM está em rede host-only (campo `network.hostonly`), e o EdenVirt lê as duas. Uma versão
 maior que a suportada é recusada com a orientação de atualizar o EdenVirt.

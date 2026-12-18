@@ -5,6 +5,10 @@ Segurança por Design
   O tap é criado uma vez pelo administrador com `sudo edenvirt-net setup`, e o
   QEMU apenas o abre (sem helper e sem root), mantendo o sandbox completo.
 - Arquivos sensíveis: nenhum. Os arquivos de /sys/class/net são somente leitura.
+- Redes host-only: são bridges `ho-NOME` criadas por `sudo edenvirt-net hostonly create`,
+  com uma reserva de taps do usuário. Aqui só se lê o /sys: a rede existe se a bridge
+  existir, e só entram na reserva os taps que pertencem ao usuário e estão nessa bridge.
+  Um tap ocupado por outro QEMU aparece com carrier ligado e nunca é escolhido.
 - Mitigação: antes de iniciar uma VM em modo tap, confere que a interface existe,
   é um tap (não um tun nem outra coisa) e pertence ao usuário que roda o daemon,
   para dar uma mensagem clara em vez do erro genérico do QEMU. O nome já foi
@@ -18,7 +22,7 @@ from pathlib import Path
 from typing import Any
 
 from ..core.errors import BackendError, ValidationError
-from ..core.validation import validate_iface
+from ..core.validation import validate_hostonly, validate_iface
 
 SYSFS_NET = Path("/sys/class/net")
 _IFF_TAP = 0x0002
@@ -79,6 +83,74 @@ def list_taps(uid: int) -> list[dict[str, Any]]:
         if info is not None and info["owner"] == uid:
             items.append({"name": info["name"], "bridge": info["bridge"]})
     return items
+
+
+HOSTONLY_PREFIX = "ho-"
+_HOSTONLY_HINT = "crie-a com 'sudo edenvirt-net hostonly create NOME' (veja docs/rede-hostonly.md)"
+
+
+def _busy(name: str) -> bool:
+    """True se um QEMU já abriu o tap. Sem carrier legível (interface baixa), conta como livre."""
+    return _read(SYSFS_NET / name / "carrier") == "1"
+
+
+def _hostonly_taps(network: str, uid: int) -> list[dict[str, Any]]:
+    bridge = HOSTONLY_PREFIX + network
+    taps: list[dict[str, Any]] = []
+    try:
+        names = sorted(p.name for p in SYSFS_NET.iterdir())
+    except OSError:
+        return taps
+    for name in names:
+        if not _valid_name(name):
+            continue
+        info = _tap_info(name)
+        if info is None or info["owner"] != uid or info["bridge"] != bridge:
+            continue
+        taps.append({"name": name, "busy": _busy(name)})
+    return taps
+
+
+def list_hostonly(uid: int) -> list[dict[str, Any]]:
+    """Redes host-only que existem e têm ao menos um tap do usuário."""
+    items: list[dict[str, Any]] = []
+    try:
+        names = sorted(p.name for p in SYSFS_NET.iterdir())
+    except OSError:
+        return items
+    for name in names:
+        if not name.startswith(HOSTONLY_PREFIX) or not (SYSFS_NET / name / "bridge").is_dir():
+            continue
+        network = name[len(HOSTONLY_PREFIX) :]
+        try:
+            validate_hostonly(network)
+        except ValidationError:
+            continue
+        taps = _hostonly_taps(network, uid)
+        if taps:
+            free = sum(1 for tap in taps if not tap["busy"])
+            items.append({"name": network, "bridge": name, "taps": len(taps), "free": free})
+    return items
+
+
+def pick_hostonly_tap(network: str, uid: int) -> str:
+    """Escolhe um tap livre da rede host-only, ou levanta BackendError com a ação corretiva."""
+    validate_hostonly(network)
+    bridge = HOSTONLY_PREFIX + network
+    if not (SYSFS_NET / bridge).exists():
+        raise BackendError(f"a rede host-only '{network}' não existe; {_HOSTONLY_HINT}")
+    taps = _hostonly_taps(network, uid)
+    if not taps:
+        raise BackendError(
+            f"a rede host-only '{network}' não tem taps do seu usuário; {_HOSTONLY_HINT}"
+        )
+    for tap in taps:
+        if not tap["busy"]:
+            return str(tap["name"])
+    raise BackendError(
+        f"todos os {len(taps)} taps da rede host-only '{network}' estão em uso; desligue uma VM "
+        f"ou crie a rede com mais taps ('sudo edenvirt-net hostonly create {network} --taps N')"
+    )
 
 
 def check_tap(name: str, uid: int) -> None:

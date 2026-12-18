@@ -73,6 +73,11 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
             "recrie-a com '--network tap --tap NOME' (veja docs/rede-tap.md)"
         )
 
+    if vm.network.mode == "hostonly":
+        raise BackendError(
+            "erro interno: a rede host-only deve virar um tap antes de montar o QEMU"
+        )
+
     sandbox = "on,obsolete=deny,elevateprivileges=deny,resourcecontrol=deny,spawn=deny"
 
     cmd: list[str] = [

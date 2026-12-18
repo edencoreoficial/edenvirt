@@ -17,7 +17,8 @@ edenvirt console debian13
 
 Padrões: Linux, 2048 MB, 2 CPUs, disco de 20 GB, UEFI, rede NAT. Use `--bios` para BIOS e
 `--network tap --tap NOME` para rede de laboratório (veja [rede-tap.md](rede-tap.md); `edenvirt net`
-lista os seus taps).
+lista os seus taps) e `--hostonly REDE` para uma rede só entre o computador e as VMs (veja
+[rede-hostonly.md](rede-hostonly.md); `edenvirt net --hostonly` lista as suas redes).
 
 O disco é criado na primeira vez que a VM liga, em
 `~/.local/share/edenvirt/vms/<nome>/disk.qcow2`.
@@ -38,6 +39,7 @@ O disco é criado na primeira vez que a VM liga, em
 | `edenvirt import ARQUIVO.evm [--name NOME]` | Cria uma VM a partir de um arquivo `.evm`. Veja [exportar-importar.md](exportar-importar.md). |
 | `edenvirt edit NOME [opções]` | Altera uma VM desligada (memória, CPUs, ISO, rede, aumento de disco). Veja "Editar uma VM". |
 | `edenvirt snapshot list\|create\|apply\|delete NOME [SNAPSHOT]` | Snapshots, com a VM desligada. |
+| `edenvirt net [--hostonly]` | Lista os seus taps, ou as suas redes host-only com `--hostonly`. |
 | `edenvirt network list|create|delete [REDE]` | Redes internas, só entre VMs, sem root. Veja [redes-internas.md](redes-internas.md). |
 | `edenvirt console NOME [--serial]` | Abre o console SPICE no `remote-viewer`, ou o serial no terminal. |
 | `edenvirt delete NOME [--disk] [--yes]` | Apaga a VM. O disco só é apagado com `--disk`, e pede que você digite o nome da VM (ou use `--yes`). |
@@ -54,6 +56,7 @@ edenvirt edit debian13 --memory 4096 --cpus 4
 edenvirt edit debian13 --iso ~/isos/debian-13.iso      # monta ou troca a ISO
 edenvirt edit debian13 --no-iso                        # ejeta
 edenvirt edit debian13 --network tap --tap tap-lab     # --tap sozinho já implica o modo tap
+edenvirt edit debian13 --hostonly lab                  # rede host-only (implica o modo hostonly)
 edenvirt edit debian13 --network nat
 edenvirt edit debian13 --internal lab1                 # segunda placa em uma rede interna
 edenvirt edit debian13 --no-internal                   # remove a placa interna
@@ -77,7 +80,8 @@ Regras e cuidados:
   Com snapshots, o aumento funciona, mas restaurar um snapshot antigo devolve o disco ao tamanho
   de quando ele foi criado.
 - **Rede:** o tap é conferido na hora (precisa existir e ser seu). `--tap` só vale no modo tap.
-  O modo `bridge` é recusado; use `tap`.
+  O modo `bridge` é recusado; use `tap`. `--hostonly` precisa de uma rede existente com ao menos
+  um tap seu (`sudo edenvirt-net hostonly create NOME`).
 - **Rede interna:** a rede precisa existir (`edenvirt network create`). `--network none` só vale
   com uma rede interna. Veja [redes-internas.md](redes-internas.md).
 - **Sistema e firmware** não mudam por aqui: crie outra VM.

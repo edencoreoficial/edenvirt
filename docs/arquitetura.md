@@ -25,7 +25,7 @@ testar e automatizar em servidor. Existem `core`, `backend`, o daemon `edenvirtd
 | `backend/qmp.py` | Cliente do QMP por socket Unix, com timeout. |
 | `backend/disk.py` | `qemu-img`: criar disco e snapshots offline. |
 | `backend/runtime.py` | Iniciar, consultar, pausar, retomar e desligar. Idempotente. |
-| `backend/nettap.py` | Lista e confere os taps do usuário em `/sys/class/net` (somente leitura). |
+| `backend/nettap.py` | Lista e confere os taps e as redes host-only do usuário em `/sys/class/net` (somente leitura) e escolhe o tap livre ao ligar uma VM host-only. |
 | `backend/layout.py` | Caminhos de sockets, pidfile e variáveis UEFI de cada VM. |
 | `daemon/protocol.py` | Formato das mensagens (JSON por linha), limites e códigos de erro. |
 | `daemon/service.py` | Operações expostas (criar, iniciar, snapshots...), com validação e trava por VM. Sem código de socket. |

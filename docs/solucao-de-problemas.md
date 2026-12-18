@@ -286,3 +286,33 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** confira o espaço com `df -h PASTA`, escolha outra pasta e rode de novo. Se
   falhar, não sobra arquivo pela metade.
 - **Prevenção:** exporte para um disco com espaço sobrando (pelo menos o tamanho usado pela VM).
+
+## Rede host-only: a VM não liga
+
+- **Sintoma:** `a rede host-only 'lab' não existe`, `não tem taps do seu usuário` ou
+  `todos os N taps da rede host-only 'lab' estão em uso`.
+- **Causa raiz:** a rede nunca foi criada neste computador (ou sumiu depois de reiniciar sem a
+  `edenvirt-net.service`), foi criada para outro usuário, ou há mais VMs ligadas na rede do que
+  taps reservados.
+- **Ação corretiva:**
+  ```bash
+  sudo edenvirt-net hostonly list
+  sudo edenvirt-net hostonly create lab
+  sudo edenvirt-net hostonly create lab --taps 12
+  ```
+  O primeiro mostra o estado, o segundo cria a rede (use o seu usuário com `--user` se rodar como
+  outro) e o terceiro aumenta a reserva de taps sem mexer no resto. Se a rede some após reiniciar:
+  `sudo systemctl enable --now edenvirt-net.service`.
+- **Prevenção:** crie a rede com `--taps` maior do que o número de VMs que ligam ao mesmo tempo
+  e instale a unidade com `./install.sh --net`.
+
+## Rede host-only: a VM não fala com o computador
+
+- **Sintoma:** a VM liga, mas `ping` para o computador não responde.
+- **Causa raiz:** não há DHCP, então a VM precisa de IP fixo na mesma sub-rede do computador na
+  bridge. Outra causa comum é um firewall do computador bloqueando a bridge `ho-NOME`.
+- **Ação corretiva:** veja o IP do computador com `ip -br addr show ho-lab`, configure um IP livre
+  da mesma sub-rede dentro da VM (por exemplo `10.99.0.10/24`) e teste `ping 10.99.0.1` de dentro
+  da VM. Se continuar sem resposta, libere a interface `ho-lab` no firewall do computador.
+- **Prevenção:** anote a sub-rede de cada rede (`sudo edenvirt-net hostonly list`) e use uma por
+  laboratório.

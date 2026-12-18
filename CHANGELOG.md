@@ -3,6 +3,30 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Rede host-only: uma rede só entre o computador e as VMs, com o tap escolhido sozinho.
+
+### Adicionado
+- `sudo edenvirt-net hostonly create NOME [--ip CIDR] [--taps N] [--user USUARIO]`,
+  `hostonly delete NOME` e `hostonly list`: bridge isolada `ho-NOME` (sem placa física, NAT nem
+  roteamento) com o IP do computador e uma reserva de taps do usuário, registrada no `net.conf` e
+  recriada no boot.
+- Modo de rede `hostonly`: `--hostonly REDE` na CLI (`create` e `edit`), "Só com o computador
+  (host-only)" na GUI (assistente "Nova VM" e Editar) e `hostonly` na API. A VM guarda só o nome
+  da rede; o tap livre é escolhido ao ligar e liberado ao desligar.
+- `edenvirt net --hostonly` e o método `net.hostonly` listam as redes e quantos taps estão livres.
+- Exportar e importar: o `.evm` leva o nome da rede host-only (formato versão 2, só quando a VM a
+  usa); sem a rede no destino, a VM volta para NAT com o aviso do comando para criá-la.
+- `docs/rede-hostonly.md` e `docs/roteiro-teste-lab-0.11.md`.
+
+### Segurança
+- Root só no `edenvirt-net`, com nome, CIDR e usuário validados, sem tocar em firewall,
+  `ip_forward` nem na placa física. O QEMU segue sem root e com o sandbox completo.
+- O daemon só usa taps do próprio usuário que estejam na bridge da rede escolhida, e nunca um tap
+  já aberto por outra VM.
+- Documentado: as VMs alcançam qualquer serviço do computador que escute em todas as interfaces.
+
 ## [0.10.0] - 2026-12-17
 
 Exportar e importar VMs (arquivo `.evm`) e sugestão de recursos limitada pelo computador.

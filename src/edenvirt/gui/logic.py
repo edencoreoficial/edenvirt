@@ -29,6 +29,7 @@ from ..core.validation import (
     validate_choice,
     validate_cpus,
     validate_disk_gb,
+    validate_hostonly,
     validate_iface,
     validate_memory_mb,
     validate_name,
@@ -172,6 +173,9 @@ def available_actions(state: str, *, busy: bool = False) -> frozenset[str]:
     return _ACTIONS_BY_STATE.get(state, frozenset())
 
 
+_HOSTONLY_MISSING = "escolha uma rede host-only (crie com 'sudo edenvirt-net hostonly create NOME')"
+
+
 def validate_new_vm(
     *,
     name: str,
@@ -184,6 +188,7 @@ def validate_new_vm(
     network_mode: str = "nat",
     tap: str = "",
     internal: str = "",
+    hostonly: str = "",
     existing_names: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Valida o formulário. Devolve (parâmetros para vm.create, erros por campo)."""
@@ -218,6 +223,12 @@ def validate_new_vm(
             errors["tap"] = "escolha um tap (crie com 'sudo edenvirt-net setup')"
         else:
             params["tap"] = check("tap", validate_iface, tap)
+    elif network_mode == "hostonly":
+        hostonly = hostonly.strip()
+        if not hostonly:
+            errors["hostonly"] = _HOSTONLY_MISSING
+        else:
+            params["hostonly"] = check("hostonly", validate_hostonly, hostonly)
     internal = internal.strip()
     if internal:
         params["internal"] = check("internal", validate_name, internal)
@@ -242,6 +253,7 @@ def validate_edit_vm(
     network_mode: str = "nat",
     tap: str = "",
     internal: str = "",
+    hostonly: str = "",
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Valida o formulário de edição contra a VM atual (resposta de vm.get).
 
@@ -293,6 +305,17 @@ def validate_edit_vm(
             if tap is not None and (old_net["mode"] != "tap" or old_net.get("tap") != tap):
                 changes["network_mode"] = "tap"
                 changes["tap"] = tap
+    elif network_mode == "hostonly":
+        hostonly = hostonly.strip()
+        if not hostonly:
+            errors["hostonly"] = _HOSTONLY_MISSING
+        else:
+            hostonly = check("hostonly", validate_hostonly, hostonly)
+            if hostonly is not None and (
+                old_net["mode"] != "hostonly" or old_net.get("hostonly") != hostonly
+            ):
+                changes["network_mode"] = "hostonly"
+                changes["hostonly"] = hostonly
     elif network_mode == "nat":
         if old_net["mode"] != "nat":
             changes["network_mode"] = "nat"
@@ -343,7 +366,7 @@ def default_snapshot_name(now: float | None = None) -> str:
 def describe_vm(info: dict[str, Any]) -> str:
     """Texto de detalhes de uma VM (resposta de vm.get)."""
     net = info["network"]
-    extra = net.get("tap") or net.get("bridge")
+    extra = net.get("tap") or net.get("bridge") or net.get("hostonly")
     network = net["mode"] + (f" ({extra})" if extra else "")
     lines = [
         f"Nome:      {info['name']}",

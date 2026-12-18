@@ -512,3 +512,37 @@ def test_export_and_import_through_cli(edenvirt, tmp_path):
     assert "copia" in out and "orig" in out
     code, _, err = edenvirt("import", str(tmp_path / "nao-existe.evm"))
     assert code == 1 and "não encontrado" in err
+
+
+def test_hostonly_create_edit_and_net_listing(edenvirt, monkeypatch, tmp_path):
+    from edenvirt.backend import nettap
+
+    monkeypatch.setattr(nettap, "SYSFS_NET", tmp_path)
+    code, out, _ = edenvirt("net", "--hostonly")
+    assert code == 0 and "hostonly create" in out
+    bridge = tmp_path / "ho-lab"
+    (bridge / "bridge").mkdir(parents=True)
+    for number, carrier in (("01", "1"), ("02", "0")):
+        tap = tmp_path / f"ht-lab-{number}"
+        tap.mkdir()
+        (tap / "tun_flags").write_text("0x1002\n")
+        (tap / "owner").write_text(f"{os.getuid()}\n")
+        (tap / "master").symlink_to("../ho-lab")
+        (tap / "carrier").write_text(carrier + "\n")
+    code, out, _ = edenvirt("net", "--hostonly")
+    assert code == 0 and "REDE" in out and "lab" in out
+    code, out, _ = edenvirt("net", "--hostonly", "--json")
+    assert json.loads(out) == [{"name": "lab", "bridge": "ho-lab", "taps": 2, "free": 1}]
+
+    code, out, _ = edenvirt("create", "vm-ho", "--hostonly", "lab", "--disk", "5")
+    assert code == 0
+    code, out, _ = edenvirt("show", "vm-ho")
+    assert "hostonly (lab)" in out
+    code, _, err = edenvirt("create", "vm-x", "--hostonly", "fantasma", "--disk", "5")
+    assert code == 1 and "hostonly create" in err
+    code, _, err = edenvirt("create", "vm-y", "--network", "hostonly", "--disk", "5")
+    assert code == 1 and "host-only" in err
+    code, out, _ = edenvirt("create", "vm-z", "--disk", "5")
+    assert code == 0
+    code, out, _ = edenvirt("edit", "vm-z", "--hostonly", "lab")
+    assert code == 0 and "hostonly (lab)" in out

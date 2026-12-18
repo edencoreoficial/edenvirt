@@ -187,3 +187,72 @@ def test_unknown_command_and_option(conf):
     assert net("setup", "--nope", conf=conf).returncode == 1
     r = net("--help")
     assert r.returncode == 0 and "setup" in r.stdout
+
+
+@needs_user
+def test_hostonly_create_dry_run_builds_isolated_bridge_and_tap_pool(conf):
+    r = net("hostonly", "create", "lab", "--user", USER, "--taps", "3", conf=conf)
+    assert r.returncode == 0, r.stderr
+    out = r.stdout
+    assert "+ ip link add name ho-lab type bridge" in out
+    assert "+ ip addr add 10.99.0.1/24 dev ho-lab" in out
+    for number in ("01", "02", "03"):
+        assert f"+ ip tuntap add dev ht-lab-{number} mode tap user {USER}" in out
+        assert f"+ ip link set dev ht-lab-{number} master ho-lab" in out
+    assert "ht-lab-04" not in out
+    for forbidden in ("forwarding", "iptables", "nft", "masquerade", "eth", "ens"):
+        assert forbidden not in out
+
+
+@needs_user
+def test_hostonly_create_uses_the_given_ip_and_default_tap_count(conf):
+    r = net("hostonly", "create", "dev", "--user", USER, "--ip", "10.50.0.1/24", conf=conf)
+    assert r.returncode == 0, r.stderr
+    assert "+ ip addr add 10.50.0.1/24 dev ho-dev" in r.stdout
+    assert "ht-dev-08" in r.stdout and "ht-dev-09" not in r.stdout
+
+
+@needs_user
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["create"],
+        ["create", "Lab"],
+        ["create", "a;reboot"],
+        ["create", "../x"],
+        ["create", "nome-longo-demais"],
+        ["create", "lab", "--taps", "0"],
+        ["create", "lab", "--taps", "17"],
+        ["create", "lab", "--taps", "x"],
+        ["create", "lab", "--ip", "999.1.1.1/24"],
+        ["create", "lab", "--ip", "127.0.0.1/8"],
+        ["delete"],
+        ["delete", "../x"],
+        ["inventada"],
+        [],
+    ],
+)
+def test_hostonly_rejects_bad_input(conf, args):
+    r = (
+        net("hostonly", *args, "--user", USER, conf=conf)
+        if args[:1] == ["create"]
+        else net("hostonly", *args, conf=conf)
+    )
+    assert r.returncode != 0 and "ERRO" in r.stderr
+
+
+def test_hostonly_list_and_delete_follow_the_conf(conf):
+    conf.write_text(
+        "# teste\nbridge ho-lab 10.99.0.1/24\nbridge br-eden -\n"
+        "tap ht-lab-01 alguem ho-lab\ntap ht-lab-02 alguem ho-lab\n"
+    )
+    conf.chmod(0o644)
+    r = net("hostonly", "list", conf=conf)
+    assert r.returncode == 0 and "lab" in r.stdout and "10.99.0.1/24" in r.stdout
+    assert "br-eden" not in r.stdout  # bridge comum não aparece como host-only
+    d = net("hostonly", "delete", "lab", conf=conf)
+    assert d.returncode == 0, d.stderr
+    assert "ip tuntap" not in d.stdout  # em --dry-run nada existe; só atualiza o registro
+    assert "ht-lab-01" not in d.stdout
+    unknown = net("hostonly", "delete", "outra", conf=conf)
+    assert unknown.returncode != 0 and "não foi criada" in unknown.stderr

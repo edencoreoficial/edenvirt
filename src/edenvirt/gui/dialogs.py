@@ -38,6 +38,7 @@ OS_LABELS = {"linux": "Linux", "windows": "Windows", "other": "Outro"}
 NETWORK_LABELS = {
     "nat": "NAT (padrão)",
     "tap": "Rede de laboratório (tap)",
+    "hostonly": "Só com o computador (host-only)",
     "none": "Nenhuma (só rede interna)",
 }
 
@@ -56,6 +57,7 @@ class NewVMDialog(QDialog):
         taps: list[str] | None = None,
         current: dict[str, Any] | None = None,
         networks: list[str] | None = None,
+        hostonly: list[str] | None = None,
     ) -> None:
         super().__init__(parent)
         self._current = current
@@ -103,6 +105,16 @@ class NewVMDialog(QDialog):
             "tap do seu usuário" if taps else "nenhum tap: rode 'sudo edenvirt-net setup'"
         )
         self.tap.setEnabled(False)
+        self.hostonly = QComboBox()
+        if hostonly:
+            for net_name in hostonly:
+                self.hostonly.addItem(net_name, net_name)
+        else:
+            self.hostonly.addItem("nenhuma: rode 'sudo edenvirt-net hostonly create NOME'", "")
+        self.hostonly.setToolTip(
+            "VM e computador conversam; sem internet e sem acesso às outras máquinas da LAN."
+        )
+        self.hostonly.setEnabled(False)
         self.internal = QComboBox()
         self.internal.addItem("Nenhuma", "")
         for net_name in networks or []:
@@ -127,6 +139,7 @@ class NewVMDialog(QDialog):
         form.addRow("Firmware", self.firmware)
         form.addRow("Rede", self.network)
         form.addRow("Tap", self.tap)
+        form.addRow("Rede host-only", self.hostonly)
         form.addRow("Rede interna", internal_row)
 
         self.message = QLabel()
@@ -181,6 +194,12 @@ class NewVMDialog(QDialog):
                 self.tap.addItem(tap)
             self.tap.setCurrentText(tap)
         self.tap.setEnabled(net["mode"] == "tap")
+        chosen = net.get("hostonly", "")
+        if chosen:
+            if self.hostonly.findData(chosen) < 0:
+                self.hostonly.addItem(chosen, chosen)
+            self.hostonly.setCurrentIndex(self.hostonly.findData(chosen))
+        self.hostonly.setEnabled(net["mode"] == "hostonly")
         wanted = (current.get("internal") or {}).get("network", "")
         if wanted:
             if self.internal.findData(wanted) < 0:
@@ -217,6 +236,7 @@ class NewVMDialog(QDialog):
 
     def _on_network(self) -> None:
         self.tap.setEnabled(self.network.currentData() == "tap")
+        self.hostonly.setEnabled(self.network.currentData() == "hostonly")
         self._revalidate()
 
     def _validate(self) -> tuple[dict[str, Any], dict[str, str]]:
@@ -230,6 +250,7 @@ class NewVMDialog(QDialog):
                 network_mode=self.network.currentData(),
                 tap=self.tap.currentText(),
                 internal=self.internal.currentData() or "",
+                hostonly=self.hostonly.currentData() or "",
             )
         return validate_new_vm(
             name=self.name.text(),
@@ -242,6 +263,7 @@ class NewVMDialog(QDialog):
             network_mode=self.network.currentData(),
             tap=self.tap.currentText(),
             internal=self.internal.currentData() or "",
+            hostonly=self.hostonly.currentData() or "",
             existing_names=self._existing,
         )
 
@@ -272,8 +294,9 @@ class EditVMDialog(NewVMDialog):
         parent: QWidget | None = None,
         taps: list[str] | None = None,
         networks: list[str] | None = None,
+        hostonly: list[str] | None = None,
     ) -> None:
-        super().__init__(set(), parent, taps, current, networks)
+        super().__init__(set(), parent, taps, current, networks, hostonly)
 
 
 class DeleteDialog(QDialog):

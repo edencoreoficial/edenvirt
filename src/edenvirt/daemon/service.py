@@ -35,6 +35,7 @@ from ..core.store import VMStore
 from ..core.validation import (
     validate_bool,
     validate_disk_gb,
+    validate_hostonly,
     validate_name,
     validate_path,
     validate_snapshot_name,
@@ -47,7 +48,16 @@ _MIN_STOP_TIMEOUT = 1.0
 _MAX_STOP_TIMEOUT = 600.0
 _DEFAULT_STOP_TIMEOUT = 60.0
 _GIB = 2**30
-_EDITABLE = {"memory_mb", "cpus", "iso", "network_mode", "tap", "disk_gb", "internal"}
+_EDITABLE = {
+    "memory_mb",
+    "cpus",
+    "iso",
+    "network_mode",
+    "tap",
+    "hostonly",
+    "disk_gb",
+    "internal",
+}
 
 
 class UnknownMethodError(EdenVirtError):
@@ -82,10 +92,11 @@ def _diff(old: VMConfig, new: VMConfig) -> dict[str, list[Any]]:
         changes["cpus"] = [old.cpus, new.cpus]
     if old.iso != new.iso:
         changes["iso"] = [str(old.iso) if old.iso else None, str(new.iso) if new.iso else None]
-    if (old.network.mode, old.network.tap, old.network.bridge) != (
+    if (old.network.mode, old.network.tap, old.network.bridge, old.network.hostonly) != (
         new.network.mode,
         new.network.tap,
         new.network.bridge,
+        new.network.hostonly,
     ):
         changes["network"] = [_net_label(old.network), _net_label(new.network)]
     old_internal = old.internal.network if old.internal else None
@@ -98,7 +109,7 @@ def _diff(old: VMConfig, new: VMConfig) -> dict[str, list[Any]]:
 
 
 def _net_label(net: NetworkConfig) -> str:
-    extra = net.tap or net.bridge
+    extra = net.tap or net.bridge or net.hostonly
     return f"{net.mode} ({extra})" if extra else net.mode
 
 
@@ -123,6 +134,7 @@ class VMService:
             "hello": self._hello,
             "vm.list": self._list,
             "net.list": self._net_list,
+            "net.hostonly": self._net_hostonly,
             "network.list": self._network_list,
             "network.create": self._network_create,
             "network.delete": self._network_delete,
@@ -217,6 +229,10 @@ class VMService:
         _only(params, set())
         return nettap.list_taps(os.getuid())
 
+    def _net_hostonly(self, params: dict[str, Any]) -> list[dict[str, Any]]:
+        _only(params, set())
+        return nettap.list_hostonly(os.getuid())
+
     def _require_network(self, name: str) -> None:
         if not self._nets.exists(name):
             raise StoreError(
@@ -290,6 +306,7 @@ class VMService:
             "network_mode",
             "bridge",
             "tap",
+            "hostonly",
             "uefi",
             "internal",
         }
@@ -304,6 +321,8 @@ class VMService:
             if not iso.is_file():
                 raise ValidationError(f"ISO não encontrada: {iso}")
         uefi = validate_bool(params.get("uefi", True), "uefi")
+        if params.get("network_mode") == "hostonly":
+            nettap.pick_hostonly_tap(validate_hostonly(params.get("hostonly", "")), os.getuid())
         with self._vm_lock(name):
             if self._store.exists(name):
                 raise StoreError(f"a VM '{name}' já existe")
@@ -318,6 +337,7 @@ class VMService:
                 network_mode=params.get("network_mode", "nat"),
                 bridge=params.get("bridge", ""),
                 tap=params.get("tap", ""),
+                hostonly=params.get("hostonly", ""),
                 uefi=uefi,
                 internal=internal,
             )
@@ -369,7 +389,7 @@ class VMService:
                 if not iso.is_file():
                     raise ValidationError(f"ISO não encontrada: {iso}")
             fields["iso"] = iso
-        if "network_mode" in params or "tap" in params:
+        if "network_mode" in params or "tap" in params or "hostonly" in params:
             fields["network"] = self._plan_network(old, params)
         if "internal" in params:
             wanted_net = params["internal"]
@@ -396,19 +416,38 @@ class VMService:
         return dataclasses.replace(old, **fields), grow_gb
 
     def _plan_network(self, old: VMConfig, params: dict[str, Any]) -> NetworkConfig:
-        mode = params.get("network_mode") or ("tap" if "tap" in params else old.network.mode)
+        if "hostonly" in params and "tap" in params:
+            raise ValidationError("use --tap ou --hostonly, não os dois")
+        if params.get("network_mode"):
+            mode = params["network_mode"]
+        elif "tap" in params:
+            mode = "tap"
+        elif "hostonly" in params:
+            mode = "hostonly"
+        else:
+            mode = old.network.mode
         if mode == "bridge":
             raise ValidationError(BRIDGE_OBSOLETE)
         tap = params.get("tap", old.network.tap if mode == "tap" else "")
-        if mode == "nat" and tap:
+        hostonly = params.get("hostonly", old.network.hostonly if mode == "hostonly" else "")
+        if tap and mode != "tap":
             raise ValidationError("--tap só vale com a rede em modo tap")
-        if mode == "none" and tap:
-            raise ValidationError("--tap só vale com a rede em modo tap")
+        if hostonly and mode != "hostonly":
+            raise ValidationError("--hostonly só vale com a rede em modo hostonly")
         if mode == "tap" and not tap:
             raise ValidationError("informe o tap com --tap NOME (veja os seus com 'edenvirt net')")
-        new = NetworkConfig(mode=mode, mac=old.network.mac, tap=tap)
+        if mode == "hostonly" and not hostonly:
+            raise ValidationError(
+                "informe a rede com --hostonly NOME (veja as suas com 'edenvirt net --hostonly')"
+            )
+        new = NetworkConfig(mode=mode, mac=old.network.mac, tap=tap, hostonly=hostonly)
         if (new.mode, new.tap) != (old.network.mode, old.network.tap) and new.mode == "tap":
             nettap.check_tap(new.tap, os.getuid())
+        if new.mode == "hostonly" and (new.mode, new.hostonly) != (
+            old.network.mode,
+            old.network.hostonly,
+        ):
+            nettap.pick_hostonly_tap(new.hostonly, os.getuid())
         return new
 
     def _apply_update(self, old: VMConfig, params: dict[str, Any]) -> tuple[VMConfig, list[str]]:
@@ -625,6 +664,17 @@ class VMService:
                 "O modo tap era do computador de origem: a VM voltou para NAT. "
                 "Ajuste em Editar se precisar."
             )
+        hostonly = ""
+        if mode == "hostonly":
+            if manifest.hostonly in {n["name"] for n in nettap.list_hostonly(os.getuid())}:
+                hostonly = manifest.hostonly
+            else:
+                mode = "nat"
+                warnings.append(
+                    f"A rede host-only '{manifest.hostonly}' não existe aqui: a VM voltou para "
+                    f"NAT. Crie com 'sudo edenvirt-net hostonly create {manifest.hostonly}' "
+                    "e use Editar."
+                )
         internal = ""
         if manifest.internal:
             if self._nets.exists(manifest.internal):
@@ -650,6 +700,7 @@ class VMService:
             size_gb,
             data_root=self._data_root,
             network_mode=mode,
+            hostonly=hostonly,
             uefi=manifest.uefi,
             internal=internal,
         )

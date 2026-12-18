@@ -77,3 +77,76 @@ def test_start_checks_tap_before_launching(env, sysfs):
     with pytest.raises(BackendError, match="não existe"):
         runtime.start(vm, env.rt, env.settings)
     assert not env.rt.pidfile.exists()
+
+
+# -- redes host-only ---------------------------------------------------------------
+def make_hostonly(root, name, taps, *, owner=UID, busy=()):
+    """Bridge `ho-NOME` e seus taps no /sys falso. `busy` lista os taps com QEMU conectado."""
+    bridge = root / f"ho-{name}"
+    bridge.mkdir(exist_ok=True)
+    (bridge / "bridge").mkdir(exist_ok=True)
+    for tap in taps:
+        d = make_iface(root, tap, flags="0x1002", owner=owner, master=f"ho-{name}")
+        (d / "carrier").write_text("1\n" if tap in busy else "0\n")
+
+
+def test_list_hostonly_counts_free_taps(sysfs):
+    make_hostonly(sysfs, "lab", ["ht-lab-01", "ht-lab-02", "ht-lab-03"], busy={"ht-lab-02"})
+    make_hostonly(sysfs, "outro", ["ht-outro-01"], owner=UID + 5)  # taps de outro usuário
+    make_iface(sysfs, "ho-semtap")
+    (sysfs / "ho-semtap" / "bridge").mkdir()
+    make_iface(sysfs, "br-eden")  # bridge comum não é rede host-only
+    assert nettap.list_hostonly(UID) == [{"name": "lab", "bridge": "ho-lab", "taps": 3, "free": 2}]
+
+
+def test_pick_hostonly_tap_skips_busy_and_foreign(sysfs):
+    make_hostonly(sysfs, "lab", ["ht-lab-01", "ht-lab-02"], busy={"ht-lab-01"})
+    make_iface(sysfs, "ht-lab-00", flags="0x1002", owner=UID + 1, master="ho-lab")  # de outro
+    assert nettap.pick_hostonly_tap("lab", UID) == "ht-lab-02"
+
+
+def test_pick_hostonly_tap_unreadable_carrier_counts_as_free(sysfs):
+    make_hostonly(sysfs, "lab", ["ht-lab-01"])
+    (sysfs / "ht-lab-01" / "carrier").unlink()  # interface baixa: o kernel recusa a leitura
+    assert nettap.pick_hostonly_tap("lab", UID) == "ht-lab-01"
+
+
+def test_pick_hostonly_tap_errors_have_corrective_action(sysfs):
+    with pytest.raises(BackendError, match="não existe.*hostonly create"):
+        nettap.pick_hostonly_tap("lab", UID)
+    make_hostonly(sysfs, "lab", ["ht-lab-01", "ht-lab-02"], busy={"ht-lab-01", "ht-lab-02"})
+    with pytest.raises(BackendError, match="todos os 2 taps.*em uso.*--taps N"):
+        nettap.pick_hostonly_tap("lab", UID)
+    make_hostonly(sysfs, "vazia", [])
+    with pytest.raises(BackendError, match="não tem taps do seu usuário"):
+        nettap.pick_hostonly_tap("vazia", UID)
+    with pytest.raises(Exception, match="inválido"):
+        nettap.pick_hostonly_tap("../etc", UID)
+
+
+def test_start_hostonly_runs_as_tap_without_changing_the_config(env, sysfs, monkeypatch):
+    make_hostonly(sysfs, "lab", ["ht-lab-01", "ht-lab-02"], busy={"ht-lab-01"})
+    vm = VMConfig.create(
+        "vm1", "linux", 1024, 2, 10, data_root=env.data_root, network_mode="hostonly",
+        hostonly="lab",
+    )  # fmt: skip
+    seen = {}
+
+    def fake_start(launch, rt, settings, *, wait):
+        seen["net"] = (launch.network.mode, launch.network.tap, launch.network.mac)
+        return True
+
+    monkeypatch.setattr(runtime, "_start", fake_start)
+    assert runtime.start(vm, env.rt, env.settings) is True
+    assert seen["net"] == ("tap", "ht-lab-02", vm.network.mac)  # mesma placa, mesmo MAC
+    assert vm.network.mode == "hostonly" and vm.network.tap == ""
+
+
+def test_start_hostonly_without_network_fails_before_launching(env, sysfs):
+    vm = VMConfig.create(
+        "vm1", "linux", 1024, 2, 10, data_root=env.data_root, network_mode="hostonly",
+        hostonly="lab",
+    )  # fmt: skip
+    with pytest.raises(BackendError, match="não existe"):
+        runtime.start(vm, env.rt, env.settings)
+    assert not env.rt.pidfile.exists()

@@ -70,7 +70,8 @@ dá para voltar a qualquer momento sem perder o que você digitou.
    Tudo é editável. O assistente mostra quanto o seu computador tem e avisa, sem bloquear, se a
    memória passa de 75% dele ou se há mais CPUs do que ele tem.
 4. **Rede:** NAT por padrão, que dá internet à VM sem root. **Opções avançadas** libera a rede
-   de laboratório (tap; veja [rede-tap.md](rede-tap.md)), a **Rede interna** opcional (segunda
+   de laboratório (tap; veja [rede-tap.md](rede-tap.md)), a rede só com o computador (host-only;
+   veja [rede-hostonly.md](rede-hostonly.md)), a **Rede interna** opcional (segunda
    placa, só entre VMs; **Nova...** cria a rede na hora; veja
    [redes-internas.md](redes-internas.md)) e o firmware BIOS. Fechar as opções volta ao padrão.
 5. **Resumo:** mostra tudo antes de **Criar**, com a opção de ligar a VM logo depois. O disco só

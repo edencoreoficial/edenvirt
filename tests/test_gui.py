@@ -864,3 +864,27 @@ def test_export_cancel_does_nothing(harness, svc, monkeypatch):
     trigger(w, "export")
     settle(w)
     assert h.warnings == [] and not w._busy
+
+
+def test_edit_dialog_hostonly_choice_and_current_value(qapp, svc):
+    create_vm_with_disk(svc, "vm1")
+    dialog = EditVMDialog(vm_info(svc), None, [], [], ["lab", "dev"])
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert not dialog.hostonly.isEnabled()
+    dialog.network.setCurrentIndex(dialog.network.findData("hostonly"))
+    assert dialog.hostonly.isEnabled() and ok.isEnabled()
+    dialog.hostonly.setCurrentIndex(dialog.hostonly.findData("dev"))
+    assert dialog.params() == {"network_mode": "hostonly", "hostonly": "dev"}
+    # sem nenhuma rede: o diálogo explica como criar e não deixa salvar
+    empty = EditVMDialog(vm_info(svc), None, [], [], [])
+    empty.network.setCurrentIndex(empty.network.findData("hostonly"))
+    assert not empty.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+    assert "hostonly create" in empty.message.text()
+
+
+def test_new_vm_dialog_hostonly_params(qapp):
+    dialog = NewVMDialog(set(), None, [], None, None, ["lab"])
+    dialog.name.setText("vm-ho")
+    dialog.network.setCurrentIndex(dialog.network.findData("hostonly"))
+    params = dialog.params()
+    assert params["network_mode"] == "hostonly" and params["hostonly"] == "lab"

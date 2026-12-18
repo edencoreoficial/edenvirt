@@ -8,7 +8,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.10.0** publicada (exportar e importar VMs em arquivo `.evm`, além do assistente "Nova VM"). O projeto, antes chamado edenvm-manager, passou a se chamar
+Versão **0.10.0** publicada (exportar e importar VMs em arquivo `.evm`, além do assistente "Nova VM"). Em desenvolvimento: 0.11.0, rede host-only (só entre o computador e as VMs). O projeto, antes chamado edenvm-manager, passou a se chamar
 **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e `edenvirt-net`. Quem usa a
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 

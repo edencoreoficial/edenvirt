@@ -42,6 +42,7 @@ from ..core.validation import (
     validate_choice,
     validate_cpus,
     validate_disk_gb,
+    validate_hostonly,
     validate_memory_mb,
     validate_name,
 )
@@ -63,7 +64,8 @@ _MAX_DISK = (MAX_DISK_GB + 1) * 2**30
 _ALLOWED = {MANIFEST: _MAX_MANIFEST, DISK: _MAX_DISK, VARS: _MAX_VARS}
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 _CHUNK = 1024 * 1024
-_IMPORT_MODES = ("nat", "tap", "none")
+_IMPORT_MODES = ("nat", "tap", "hostonly", "none")
+_READABLE_VERSIONS = (1, 2)
 _TOP_KEYS = {
     "format",
     "version",
@@ -94,6 +96,7 @@ class Manifest:
     disk_bytes: int
     vars_sha256: str
     vars_bytes: int
+    hostonly: str = ""
 
     @property
     def has_disk(self) -> bool:
@@ -124,7 +127,7 @@ class Extracted:
 def _dump_manifest(m: Manifest) -> bytes:
     data: dict[str, Any] = {
         "format": FORMAT_NAME,
-        "version": FORMAT_VERSION,
+        "version": 2 if m.network_mode == "hostonly" else FORMAT_VERSION,
         "edenvirt": __version__,
         "name": m.name,
         "os_type": m.os_type,
@@ -134,6 +137,8 @@ def _dump_manifest(m: Manifest) -> bytes:
         "disk_gb": m.disk_gb,
         "network": {"mode": m.network_mode},
     }
+    if m.hostonly:
+        data["network"]["hostonly"] = m.hostonly
     if m.internal:
         data["internal"] = {"network": m.internal}
     files: dict[str, Any] = {}
@@ -183,16 +188,23 @@ def parse_manifest(raw: bytes) -> Manifest:
     version = data.get("version")
     if isinstance(version, bool) or not isinstance(version, int):
         raise ValidationError("arquivo .evm inválido: versão do formato ausente")
-    if version != FORMAT_VERSION:
+    if version not in _READABLE_VERSIONS:
         raise ValidationError(
-            f"formato .evm versão {version} não suportado (esta versão lê a {FORMAT_VERSION}); "
+            f"formato .evm versão {version} não suportado (esta versão lê a 1 e a 2); "
             "atualize o EdenVirt"
         )
     for key in ("name", "os_type", "memory_mb", "cpus", "uefi", "disk_gb"):
         if key not in data:
             raise ValidationError(f"manifesto sem o campo '{key}'")
-    net = _table(data, "network", {"mode"})
+    net = _table(data, "network", {"mode", "hostonly"})
     mode = validate_choice(net.get("mode", "nat"), "network.mode", _IMPORT_MODES)
+    hostonly = ""
+    if mode == "hostonly":
+        if version < 2:
+            raise ValidationError("arquivo .evm inválido: host-only exige a versão 2 do formato")
+        hostonly = validate_hostonly(net.get("hostonly"))
+    elif "hostonly" in net:
+        raise ValidationError("arquivo .evm inválido: network.hostonly exige o modo hostonly")
     internal = ""
     if "internal" in data:
         internal = validate_name(_table(data, "internal", {"network"}).get("network"))
@@ -218,6 +230,7 @@ def parse_manifest(raw: bytes) -> Manifest:
         disk_bytes=disk_bytes,
         vars_sha256=vars_sha,
         vars_bytes=vars_bytes,
+        hostonly=hostonly,
     )
 
 
@@ -293,6 +306,7 @@ def export_vm(
             uefi=vm.uefi,
             disk_gb=vm.disk.size_gb,
             network_mode=vm.network.mode if vm.network.mode in _IMPORT_MODES else "nat",
+            hostonly=vm.network.hostonly,
             internal=vm.internal.network if vm.internal else "",
             disk_sha256=disk_sha,
             disk_bytes=disk_bytes,

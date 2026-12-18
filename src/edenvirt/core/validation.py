@@ -18,7 +18,7 @@ from pathlib import Path
 from .errors import ValidationError
 
 OS_TYPES = ("linux", "windows", "other")
-NETWORK_MODES = ("nat", "tap", "bridge", "none")
+NETWORK_MODES = ("nat", "tap", "hostonly", "bridge", "none")
 DISK_FORMATS = ("qcow2",)
 
 MIN_MEMORY_MB = 256
@@ -28,6 +28,7 @@ MIN_DISK_GB = 1
 MAX_DISK_GB = 65_536
 
 _NAME_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,31}$")
+_HOSTONLY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,7}$")
 _IFACE_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,14}$")
 _SNAPSHOT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$")
 _MAC_RE = re.compile(r"^(?:[0-9a-f]{2}:){5}[0-9a-f]{2}$")
@@ -79,6 +80,16 @@ def validate_iface(value: object) -> str:
     if not isinstance(value, str) or not _IFACE_RE.fullmatch(value):
         raise ValidationError(
             "interface inválida: até 15 caracteres entre letras, números, '.', '-' e '_'"
+        )
+    return value
+
+
+def validate_hostonly(value: object) -> str:
+    """Nome de rede host-only: 1 a 8 caracteres, para caber nos nomes de interface."""
+    if not isinstance(value, str) or not _HOSTONLY_RE.fullmatch(value):
+        raise ValidationError(
+            "nome de rede host-only inválido: use 1 a 8 caracteres entre a-z, 0-9 e '-', "
+            "começando por letra ou número"
         )
     return value
 

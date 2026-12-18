@@ -14,6 +14,9 @@ Operation not permitted". Testado em Debian 13 com KVM real. Para não desligar 
 privilégio é usado **uma vez**, fora do QEMU: o administrador cria um tap que já pertence ao seu
 usuário e o QEMU apenas o abre. O sandbox continua completo, sem helper e sem root.
 
+Para uma rede só entre o computador e as VMs, sem pensar em taps, veja
+[rede-hostonly.md](rede-hostonly.md).
+
 ## Preparar (uma vez)
 
 Instale o `edenvirt-net` (copia o script para `/usr/local/sbin`, dono root, e a unidade systemd):

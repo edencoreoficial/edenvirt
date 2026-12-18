@@ -386,8 +386,8 @@ class MainWindow(QMainWindow):
 
         self.backend.call(method, params, ok, fail, timeout=timeout)
 
-    def _fetch_choices(self, then: Callable[[list[str], list[str]], None]) -> None:
-        """Lê os taps e as redes internas do usuário (sem travar a janela) e chama `then`."""
+    def _fetch_choices(self, then: Callable[[list[str], list[str], list[str]], None]) -> None:
+        """Lê taps, redes internas e redes host-only do usuário (sem travar a janela)."""
 
         def got_taps(result: Any) -> None:
             self._fetch_networks([item["name"] for item in result], then)
@@ -398,15 +398,29 @@ class MainWindow(QMainWindow):
         self.backend.call("net.list", {}, got_taps, no_taps)
 
     def _fetch_networks(
-        self, taps: list[str], then: Callable[[list[str], list[str]], None]
+        self, taps: list[str], then: Callable[[list[str], list[str], list[str]], None]
     ) -> None:
         def got(result: Any) -> None:
-            then(taps, [item["name"] for item in result])
+            self._fetch_hostonly(taps, [item["name"] for item in result], then)
 
         def none(_code: str, _message: str) -> None:
-            then(taps, [])
+            self._fetch_hostonly(taps, [], then)
 
         self.backend.call("network.list", {}, got, none)
+
+    def _fetch_hostonly(
+        self,
+        taps: list[str],
+        networks: list[str],
+        then: Callable[[list[str], list[str], list[str]], None],
+    ) -> None:
+        def got(result: Any) -> None:
+            then(taps, networks, [item["name"] for item in result])
+
+        def none(_code: str, _message: str) -> None:
+            then(taps, networks, [])
+
+        self.backend.call("net.hostonly", {}, got, none)
 
     def _create_networks(self, names: list[str], then: Callable[[], None]) -> None:
         """Cria, em sequência, as redes novas escolhidas no formulário e segue."""
@@ -425,8 +439,8 @@ class MainWindow(QMainWindow):
     def _new_vm(self) -> None:
         self._fetch_choices(self._open_new_vm)
 
-    def _open_new_vm(self, taps: list[str], networks: list[str]) -> None:
-        wizard = NewVMWizard(self.model.names(), self, taps, networks)
+    def _open_new_vm(self, taps: list[str], networks: list[str], hostonly: list[str]) -> None:
+        wizard = NewVMWizard(self.model.names(), self, taps, networks, hostonly)
         if wizard.exec() != NewVMWizard.DialogCode.Accepted:
             return
         params = wizard.params()
@@ -451,15 +465,19 @@ class MainWindow(QMainWindow):
             return
 
         def got_info(info: dict[str, Any]) -> None:
-            self._fetch_choices(lambda taps, networks: self._open_edit_vm(info, taps, networks))
+            self._fetch_choices(
+                lambda taps, networks, hostonly: self._open_edit_vm(info, taps, networks, hostonly)
+            )
 
         def fail(_code: str, message: str) -> None:
             self._warn(f"Não foi possível ler a VM: {message}")
 
         self.backend.call("vm.get", {"name": name}, got_info, fail)
 
-    def _open_edit_vm(self, info: dict[str, Any], taps: list[str], networks: list[str]) -> None:
-        dialog = EditVMDialog(info, self, taps, networks)
+    def _open_edit_vm(
+        self, info: dict[str, Any], taps: list[str], networks: list[str], hostonly: list[str]
+    ) -> None:
+        dialog = EditVMDialog(info, self, taps, networks, hostonly)
         if dialog.exec() != EditVMDialog.DialogCode.Accepted:
             return
         changes = dialog.params()

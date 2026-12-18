@@ -20,6 +20,7 @@ from .validation import (
     validate_choice,
     validate_cpus,
     validate_disk_gb,
+    validate_hostonly,
     validate_iface,
     validate_mac,
     validate_memory_mb,
@@ -52,16 +53,18 @@ class NetworkConfig:
     mac: str = ""
     bridge: str = ""  # só para ler configurações antigas; o modo não inicia mais
     tap: str = ""
+    hostonly: str = ""  # nome da rede host-only (o tap é escolhido ao ligar a VM)
 
     def __post_init__(self) -> None:
         mode = validate_choice(self.mode, "network.mode", NETWORK_MODES)
         mac = validate_mac(self.mac) if self.mac else generate_mac()
         bridge = ""
         tap = ""
+        hostonly = ""
         if mode == "bridge":
             if not self.bridge:
                 raise ValidationError("network.bridge é obrigatório no modo bridge")
-            if self.tap:
+            if self.tap or self.hostonly:
                 raise ValidationError("network.tap só pode ser usado no modo tap")
             bridge = validate_iface(self.bridge)
         elif mode == "tap":
@@ -69,13 +72,24 @@ class NetworkConfig:
                 raise ValidationError("network.tap é obrigatório no modo tap")
             if self.bridge:
                 raise ValidationError("network.bridge só pode ser usado no modo bridge")
+            if self.hostonly:
+                raise ValidationError("network.hostonly só pode ser usado no modo hostonly")
             tap = validate_iface(self.tap)
-        elif self.bridge or self.tap:
-            raise ValidationError("network.bridge e network.tap exigem o modo bridge ou tap")
+        elif mode == "hostonly":
+            if not self.hostonly:
+                raise ValidationError("network.hostonly é obrigatório no modo hostonly")
+            if self.bridge or self.tap:
+                raise ValidationError("network.tap e network.bridge não valem no modo hostonly")
+            hostonly = validate_hostonly(self.hostonly)
+        elif self.bridge or self.tap or self.hostonly:
+            raise ValidationError(
+                "network.bridge, network.tap e network.hostonly exigem o modo correspondente"
+            )
         object.__setattr__(self, "mode", mode)
         object.__setattr__(self, "mac", mac)
         object.__setattr__(self, "bridge", bridge)
         object.__setattr__(self, "tap", tap)
+        object.__setattr__(self, "hostonly", hostonly)
 
     def to_dict(self) -> dict[str, Any]:
         data: dict[str, Any] = {"mode": self.mode, "mac": self.mac}
@@ -83,16 +97,19 @@ class NetworkConfig:
             data["bridge"] = self.bridge
         if self.tap:
             data["tap"] = self.tap
+        if self.hostonly:
+            data["hostonly"] = self.hostonly
         return data
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> NetworkConfig:
-        _reject_unknown(data, {"mode", "mac", "bridge", "tap"}, "network")
+        _reject_unknown(data, {"mode", "mac", "bridge", "tap", "hostonly"}, "network")
         return cls(
             mode=data.get("mode", "nat"),
             mac=data.get("mac", ""),
             bridge=data.get("bridge", ""),
             tap=data.get("tap", ""),
+            hostonly=data.get("hostonly", ""),
         )
 
 
@@ -185,6 +202,7 @@ class VMConfig:
         tap: str = "",
         uefi: bool = True,
         internal: str = "",
+        hostonly: str = "",
     ) -> VMConfig:
         """Cria uma VM nova com o disco no diretório de dados padrão."""
         validate_name(name)
@@ -197,7 +215,7 @@ class VMConfig:
             memory_mb=memory_mb,
             cpus=cpus,
             disk=disk,
-            network=NetworkConfig(mode=network_mode, tap=tap),
+            network=NetworkConfig(mode=network_mode, tap=tap, hostonly=hostonly),
             iso=Path(iso) if iso else None,
             uefi=uefi,
             internal=InternalConfig(network=internal) if internal else None,

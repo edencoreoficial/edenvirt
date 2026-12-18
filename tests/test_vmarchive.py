@@ -333,7 +333,7 @@ def test_hostile_manifest(svc, tmp_path):
     real_disk(tmp_path / "d.qcow2")
     good = vmarchive._dump_manifest(good_manifest(tmp_path / "d.qcow2")).decode()
     bad = {
-        "versao": (good.replace("version = 1", "version = 2"), "não suportado"),
+        "versao": (good.replace("version = 1", "version = 3"), "não suportado"),
         "campo-extra": (good + '\nextra = "x"\n', "campos desconhecidos"),
         "formato": (good.replace(vmarchive.FORMAT_NAME, "outro"), "não é um arquivo"),
         "nome": (good.replace('name = "hostil"', 'name = "../x"'), "nome inválido"),
@@ -421,3 +421,58 @@ def test_peek_is_fast_on_big_archive(svc, tmp_path):
     assert vmarchive.peek_manifest(out).name == "vm1"
     assert time.monotonic() - start < 1.0
     assert os.path.getsize(out) > 0
+
+
+# -- rede host-only ------------------------------------------------------------------
+def test_hostonly_roundtrip_keeps_the_network_name_in_a_version_2_manifest(
+    svc, tmp_path, monkeypatch
+):
+    from edenvirt.backend import nettap
+
+    monkeypatch.setattr(nettap, "pick_hostonly_tap", lambda *_a, **_k: "ht-lab-01")
+    monkeypatch.setattr(nettap, "list_hostonly", lambda _uid: [{"name": "lab"}])
+    make_vm(svc, "vm1")
+    svc.service.handle("vm.update", {"name": "vm1", "network_mode": "hostonly", "hostonly": "lab"})
+    out = tmp_path / "h.evm"
+    export(svc, "vm1", out)
+    manifest = vmarchive.peek_manifest(out)
+    assert manifest.network_mode == "hostonly" and manifest.hostonly == "lab"
+    with tarfile.open(out) as tar:
+        assert b"version = 2" in tar.extractfile("manifest.toml").read()
+    got = do_import(svc, out, name="vm2")
+    assert got["network"]["mode"] == "hostonly" and got["network"]["hostonly"] == "lab"
+    assert got["warnings"] == []
+
+
+def test_hostonly_import_without_the_network_falls_back_to_nat(svc, tmp_path, monkeypatch):
+    from edenvirt.backend import nettap
+
+    monkeypatch.setattr(nettap, "pick_hostonly_tap", lambda *_a, **_k: "ht-lab-01")
+    monkeypatch.setattr(nettap, "list_hostonly", lambda _uid: [{"name": "lab"}])
+    make_vm(svc, "vm1")
+    svc.service.handle("vm.update", {"name": "vm1", "network_mode": "hostonly", "hostonly": "lab"})
+    out = tmp_path / "h.evm"
+    export(svc, "vm1", out)
+    monkeypatch.setattr(nettap, "list_hostonly", lambda _uid: [])  # outro computador
+    got = do_import(svc, out, name="vm3")
+    assert got["network"]["mode"] == "nat"
+    assert any("host-only" in w and "hostonly create lab" in w for w in got["warnings"])
+
+
+def test_manifest_rejects_inconsistent_hostonly_fields(svc, tmp_path):
+    make_vm(svc)
+    out = tmp_path / "x.evm"
+    export(svc, "vm1", out)
+    manifest = vmarchive.peek_manifest(out)
+    raw = vmarchive._dump_manifest(manifest).decode()
+    with pytest.raises(EdenVirtError, match="exige o modo hostonly"):
+        vmarchive.parse_manifest(
+            raw.replace('mode = "nat"', 'mode = "nat"\nhostonly = "lab"').encode()
+        )
+    v1 = raw.replace('mode = "nat"', 'mode = "hostonly"\nhostonly = "lab"')
+    with pytest.raises(EdenVirtError, match="versão 2"):
+        vmarchive.parse_manifest(v1.encode())
+    v2 = v1.replace("version = 1", "version = 2")
+    assert vmarchive.parse_manifest(v2.encode()).hostonly == "lab"
+    with pytest.raises(EdenVirtError, match="host-only"):
+        vmarchive.parse_manifest(v2.replace('hostonly = "lab"', 'hostonly = "../x"').encode())
