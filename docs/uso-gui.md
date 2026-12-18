@@ -45,7 +45,7 @@ suspende o processo e a janela fica congelada (retome com `fg` ou encerre com `k
 
 | Estado | Ações liberadas |
 |---|---|
-| parada | Iniciar, Editar, Renomear, Apagar, snapshots |
+| parada | Iniciar, Editar, Renomear, Exportar, Apagar, snapshots |
 | ligada | Desligar, Forçar desligamento, Pausar, Mostrar |
 | pausada | Retomar, Forçar desligamento |
 
@@ -77,6 +77,14 @@ dá para voltar a qualquer momento sem perder o que você digitou.
    é criado na primeira vez que a VM liga.
 
 A validação é a mesma do daemon, que confere tudo de novo ao receber o pedido.
+
+## Exportar e importar
+
+**Exportar** (VM parada) grava um arquivo `.evm` com a configuração, o disco compactado e as
+variáveis UEFI; os snapshots não vão, e a GUI avisa quantos ficaram de fora. **Importar** (sempre
+ativo) cria uma VM nova a partir de um `.evm`; se o nome já existir, pergunta outro, com
+sugestão. A janela continua responsiva e a VM fica ocupada até o fim da cópia. Detalhes e o que
+não vai no arquivo em [exportar-importar.md](exportar-importar.md).
 
 ## Editar
 

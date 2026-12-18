@@ -314,6 +314,39 @@ def cmd_rename(client: Client, args: argparse.Namespace) -> int:
     return 0
 
 
+_LONG_CALL_TIMEOUT = 6 * 3600.0  # copiar um disco grande leva minutos
+
+
+def _print_warnings(result: dict[str, Any]) -> None:
+    for warning in result.get("warnings", []):
+        print(f"Aviso: {warning}")
+
+
+def cmd_export(client: Client, args: argparse.Namespace) -> int:
+    path = os.path.abspath(args.file)
+    print(f"Exportando '{args.name}' (pode levar alguns minutos em discos grandes)...")
+    result = client.call(
+        "vm.export",
+        {"name": args.name, "path": path, "overwrite": args.force},
+        timeout=_LONG_CALL_TIMEOUT,
+    )
+    print(f"VM '{args.name}' exportada para {result['path']} ({result['bytes'] / 2**20:.1f} MiB).")
+    _print_warnings(result)
+    return 0
+
+
+def cmd_import(client: Client, args: argparse.Namespace) -> int:
+    path = os.path.abspath(args.file)
+    params: dict[str, Any] = {"path": path}
+    if args.name:
+        params["name"] = args.name
+    print("Importando (pode levar alguns minutos em discos grandes)...")
+    result = client.call("vm.import", params, timeout=_LONG_CALL_TIMEOUT)
+    print(f"VM '{result['name']}' importada. Para ligar: edenvirt start {result['name']}")
+    _print_warnings(result)
+    return 0
+
+
 def cmd_start(client: Client, args: argparse.Namespace) -> int:
     result = client.call("vm.start", {"name": args.name})
     print(f"VM '{args.name}' " + ("iniciada." if result["started"] else "já estava ligada."))
@@ -495,6 +528,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("rename", "renomeia uma VM parada (move a pasta e o disco)", cmd_rename)
     p.add_argument("new_name", metavar="NOVO_NOME", help="novo nome da VM")
+
+    p = add("export", "exporta uma VM parada para um arquivo .evm", cmd_export)
+    p.add_argument("file", metavar="ARQUIVO.evm", help="arquivo de destino (termina em .evm)")
+    p.add_argument("--force", action="store_true", help="sobrescreve o arquivo se ele já existir")
+
+    p = add("import", "cria uma VM a partir de um arquivo .evm", cmd_import, vm=False)
+    p.add_argument("file", metavar="ARQUIVO.evm", help="arquivo exportado pelo EdenVirt")
+    p.add_argument("--name", metavar="NOME", help="nome da nova VM (padrão: o nome no arquivo)")
 
     p = add("delete", "apaga uma VM (o disco é mantido, salvo com --disk)", cmd_delete)
     p.add_argument("--disk", action="store_true", help="apaga também o disco")

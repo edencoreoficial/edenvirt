@@ -264,3 +264,25 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** a GUI tenta subir o daemon de novo a cada poucos segundos. Se persistir,
   veja `~/.local/state/edenvirt/edenvirtd.out` e a seção "O daemon não está em execução".
 - **Prevenção:** não desative o início automático (`EDENVIRT_NO_AUTOSTART`) em quem usa a GUI.
+
+## Importar: arquivo recusado
+
+- **Sintoma:** `edenvirt import` responde "arquivo .evm inválido", "não confere com o manifesto",
+  "depende de outro arquivo (backing)" ou "formato .evm versão N não suportado".
+- **Causa raiz:** o arquivo está corrompido (download cortado), foi alterado, não foi gerado pelo
+  EdenVirt, traz um disco que apontaria para outros arquivos do computador, ou vem de uma versão
+  mais nova do formato.
+- **Ação corretiva:** baixe ou copie o arquivo de novo e compare o tamanho com o original; para a
+  versão do formato, atualize o EdenVirt. Um disco com backing ou arquivo de dados externo é
+  recusado de propósito: peça ao autor para exportar de novo com `edenvirt export`.
+- **Prevenção:** exporte sempre pelo `edenvirt export` e confira o tamanho do arquivo depois de
+  copiar para outro computador.
+
+## Exportar: sem espaço ou demora
+
+- **Sintoma:** `edenvirt export` demora ou falha com erro do `qemu-img`.
+- **Causa raiz:** a exportação copia e compacta o disco inteiro na pasta de destino, então precisa
+  de espaço livre para o arquivo e de tempo proporcional ao disco.
+- **Ação corretiva:** confira o espaço com `df -h PASTA`, escolha outra pasta e rode de novo. Se
+  falhar, não sobra arquivo pela metade.
+- **Prevenção:** exporte para um disco com espaço sobrando (pelo menos o tamanho usado pela VM).

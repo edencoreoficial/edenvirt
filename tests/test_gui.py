@@ -148,9 +148,9 @@ def test_actions_follow_selected_state(harness, svc):
     create_vm_with_disk(svc, "vm1")
     h = harness().open()
     w = h.window
-    assert enabled(w) == {"new"}
+    assert enabled(w) == {"new", "import"}
     h.select("vm1")
-    wait_actions(w, {"new", "start", "edit", "rename", "delete"})
+    wait_actions(w, {"new", "import", "start", "edit", "rename", "delete", "export"})
     assert "Memória:   1024 MB" in w.details.toPlainText()
 
 
@@ -166,6 +166,7 @@ def test_start_pause_resume_stop_cycle(harness, svc):
         w,
         {
             "new",
+            "import",
             "stop",
             "force",
             "pause",
@@ -176,7 +177,7 @@ def test_start_pause_resume_stop_cycle(harness, svc):
 
     trigger(w, "pause")
     wait_until(lambda: w.model.state_of("vm1") == "paused")
-    wait_actions(w, {"new", "resume", "force"})
+    wait_actions(w, {"new", "import", "resume", "force"})
 
     trigger(w, "resume")
     wait_until(lambda: w.model.state_of("vm1") == "running")
@@ -792,3 +793,74 @@ def test_cancel_wizard_creates_nothing(harness, svc, monkeypatch):
     assert "cancelada" not in names_in_table(h.window)
     assert svc.service.handle("network.list", {}) == []
     assert h.warnings == []
+
+
+# -- exportar e importar ---------------------------------------------------------
+def _real_disk(path):
+    import shutil as _shutil
+    import subprocess as _subprocess
+
+    qemu_img = _shutil.which("qemu-img")
+    if qemu_img is None:
+        pytest.skip("precisa do qemu-img")
+    path.unlink(missing_ok=True)
+    _subprocess.run(
+        [qemu_img, "create", "-f", "qcow2", str(path), "1G"], check=True, capture_output=True
+    )  # noqa: S603
+
+
+def test_export_and_import_through_window(harness, svc, monkeypatch, tmp_path):
+    info = create_vm_with_disk(svc, "vm1", disk_gb=1)
+    _real_disk(Path(info["disk"]["path"]))
+    out = tmp_path / "vm1"  # sem extensão: a GUI acrescenta .evm
+    h = harness().open()
+    w = h.window
+    monkeypatch.setattr(w, "_pick_save_file", lambda _name: str(out))
+    assert "export" not in enabled(w)
+    h.select("vm1")
+    wait_actions(w, {"new", "import", "start", "edit", "rename", "delete", "export"})
+    trigger(w, "export")
+    wait_until(lambda: (tmp_path / "vm1.evm").is_file())
+    settle(w)
+    assert h.warnings == [] and not w._busy
+
+    # importar com o nome já em uso: a GUI pergunta outro nome, sugerindo vm1-2
+    asked = []
+
+    def ask(title, label, default):
+        asked.append((label, default))
+        return "copia"
+
+    monkeypatch.setattr(w, "_pick_open_file", lambda: str(tmp_path / "vm1.evm"))
+    monkeypatch.setattr(w, "_ask_text", ask)
+    trigger(w, "import")
+    wait_until(lambda: "copia" in names_in_table(w))
+    assert asked and asked[0][1] == "vm1-2" and "vm1" in asked[0][0]
+    assert svc.service.handle("vm.get", {"name": "copia"})["memory_mb"] == 1024
+
+
+def test_import_cancel_and_bad_file(harness, svc, monkeypatch, tmp_path):
+    h = harness().open()
+    w = h.window
+    monkeypatch.setattr(w, "_pick_open_file", lambda: "")
+    trigger(w, "import")
+    settle(w)
+    assert h.warnings == [] and names_in_table(w) == []
+    junk = tmp_path / "lixo.evm"
+    junk.write_bytes(b"nao e tar" * 100)
+    monkeypatch.setattr(w, "_pick_open_file", lambda: str(junk))
+    trigger(w, "import")
+    wait_until(lambda: bool(h.warnings))
+    assert "inválido" in h.warnings[0] and names_in_table(w) == []
+
+
+def test_export_cancel_does_nothing(harness, svc, monkeypatch):
+    create_vm_with_disk(svc, "vm1", disk_gb=1)
+    h = harness().open()
+    w = h.window
+    monkeypatch.setattr(w, "_pick_save_file", lambda _name: "")
+    h.select("vm1")
+    wait_actions(w, {"new", "import", "start", "edit", "rename", "delete", "export"})
+    trigger(w, "export")
+    settle(w)
+    assert h.warnings == [] and not w._busy

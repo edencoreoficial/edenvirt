@@ -35,6 +35,7 @@ testar e automatizar em servidor. Existem `core`, `backend`, o daemon `edenvirtd
 | `gui/logic.py` | Regras da GUI sem Qt: ações por estado, validação do formulário, URI do console. Testável sem tela. |
 | `gui/backend.py` | Chamadas ao daemon em threads (QThreadPool), com resposta de volta na thread da interface. |
 | `gui/models.py`, `gui/dialogs.py` | Modelo da tabela de VMs, diálogos "Editar" e "Apagar". |
+| `backend/vmarchive.py` | Arquivo `.evm`: exportar e importar VMs (tar, manifesto, SHA-256, inspeção do disco). |
 | `gui/wizard.py` | Assistente "Nova VM" (5 passos); perfis e avisos de host ficam em `gui/logic.py`. |
 | `gui/main_window.py` | Janela principal: lista, barra de ações, detalhes e snapshots. |
 | `gui/app.py` | Ponto de entrada `edenvirt-gui`: recusa root e falta de tela, importa o Qt só aqui. |

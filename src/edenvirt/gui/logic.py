@@ -23,6 +23,7 @@ from typing import Any
 from ..core import paths
 from ..core.errors import EdenVirtError, ValidationError
 from ..core.validation import (
+    MIN_MEMORY_MB,
     NETWORK_MODES,
     OS_TYPES,
     validate_choice,
@@ -45,7 +46,7 @@ STATE_LABELS = {
 # Ações por estado. "snapshots" libera criar, restaurar e apagar e "edit" libera a edição
 # (o daemon só aceita as duas com a VM parada). Estado "error" ou desconhecido não libera nada.
 _ACTIONS_BY_STATE: dict[str, frozenset[str]] = {
-    "stopped": frozenset({"start", "edit", "rename", "delete", "snapshots"}),
+    "stopped": frozenset({"start", "edit", "rename", "delete", "snapshots", "export"}),
     "running": frozenset({"stop", "force", "pause", "show", "serial"}),
     "paused": frozenset({"resume", "force"}),
 }
@@ -107,6 +108,31 @@ PROFILES: tuple[Profile, ...] = (
 PROFILE_BY_KEY = {p.key: p for p in PROFILES}
 DEFAULT_PROFILE = "linux-server"
 HOST_MEMORY_WARN_RATIO = 0.75
+
+
+def suggested_resources(
+    profile: Profile, host_memory_mb: int, host_cpus: int
+) -> tuple[int, int, int]:
+    """Memória, CPUs e disco sugeridos, sem passar de metade da memória nem das CPUs do computador.
+
+    É só sugestão: o usuário pode subir os valores (e vê o aviso). Com o computador
+    desconhecido (0), vale o perfil como está.
+    """
+    memory = profile.memory_mb
+    if host_memory_mb > 0:
+        half = host_memory_mb // 2 // 256 * 256  # múltiplos de 256 MB, como o seletor
+        memory = max(MIN_MEMORY_MB, min(memory, half))
+    cpus = profile.cpus
+    if host_cpus > 0:
+        cpus = max(1, min(cpus, host_cpus))
+    return memory, cpus, profile.disk_gb
+
+
+def ensure_evm_suffix(path: str) -> tuple[str, bool]:
+    """Garante a extensão .evm. Devolve (caminho, True se precisou acrescentar)."""
+    if path.endswith(".evm"):
+        return path, False
+    return path + ".evm", True
 
 
 def host_resources() -> tuple[int, int]:

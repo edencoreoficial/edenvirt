@@ -49,6 +49,7 @@ from .logic import (
     PROFILES,
     host_resources,
     resource_warnings,
+    suggested_resources,
     validate_new_vm,
 )
 
@@ -146,7 +147,7 @@ class _ResourcesPage(QWizardPage):
         self._applied = ""
         self._host_memory, self._host_cpus = host_resources()
         self.setTitle("Recursos")
-        self.setSubTitle("Valores sugeridos para o tipo escolhido. Mude se precisar.")
+        self.setSubTitle("Sugestão para o tipo escolhido e para este computador. Mude se precisar.")
         self.memory = QSpinBox()
         self.memory.setRange(MIN_MEMORY_MB, MAX_MEMORY_MB)
         self.memory.setSingleStep(256)
@@ -178,10 +179,12 @@ class _ResourcesPage(QWizardPage):
     def initializePage(self) -> None:
         key = self._wizard.profile_key()
         if key != self._applied:  # voltar e avançar sem trocar o tipo não perde o que você mudou
-            profile = PROFILE_BY_KEY[key]
-            self.memory.setValue(profile.memory_mb)
-            self.cpus.setValue(profile.cpus)
-            self.disk.setValue(profile.disk_gb)
+            memory, cpus, disk_gb = suggested_resources(
+                PROFILE_BY_KEY[key], self._host_memory, self._host_cpus
+            )
+            self.memory.setValue(memory)
+            self.cpus.setValue(cpus)
+            self.disk.setValue(disk_gb)
             self._applied = key
         self._changed()
 

@@ -18,13 +18,14 @@ import dataclasses
 import logging
 import os
 import shutil
+import tempfile
 import threading
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 from .. import __version__
-from ..backend import disk, netswitch, nettap, runtime
+from ..backend import disk, netswitch, nettap, runtime, vmarchive
 from ..backend.layout import NET_DIR, VMRuntime
 from ..backend.qemu import BackendSettings, find_ovmf
 from ..core.errors import BackendError, EdenVirtError, StoreError, ValidationError
@@ -129,6 +130,9 @@ class VMService:
             "vm.create": self._create,
             "vm.update": self._update,
             "vm.rename": self._rename,
+            "vm.export": self._export,
+            "vm.import_info": self._import_info,
+            "vm.import": self._import,
             "vm.delete": self._delete,
             "vm.start": self._start,
             "vm.stop": self._stop,
@@ -502,6 +506,154 @@ class VMService:
             shutil.rmtree(rt.run_dir, ignore_errors=True)
         log.info("api: VM %s renomeada para %s", old_name, new_name)
         return {**self._describe(new, "stopped"), "old_name": old_name}
+
+    # -- exportar e importar (arquivo .evm) ----------------------------------
+    def _name_taken(self, name: str) -> bool:
+        return self._store.exists(name) or os.path.lexists(self._data_root / "vms" / name)
+
+    def _free_name(self, base: str) -> str:
+        for number in range(2, 1000):
+            suffix = f"-{number}"
+            candidate = base[: 32 - len(suffix)] + suffix
+            if not self._name_taken(candidate):
+                return candidate
+        raise StoreError("não achei um nome livre; informe um nome")
+
+    def _export(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Grava um arquivo .evm (configuração, disco compactado e variáveis UEFI)."""
+        _only(params, {"name", "path", "overwrite"}, {"name", "path"})
+        name = validate_name(params["name"])
+        target = validate_path(params["path"], "arquivo")
+        if target.suffix != vmarchive.EXTENSION:
+            raise ValidationError(f"o arquivo deve terminar em {vmarchive.EXTENSION}")
+        overwrite = validate_bool(params.get("overwrite", False), "overwrite")
+        rt = self._rt(name)
+        with self._vm_lock(name):
+            vm = self._store.load(name)
+            self._require_stopped(rt, "exportá-la")
+            result = vmarchive.export_vm(
+                vm, rt.vars_path, target, self._settings, overwrite=overwrite
+            )
+        warnings = []
+        if result.snapshots_dropped:
+            warnings.append(
+                f"{result.snapshots_dropped} snapshot(s) não vão no arquivo: "
+                "só o estado atual do disco é exportado."
+            )
+        if not result.has_disk:
+            warnings.append(
+                "A VM ainda não foi ligada: o arquivo leva só a configuração, "
+                "e o disco nasce no primeiro uso."
+            )
+        log.info("api: VM %s exportada", name)
+        return {
+            "path": str(result.path),
+            "bytes": result.size_bytes,
+            "has_disk": result.has_disk,
+            "snapshots_dropped": result.snapshots_dropped,
+            "warnings": warnings,
+        }
+
+    def _import_info(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Resumo de um arquivo .evm e um nome livre para a VM importada."""
+        _only(params, {"path"}, {"path"})
+        manifest = vmarchive.peek_manifest(validate_path(params["path"], "arquivo"))
+        taken = self._name_taken(manifest.name)
+        return {
+            "name": manifest.name,
+            "os_type": manifest.os_type,
+            "memory_mb": manifest.memory_mb,
+            "cpus": manifest.cpus,
+            "disk_gb": manifest.disk_gb,
+            "has_disk": manifest.has_disk,
+            "name_taken": taken,
+            "suggested_name": self._free_name(manifest.name) if taken else manifest.name,
+        }
+
+    def _import(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Cria uma VM nova a partir de um arquivo .evm (MAC novo, sem tap, sem snapshots)."""
+        _only(params, {"path", "name"}, {"path"})
+        path = validate_path(params["path"], "arquivo")
+        peek = vmarchive.peek_manifest(path)
+        name = validate_name(params["name"]) if params.get("name") is not None else peek.name
+        self._rt(name)  # recusa cedo um nome que estoura o limite do socket
+        self._require_free_name(name)
+        vms_dir = self._data_root / "vms"
+        vms_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+        staging = Path(tempfile.mkdtemp(prefix=".import-", dir=vms_dir))
+        os.chmod(staging, 0o700)
+        try:
+            extracted = vmarchive.extract(path, staging, self._settings)
+            with self._vm_lock(name):
+                self._require_free_name(name)
+                vm, warnings = self._vm_from_import(extracted, name)
+                vm_dir = vms_dir / name
+                try:
+                    os.mkdir(vm_dir, 0o700)
+                except FileExistsError as exc:
+                    raise StoreError(f"já existe {vm_dir}; escolha outro nome") from exc
+                try:
+                    if extracted.disk_path is not None:
+                        os.replace(extracted.disk_path, vm.disk.path)
+                    if extracted.vars_path is not None:
+                        os.replace(extracted.vars_path, vm_dir / "OVMF_VARS.fd")
+                    self._store.save(vm)
+                except BaseException:
+                    shutil.rmtree(vm_dir, ignore_errors=True)
+                    self._store.delete(name)
+                    raise
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
+        log.info("api: VM %s importada de arquivo .evm", name)
+        return {**self._describe(vm, "stopped"), "warnings": warnings, "imported": True}
+
+    def _require_free_name(self, name: str) -> None:
+        if self._name_taken(name):
+            raise StoreError(
+                f"a VM '{name}' já existe; use outro nome, por exemplo '{self._free_name(name)}'"
+            )
+
+    def _vm_from_import(
+        self, extracted: vmarchive.Extracted, name: str
+    ) -> tuple[VMConfig, list[str]]:
+        manifest = extracted.manifest
+        warnings: list[str] = []
+        mode = manifest.network_mode
+        if mode == "tap":
+            mode = "nat"
+            warnings.append(
+                "O modo tap era do computador de origem: a VM voltou para NAT. "
+                "Ajuste em Editar se precisar."
+            )
+        internal = ""
+        if manifest.internal:
+            if self._nets.exists(manifest.internal):
+                internal = manifest.internal
+            else:
+                warnings.append(
+                    f"A rede interna '{manifest.internal}' não existe aqui: a VM veio sem ela. "
+                    f"Crie com 'edenvirt network create {manifest.internal}' e use Editar."
+                )
+        if mode == "none" and not internal:
+            mode = "nat"
+            warnings.append("Sem a rede interna, a VM veio com NAT.")
+        size_gb = (
+            vmarchive.disk_gb_from_bytes(extracted.virtual_bytes)
+            if extracted.disk_path is not None
+            else manifest.disk_gb
+        )
+        vm = VMConfig.create(
+            name,
+            manifest.os_type,
+            manifest.memory_mb,
+            manifest.cpus,
+            size_gb,
+            data_root=self._data_root,
+            network_mode=mode,
+            uefi=manifest.uefi,
+            internal=internal,
+        )
+        return vm, warnings
 
     def _delete(self, params: dict[str, Any]) -> dict[str, Any]:
         _only(params, {"name", "delete_disk"}, {"name"})

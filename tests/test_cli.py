@@ -481,3 +481,34 @@ def test_network_create_list_delete_and_use(edenvirt):
     assert code == 0 and "apagada" in out
     code, out, _ = edenvirt("network", "list", "--json")
     assert json.loads(out) == []
+
+
+def test_export_and_import_through_cli(edenvirt, tmp_path):
+    import shutil as _shutil
+
+    qemu_img = _shutil.which("qemu-img")
+    if qemu_img is None:
+        pytest.skip("precisa do qemu-img")
+    info = create_vm_with_disk(edenvirt.svc, "orig", disk_gb=1)
+    disk_path = Path(info["disk"]["path"])
+    disk_path.unlink()
+    subprocess.run(  # noqa: S603
+        [qemu_img, "create", "-f", "qcow2", str(disk_path), "1G"], check=True, capture_output=True
+    )
+    out_file = tmp_path / "orig.evm"
+    code, out, err = edenvirt("export", "orig", str(out_file))
+    assert code == 0 and "exportada" in out and out_file.is_file()
+    code, _, err = edenvirt("export", "orig", str(out_file))
+    assert code == 1 and "já existe" in err
+    assert edenvirt("export", "orig", str(out_file), "--force")[0] == 0
+    code, _, err = edenvirt("export", "orig", str(tmp_path / "x.txt"))
+    assert code == 1 and ".evm" in err
+
+    code, _, err = edenvirt("import", str(out_file))
+    assert code == 1 and "já existe" in err and "orig-2" in err
+    code, out, _ = edenvirt("import", str(out_file), "--name", "copia")
+    assert code == 0 and "VM 'copia' importada" in out and "edenvirt start copia" in out
+    code, out, _ = edenvirt("list")
+    assert "copia" in out and "orig" in out
+    code, _, err = edenvirt("import", str(tmp_path / "nao-existe.evm"))
+    assert code == 1 and "não encontrado" in err

@@ -25,6 +25,7 @@ from .qemu import BackendSettings
 log = logging.getLogger("edenvirt.backend.disk")
 
 _GIB = 2**30
+_LONG_TIMEOUT = 6 * 3600.0
 
 
 @dataclass(frozen=True)
@@ -47,6 +48,51 @@ def _run(args: list[str], timeout: float = 120.0) -> str:
     if proc.returncode != 0:
         raise BackendError(f"qemu-img falhou: {proc.stderr.strip()[-500:]}")
     return proc.stdout
+
+
+def convert_compact(src: Path, dst: Path, settings: BackendSettings) -> None:
+    """Copia o estado ativo do disco para `dst`, compactado e sem snapshots."""
+    source = validate_path(src, "disco")
+    target = validate_path(dst, "destino")
+    _run(
+        [
+            settings.qemu_img,
+            "convert",
+            "-f",
+            "qcow2",
+            "-O",
+            "qcow2",
+            "-c",
+            str(source),
+            str(target),
+        ],
+        timeout=_LONG_TIMEOUT,
+    )
+    os.chmod(target, 0o600)
+
+
+def inspect_foreign_image(path: Path, settings: BackendSettings) -> int:
+    """Confere uma imagem que veio de fora e devolve o tamanho virtual em bytes.
+
+    Recusa o que faria o QEMU ler outros arquivos do computador (arquivo de apoio,
+    arquivo de dados externo) e o que não é qcow2 simples.
+    """
+    disk = validate_path(path, "disco")
+    info = _info(disk, settings)
+    if info.get("format") != "qcow2":
+        raise BackendError("o disco do arquivo não é qcow2; recusando")
+    if info.get("backing-filename") or info.get("full-backing-filename"):
+        raise BackendError("o disco do arquivo depende de outro arquivo (backing); recusando")
+    specific = info.get("format-specific")
+    data = specific.get("data") if isinstance(specific, dict) else None
+    if isinstance(data, dict) and (data.get("data-file") or data.get("data-file-raw")):
+        raise BackendError("o disco do arquivo usa arquivo de dados externo; recusando")
+    if info.get("encrypted"):
+        raise BackendError("o disco do arquivo é criptografado; recusando")
+    size = info.get("virtual-size")
+    if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+        raise BackendError("o qemu-img não informou o tamanho do disco")
+    return size
 
 
 def create_disk(path: Path, size_gb: int, settings: BackendSettings) -> bool:

@@ -11,6 +11,7 @@ Segurança por Design
 
 from __future__ import annotations
 
+import os
 import subprocess
 from collections.abc import Callable
 from typing import Any
@@ -19,6 +20,7 @@ from PySide6.QtCore import QItemSelectionModel, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QFontDatabase
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFileDialog,
     QHBoxLayout,
     QInputDialog,
     QListWidget,
@@ -45,6 +47,7 @@ from .logic import (
     default_snapshot_name,
     describe_vm,
     disk_grow_question,
+    ensure_evm_suffix,
     format_created,
     serial_socket_path,
     stop_error_hint,
@@ -57,6 +60,7 @@ from .serial_console import SerialConsoleWindow
 from .wizard import NewVMWizard
 
 REFRESH_MS = 3000
+COPY_TIMEOUT = 6 * 3600.0  # exportar e importar copiam o disco inteiro
 STOP_TIMEOUT = 30.0
 SNAPSHOT_HINT = "Desligue a VM para criar, restaurar ou apagar snapshots."
 
@@ -143,6 +147,7 @@ class MainWindow(QMainWindow):
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
         self._add_action(toolbar, "new", "Nova VM", self._new_vm)
+        self._add_action(toolbar, "import", "Importar", self._import_vm)
         toolbar.addSeparator()
         self._add_action(toolbar, "start", "Iniciar", self._start_vm)
         self._add_action(toolbar, "stop", "Desligar", self._stop_vm)
@@ -154,6 +159,7 @@ class MainWindow(QMainWindow):
         self._add_action(toolbar, "serial", "Console serial", self._serial_vm)
         self._add_action(toolbar, "edit", "Editar", self._edit_vm)
         self._add_action(toolbar, "rename", "Renomear", self._rename_vm)
+        self._add_action(toolbar, "export", "Exportar", self._export_vm)
         self._add_action(toolbar, "delete", "Apagar", self._delete_vm)
         self._update_actions()
 
@@ -337,7 +343,7 @@ class MainWindow(QMainWindow):
         state = self.model.state_of(name) if name else None
         allowed = available_actions(state or "unknown", busy=name in self._busy)
         for key, action in self.act.items():
-            action.setEnabled(key == "new" or key in allowed)
+            action.setEnabled(key in ("new", "import") or key in allowed)
         can_snap = "snapshots" in allowed
         has_item = can_snap and self._selected_snapshot() is not None
         self.btn_snap_create.setEnabled(can_snap)
@@ -468,6 +474,70 @@ class MainWindow(QMainWindow):
             lambda: self._run(
                 name, "vm.update", {"name": name, **changes}, f"VM '{name}' atualizada."
             ),
+        )
+
+    # -- exportar e importar (arquivo .evm) --------------------------------------
+    def _pick_save_file(self, name: str) -> str:
+        path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Exportar VM",
+            os.path.join(os.path.expanduser("~"), f"{name}.evm"),
+            "VM do EdenVirt (*.evm)",
+        )
+        return path
+
+    def _pick_open_file(self) -> str:
+        path, _ = QFileDialog.getOpenFileName(
+            self, "Importar VM", os.path.expanduser("~"), "VM do EdenVirt (*.evm)"
+        )
+        return path
+
+    def _export_vm(self) -> None:
+        name = self._current
+        if not name:
+            return
+        picked = self._pick_save_file(name)
+        if not picked:
+            return
+        path, added = ensure_evm_suffix(picked)
+        if added and os.path.exists(path) and not self._confirm(f"{path} já existe. Sobrescrever?"):
+            return
+        self.statusBar().showMessage(f"Exportando '{name}'... pode levar alguns minutos.")
+        self._run(
+            name,
+            "vm.export",
+            {"name": name, "path": path, "overwrite": True},
+            f"VM '{name}' exportada para {path}.",
+            timeout=COPY_TIMEOUT,
+        )
+
+    def _import_vm(self) -> None:
+        path = self._pick_open_file()
+        if not path:
+            return
+
+        def got(info: dict[str, Any]) -> None:
+            name = info["name"]
+            if info["name_taken"]:
+                text = self._ask_text(
+                    "Importar VM",
+                    f"Já existe uma VM '{name}'. Nome para a VM importada:",
+                    info["suggested_name"],
+                )
+                if text is None:
+                    return
+                name = text.strip()
+            self.statusBar().showMessage(f"Importando '{name}'... pode levar alguns minutos.")
+            self._run(
+                name,
+                "vm.import",
+                {"path": path, "name": name},
+                f"VM '{name}' importada.",
+                timeout=COPY_TIMEOUT,
+            )
+
+        self.backend.call(
+            "vm.import_info", {"path": path}, got, lambda _c, message: self._warn(message)
         )
 
     def _rename_vm(self) -> None:

@@ -214,3 +214,16 @@ def test_start_after_and_params_refuses_invalid(qapp):
     go_next(wizard)
     wizard.summary_page.start.setChecked(True)
     assert wizard.start_after() is True
+
+
+def test_suggestions_shrink_on_a_small_computer(qapp):
+    wizard = make(qapp, host=(1973, 2))
+    wizard.profile_page.radios["windows"].setChecked(True)
+    go_next(wizard)
+    wizard.name_page.name.setText("win")
+    go_next(wizard)
+    r = wizard.resources_page
+    assert (r.memory.value(), r.cpus.value(), r.disk.value()) == (768, 2, 64)
+    assert r.warnings.text() == "" and next_enabled(wizard)
+    r.memory.setValue(4096)  # o usuário pode subir: aparece o aviso
+    assert "não vai ligar" in r.warnings.text()

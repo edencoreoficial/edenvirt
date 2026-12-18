@@ -11,7 +11,7 @@ from edenvirt.gui import logic
 @pytest.mark.parametrize(
     ("state", "expected"),
     [
-        ("stopped", {"start", "edit", "rename", "delete", "snapshots"}),
+        ("stopped", {"start", "edit", "rename", "delete", "snapshots", "export"}),
         ("running", {"stop", "force", "pause", "show", "serial"}),
         ("paused", {"resume", "force"}),
         ("error", set()),
@@ -314,3 +314,22 @@ def test_serial_action_only_while_running():
     for state in ("stopped", "paused", "error", "unknown"):
         assert "serial" not in logic.available_actions(state)
     assert logic.available_actions("running", busy=True) == frozenset()
+
+
+def test_suggested_resources_follow_the_computer():
+    server = logic.PROFILE_BY_KEY["linux-server"]
+    windows = logic.PROFILE_BY_KEY["windows"]
+    assert logic.suggested_resources(server, 16384, 8) == (2048, 2, 20)
+    assert logic.suggested_resources(windows, 16384, 8) == (4096, 2, 64)
+    # computador pequeno (o lab): no máximo metade da memória, em múltiplos de 256 MB
+    assert logic.suggested_resources(server, 1973, 2) == (768, 2, 20)
+    assert logic.suggested_resources(windows, 1973, 2) == (768, 2, 64)
+    assert logic.suggested_resources(windows, 100, 1) == (256, 1, 64)  # nunca abaixo do mínimo
+    assert logic.suggested_resources(server, 16384, 1)[1] == 1
+    assert logic.suggested_resources(server, 0, 0) == (2048, 2, 20)  # computador desconhecido
+
+
+def test_ensure_evm_suffix():
+    assert logic.ensure_evm_suffix("/a/b.evm") == ("/a/b.evm", False)
+    assert logic.ensure_evm_suffix("/a/b") == ("/a/b.evm", True)
+    assert logic.ensure_evm_suffix("/a/b.txt") == ("/a/b.txt.evm", True)

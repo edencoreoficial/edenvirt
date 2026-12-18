@@ -3,6 +3,34 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Exportar e importar VMs (arquivo `.evm`) e sugestão de recursos limitada pelo computador.
+
+### Adicionado
+- `edenvirt export NOME ARQUIVO.evm [--force]` e `edenvirt import ARQUIVO.evm [--name NOME]`. O
+  `.evm` leva a configuração, o disco compactado e as variáveis UEFI; snapshots, ISO, MAC e tap
+  ficam de fora e o comando avisa. A importação gera MAC novo e escolhe outro nome se o do arquivo
+  já existir (sugere `nome-2`).
+- GUI: botões **Exportar** (VM parada) e **Importar** (sempre ativo), com escolha de arquivo e
+  pergunta de novo nome quando há conflito.
+- API do daemon: `vm.export`, `vm.import_info` e `vm.import`.
+- `docs/exportar-importar.md` com o formato, o que vai no arquivo e as verificações de segurança.
+- Nova função `suggested_resources` na lógica da GUI.
+
+### Alterado
+- O assistente "Nova VM" limita a memória sugerida a 50% da memória do computador e as CPUs ao
+  total do computador, em vez de sugerir valores que o lab não comporta.
+
+### Segurança
+- Importação trata o arquivo como não confiável: tar sem compressão, só três nomes fixos, só
+  arquivos comuns, limites de tamanho, SHA-256 conferido, extração em pasta temporária com modo
+  700 e desfazimento completo em caso de falha.
+- Disco importado só entra se for qcow2 simples: recusa backing file, arquivo de dados externo e
+  criptografia, para que um `.evm` não faça a VM ler arquivos do computador.
+- Exportação recusa VM ligada, destino já existente (sem `--force`) e link simbólico, grava com
+  modo 600 e não deixa arquivo parcial.
+
 ## [0.9.0] - 2026-12-17
 
 Assistente "Nova VM". Testado em VM de lab Debian 13 com KVM real, seguindo
