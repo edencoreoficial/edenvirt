@@ -9,6 +9,7 @@ from __future__ import annotations
 import socket
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -86,6 +87,10 @@ def test_restrict_removes_access_from_others(plat, tmp_path):
 def test_process_matches(plat):
     proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)", "marcador-xyz"])
     try:
+        # logo após o fork, antes do exec, o cmdline ainda é o do processo pai
+        deadline = time.monotonic() + 5
+        while not plat.process_matches(proc.pid, "marcador-xyz") and time.monotonic() < deadline:
+            time.sleep(0.02)
         assert plat.process_matches(proc.pid, "marcador-xyz") is True
         assert plat.process_matches(proc.pid, "outro-marcador") is False
     finally:
