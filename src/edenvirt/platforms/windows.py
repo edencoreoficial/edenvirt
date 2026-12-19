@@ -38,7 +38,7 @@ from .base import Channel, InstanceLockedError
 APP_NAME = "edenvirt"
 PIPE_PREFIX = "\\\\.\\pipe\\"
 
-_DETACHED_PROCESS = 0x00000008
+_CREATE_NO_WINDOW = 0x08000000
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
 _ERROR_FILE_NOT_FOUND = 2
 _ERROR_PIPE_BUSY = 231
@@ -339,17 +339,25 @@ class WindowsPlatform:
         return handle
 
     def _icacls(self, path: Path, grant: str) -> None:
+        """Deixa só o usuário atual com acesso, apagando qualquer ACE explícita ou herdada.
+
+        `/inheritance:r` sozinho só tira o que é herdado; as ACEs explícitas que o Python
+        grava ao criar a pasta (SYSTEM, Administradores, Direitos do proprietário) ficariam.
+        Por isso a ordem: zerar (`/reset`), cortar a herança, conceder só ao SID do usuário.
+        """
         sid = _current_sid()
         icacls = shutil.which("icacls")
         if icacls is None:
             raise EdenVirtError("icacls não encontrado; o Windows está incompleto")
-        result = subprocess.run(  # noqa: S603
-            [icacls, str(path), "/inheritance:r", "/grant:r", f"*{sid}:{grant}"],
-            capture_output=True,
-            check=False,
+        steps = (
+            [icacls, str(path), "/reset"],
+            [icacls, str(path), "/inheritance:r"],
+            [icacls, str(path), "/grant:r", f"*{sid}:{grant}"],
         )
-        if result.returncode != 0:
-            raise EdenVirtError(f"não foi possível restringir o acesso a {path}")
+        for cmd in steps:
+            result = subprocess.run(cmd, capture_output=True, check=False)  # noqa: S603
+            if result.returncode != 0:
+                raise EdenVirtError(f"não foi possível restringir o acesso a {path}")
 
     def restrict_dir(self, path: Path) -> None:
         self._icacls(path, "(OI)(CI)F")
@@ -370,7 +378,7 @@ class WindowsPlatform:
             stdin=subprocess.DEVNULL,
             stdout=sink,
             stderr=sink,
-            creationflags=_DETACHED_PROCESS | _CREATE_NEW_PROCESS_GROUP,
+            creationflags=_CREATE_NO_WINDOW | _CREATE_NEW_PROCESS_GROUP,
         )
 
     # -- computador e QEMU -----------------------------------------------------

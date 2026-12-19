@@ -340,3 +340,50 @@ def test_every_windows_api_function_has_declared_types(monkeypatch):
     # todo handle passado ao Windows é declarado como HANDLE, nunca como int de 32 bits
     assert api.kernel32.CloseHandle.argtypes == [wintypes.HANDLE]
     assert api.ntdll.NtQueryInformationProcess.argtypes[0] is wintypes.HANDLE
+
+
+def test_spawn_detached_hides_console_and_leaves_parent_group(win, monkeypatch):
+    """DETACHED_PROCESS abria uma janela de console visível (o python do venv é um lançador)."""
+    seen: dict = {}
+
+    def fake_popen(cmd, **kwargs):
+        seen.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(win_mod.subprocess, "Popen", fake_popen)
+    win.spawn_detached(["x.exe"])
+    flags = seen["creationflags"]
+    assert flags & 0x08000000  # CREATE_NO_WINDOW
+    assert flags & 0x00000200  # CREATE_NEW_PROCESS_GROUP
+    assert not flags & 0x00000008  # sem DETACHED_PROCESS
+
+
+def test_restrict_resets_then_removes_inheritance_then_grants_only_user(win, monkeypatch, tmp_path):
+    """Achado no Windows 11: /inheritance:r sozinho deixava as ACEs explícitas do Python."""
+    calls: list[list[str]] = []
+
+    class Done:
+        returncode = 0
+
+    monkeypatch.setattr(win_mod, "_current_sid", lambda: "S-1-5-21-1-2-3-1001")
+    monkeypatch.setattr(win_mod.shutil, "which", lambda _n: "icacls.exe")
+    monkeypatch.setattr(win_mod.subprocess, "run", lambda cmd, **_k: calls.append(cmd) or Done())
+    win.restrict_dir(tmp_path)
+    assert [c[2] for c in calls] == ["/reset", "/inheritance:r", "/grant:r"]
+    assert calls[2][3] == "*S-1-5-21-1-2-3-1001:(OI)(CI)F"
+    calls.clear()
+    win.restrict_file(tmp_path / "f")
+    assert calls[2][3] == "*S-1-5-21-1-2-3-1001:F"
+
+
+def test_restrict_fails_closed_when_any_step_fails(win, monkeypatch, tmp_path):
+    class Done:
+        def __init__(self, code):
+            self.returncode = code
+
+    answers = iter([Done(0), Done(5), Done(0)])
+    monkeypatch.setattr(win_mod, "_current_sid", lambda: "S-1-5-21-1-2-3-1001")
+    monkeypatch.setattr(win_mod.shutil, "which", lambda _n: "icacls.exe")
+    monkeypatch.setattr(win_mod.subprocess, "run", lambda *_a, **_k: next(answers))
+    with pytest.raises(EdenVirtError, match="restringir"):
+        win.restrict_dir(tmp_path)

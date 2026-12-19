@@ -31,6 +31,12 @@ continuam idênticos.
 - `OverflowError: int too long to convert` ao identificar o usuário: as chamadas ao Windows via
   `ctypes` não declaravam tipos, então handles de 64 bits estouravam. Todas as funções usadas
   passam a ser declaradas em um só lugar (`_winapi()`), com teste que exige tipos em todas.
+- Uma janela de console preta aparecia ao iniciar o daemon (o `python.exe` do ambiente virtual é
+  um lançador que cria console quando o processo é `DETACHED_PROCESS`). Agora o processo
+  separado usa `CREATE_NO_WINDOW`, e o daemon e o QEMU continuam vivos sem o terminal.
+- A pasta `run` ficava com SYSTEM, Administradores e "Direitos do proprietário" além do usuário,
+  porque `/inheritance:r` só remove ACEs herdadas e o Python grava ACEs explícitas ao criar a
+  pasta. A restrição agora zera a ACL (`/reset`), corta a herança e concede só ao SID do usuário.
 
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
