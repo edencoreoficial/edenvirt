@@ -3,9 +3,10 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.0.0] - 2026-12-18
 
-Primeira versão estável para Linux desktop: pacote `.deb` e documentação de 1.0.
+Primeira versão estável, para Linux desktop (Debian e derivados): pacote `.deb` e documentação de
+1.0. Testada em lab com Debian 13 e KVM real, instalando, atualizando e removendo o pacote.
 
 ### Adicionado
 - Pacote `.deb` (`packaging/build-deb.sh`, arquitetura `all`, Python do sistema, sem ambiente

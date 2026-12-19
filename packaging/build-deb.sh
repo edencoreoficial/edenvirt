@@ -122,6 +122,16 @@ stage_files() {
   chmod 0644 "${doc}/CHANGELOG.md.gz"
   write_debian_changelog "${doc}"
   write_copyright "${doc}"
+  write_lintian_overrides
+}
+
+# O prerm desativa a unidade que o primeiro uso do edenvirt-net ativou em /etc. Os auxiliares
+# do debhelper só desfazem ativações feitas por eles mesmos, por isso usamos o systemctl.
+write_lintian_overrides() {
+  local dir="${STAGE}/usr/share/lintian/overrides"
+  mkdir -p "${dir}"
+  printf '%s: maintainer-script-calls-systemctl [prerm:*]\n' "${PKG}" >"${dir}/${PKG}"
+  chmod 0644 "${dir}/${PKG}"
 }
 
 stage_man_pages() {
