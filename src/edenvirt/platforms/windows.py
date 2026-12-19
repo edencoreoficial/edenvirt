@@ -3,13 +3,13 @@
 Segurança por Design
 - Privilégios: nenhum. O EdenVirt recusa rodar como administrador (`is_privileged`); o QEMU
   roda com o token comum do usuário. Isso substitui o sandbox seccomp, que o Windows não tem.
-- Arquivos sensíveis: pasta de runtime (pidfile e logs), os named pipes do QMP e do serial
-  (controle total da VM) e o arquivo de endpoint do daemon com o token (ver daemon).
+- Arquivos sensíveis: pasta de runtime (pidfile, logs e os sockets do QMP e do serial, que
+  dão controle total da VM) e o arquivo de endpoint do daemon com o token (ver daemon).
 - Mitigação: pastas e arquivos sensíveis recebem uma ACL só do usuário atual, sem herança
-  (`icacls`); os pipes levam o identificador do usuário no nome; o pidfile só vale se o
-  processo ainda é o QEMU esperado (a linha de comando é lida da própria memória do processo).
-  Toda leitura de canal tem timeout. Se o dono de um arquivo não pode ser determinado, o
-  resultado é negativo.
+  (`icacls`); os sockets do QMP e do serial ficam dentro da pasta de runtime restrita, então
+  outro usuário não chega até eles; o pidfile só vale se o processo ainda é o QEMU esperado
+  (a linha de comando é lida da própria memória do processo). Toda leitura de canal tem
+  timeout. Se o dono de um arquivo não pode ser determinado, o resultado é negativo.
 
 As chamadas ao Windows (ctypes, msvcrt) ficam dentro das funções, para este módulo poder ser
 importado e testado em outros sistemas; só rodam de verdade no Windows. Este é, com
@@ -19,9 +19,7 @@ importado e testado em outros sistemas; só rodam de verdade no Windows. Este é
 from __future__ import annotations
 
 import functools
-import hashlib
 import os
-import queue
 import shutil
 import socket
 import subprocess
@@ -34,15 +32,12 @@ from typing import IO, Any
 
 from ..core.errors import BackendError, EdenVirtError
 from .base import Channel, InstanceLockedError
+from .channel import SocketChannel, esc
 
 APP_NAME = "edenvirt"
-PIPE_PREFIX = "\\\\.\\pipe\\"
 
 _CREATE_NO_WINDOW = 0x08000000
 _CREATE_NEW_PROCESS_GROUP = 0x00000200
-_ERROR_FILE_NOT_FOUND = 2
-_ERROR_PIPE_BUSY = 231
-_ERROR_SEM_TIMEOUT = 121
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _PROCESS_COMMAND_LINE_INFORMATION = 60
 _STATUS_INFO_LENGTH_MISMATCH = 0xC0000004
@@ -51,6 +46,9 @@ _TOKEN_USER = 1
 _SE_FILE_OBJECT = 1
 _OWNER_SECURITY_INFORMATION = 0x1
 _STD_OUTPUT_HANDLE = 0xFFFFFFF5  # -11 como DWORD
+_AF_UNIX = 1
+_UNIX_PATH_MAX = 108  # tamanho de sun_path no Windows
+_MAX_SOCKET_PATH = 100  # mesma folga do Linux
 
 _QEMU_NAMES = ("qemu-system-x86_64.exe",)
 _FIRMWARE_CODE = "OVMF_CODE_4M.fd"
@@ -83,6 +81,7 @@ def _winapi() -> SimpleNamespace:
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
     advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
     ntdll = ctypes.WinDLL("ntdll")
+    ws2_32 = ctypes.WinDLL("ws2_32", use_last_error=True)
 
     def declare(func: Any, argtypes: list[Any], restype: Any) -> None:
         func.argtypes = argtypes
@@ -92,8 +91,6 @@ def _winapi() -> SimpleNamespace:
     declare(kernel32.CloseHandle, [wintypes.HANDLE], wintypes.BOOL)
     declare(kernel32.LocalFree, [void_p], void_p)
     declare(kernel32.OpenProcess, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE)
-    declare(kernel32.WaitNamedPipeW, [wintypes.LPCWSTR, wintypes.DWORD], wintypes.BOOL)
-    declare(kernel32.CancelIoEx, [wintypes.HANDLE, void_p], wintypes.BOOL)
     declare(kernel32.GetStdHandle, [wintypes.DWORD], wintypes.HANDLE)
     declare(
         kernel32.GetConsoleMode, [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)], wintypes.BOOL
@@ -132,7 +129,11 @@ def _winapi() -> SimpleNamespace:
         [wintypes.HANDLE, ctypes.c_int, void_p, wintypes.ULONG, ctypes.POINTER(wintypes.ULONG)],
         ctypes.c_long,
     )
-    return SimpleNamespace(kernel32=kernel32, advapi32=advapi32, ntdll=ntdll)
+    # SOCKET é um inteiro do tamanho de um ponteiro (64 bits), nunca um int de 32 bits
+    declare(ws2_32.socket, [ctypes.c_int, ctypes.c_int, ctypes.c_int], ctypes.c_size_t)
+    declare(ws2_32.connect, [ctypes.c_size_t, void_p, ctypes.c_int], ctypes.c_int)
+    declare(ws2_32.closesocket, [ctypes.c_size_t], ctypes.c_int)
+    return SimpleNamespace(kernel32=kernel32, advapi32=advapi32, ntdll=ntdll, ws2_32=ws2_32)
 
 
 def _current_sid() -> str:
@@ -165,94 +166,43 @@ def _current_sid() -> str:
         api.kernel32.CloseHandle(token)
 
 
-def _user_tag() -> str:
-    """Identificador curto e estável do usuário, usado nos nomes dos pipes."""
-    try:
-        who = _current_sid()
-    except (EdenVirtError, AttributeError, OSError):
-        who = os.environ.get("USERNAME", "usuario")
-    return hashlib.sha256(who.encode()).hexdigest()[:8]
+def _unix_socket(path: str, timeout: float) -> socket.socket:
+    """Socket AF_UNIX conectado em `path`, com `timeout` em toda operação.
 
-
-def _pipe_name(vm: str, kind: str) -> str:
-    return f"{APP_NAME}-{_user_tag()}-{vm}-{kind}"
-
-
-def _pipe_basename(path: Path | str) -> str:
-    text = str(path)
-    return text[len(PIPE_PREFIX) :] if text.startswith(PIPE_PREFIX) else text
-
-
-class _PipeChannel:
-    """Canal sobre named pipe com timeout (o Windows não tem timeout em leitura de pipe).
-
-    Uma thread lê o pipe e entrega os blocos por uma fila; `readline` espera a fila.
+    O Windows 10 e 11 e o QEMU suportam AF_UNIX, mas o módulo `socket` do Python não expõe a
+    família no Windows (o `connect` responde "bad family"). Por isso o socket é criado e
+    conectado pelo Winsock e entregue ao Python, que cuida do resto. O named pipe do QEMU
+    não serve: ele aceita uma conexão só, e depois da primeira ficaria ocupado para sempre.
     """
+    import ctypes
 
-    def __init__(self, handle: IO[bytes], timeout: float) -> None:
-        self._file = handle
-        self._timeout = timeout
-        self._chunks: queue.Queue[bytes] = queue.Queue()
-        self._buffer = b""
-        self._closed = False
-        self._reader = threading.Thread(target=self._pump, daemon=True)
-        self._reader.start()
+    raw = os.fsencode(path)
+    if len(raw) >= _UNIX_PATH_MAX:
+        raise OSError(f"caminho do socket longo demais para o Windows: {path}")
 
-    def _pump(self) -> None:
-        while True:
-            try:
-                chunk = self._file.read(4096)
-            except (OSError, ValueError):
-                chunk = b""
-            self._chunks.put(chunk)
-            if not chunk:
-                return
+    class _SockAddrUn(ctypes.Structure):
+        _fields_ = [  # noqa: RUF012
+            ("sun_family", ctypes.c_ushort),
+            ("sun_path", ctypes.c_char * _UNIX_PATH_MAX),
+        ]
 
-    def readline(self, limit: int) -> bytes:
-        deadline = time.monotonic() + self._timeout
-        while b"\n" not in self._buffer and len(self._buffer) < limit:
-            remaining = deadline - time.monotonic()
-            if remaining <= 0:
-                raise TimeoutError("tempo esgotado ao ler do pipe")
-            try:
-                chunk = self._chunks.get(timeout=remaining)
-            except queue.Empty as exc:
-                raise TimeoutError("tempo esgotado ao ler do pipe") from exc
-            if not chunk:
-                self._chunks.put(b"")  # mantém o fim de arquivo para as próximas leituras
-                line, self._buffer = self._buffer, b""
-                return line
-            self._buffer += chunk
-        cut = self._buffer.find(b"\n") + 1 or min(limit, len(self._buffer))
-        line, self._buffer = self._buffer[:cut], self._buffer[cut:]
-        return line
-
-    def write(self, data: bytes) -> None:
-        self._file.write(data)
-
-    def flush(self) -> None:
-        self._file.flush()
-
-    def close(self) -> None:
-        if self._closed:
-            return
-        self._closed = True
-        _cancel_io(self._file)
-        try:
-            self._file.close()
-        except OSError:
-            pass
-
-
-def _cancel_io(handle: IO[bytes]) -> None:
-    """Cancela a leitura pendente, senão fechar o pipe pode travar a thread leitora."""
+    ws2_32 = _winapi().ws2_32
+    invalid = ctypes.c_size_t(-1).value
+    handle = ws2_32.socket(_AF_UNIX, socket.SOCK_STREAM, 0)
+    if handle == invalid:
+        raise ctypes.WinError(ctypes.get_last_error())  # type: ignore[attr-defined,unused-ignore]
+    addr = _SockAddrUn(_AF_UNIX, raw)
+    if ws2_32.connect(handle, ctypes.byref(addr), ctypes.sizeof(addr)) != 0:
+        error = ctypes.get_last_error()  # type: ignore[attr-defined,unused-ignore]
+        ws2_32.closesocket(handle)
+        raise ctypes.WinError(error)  # type: ignore[attr-defined,unused-ignore]
     try:
-        import msvcrt  # type: ignore[import-not-found,unused-ignore]
-
-        os_handle = msvcrt.get_osfhandle(handle.fileno())  # type: ignore[attr-defined,unused-ignore]
-        _winapi().kernel32.CancelIoEx(os_handle, None)
-    except (ImportError, AttributeError, OSError, ValueError):
-        pass
+        sock = socket.socket(fileno=handle)
+    except OSError:
+        ws2_32.closesocket(handle)
+        raise
+    sock.settimeout(timeout)
+    return sock
 
 
 class WindowsPlatform:
@@ -487,48 +437,40 @@ class WindowsPlatform:
 
     # -- canais com o QEMU (QMP e serial) -----------------------------------------
     def channel_path(self, run_dir: Path, kind: str, vm: str) -> Path:
-        return Path(PIPE_PREFIX + _pipe_name(vm, kind))
+        return Path(run_dir) / f"{kind}.sock"
 
     def max_channel_path(self) -> int | None:
-        return None
+        return _MAX_SOCKET_PATH
 
     def connect_channel(self, path: Path, timeout: float) -> Channel:
-        deadline = time.monotonic() + timeout
-        while True:
-            try:
-                handle = open(str(path), "r+b", buffering=0)  # noqa: SIM115
-                break
-            except OSError as exc:
-                busy = getattr(exc, "winerror", None) == _ERROR_PIPE_BUSY
-                if not busy or time.monotonic() >= deadline:
-                    raise
-                time.sleep(0.05)
-        return _PipeChannel(handle, timeout)
+        return SocketChannel(_unix_socket(str(path), timeout))
 
     def channel_exists(self, path: Path) -> bool:
-        import ctypes
-
-        if _winapi().kernel32.WaitNamedPipeW(str(path), 0):
+        # lstat: o arquivo de um socket AF_UNIX é um ponto de reanálise que o stat comum
+        # pode recusar abrir; aqui só importa se o arquivo existe.
+        try:
+            os.lstat(path)
+        except FileNotFoundError:
+            return False
+        except OSError:
             return True
-        return ctypes.get_last_error() != _ERROR_FILE_NOT_FOUND
+        return True
 
     def remove_channel(self, path: Path) -> None:
-        """O pipe some sozinho quando o QEMU encerra; só o arquivo de pid precisa ser apagado."""
-        if not str(path).startswith(PIPE_PREFIX):
-            try:
-                Path(path).unlink()
-            except FileNotFoundError:
-                pass
+        try:
+            Path(path).unlink()
+        except FileNotFoundError:
+            pass
 
     def qmp_args(self, path: Path) -> list[str]:
         return [
-            "-chardev", f"pipe,id=qmp0,path={_pipe_basename(path)}",
+            "-chardev", f"socket,id=qmp0,path={esc(path)},server=on,wait=off",
             "-object", "monitor-qmp,id=mon0,chardev=qmp0",
         ]  # fmt: skip
 
     def serial_args(self, path: Path) -> list[str]:
         return [
-            "-chardev", f"pipe,id=serial0,path={_pipe_basename(path)}",
+            "-chardev", f"socket,id=serial0,path={esc(path)},server=on,wait=off",
             "-serial", "chardev:serial0",
         ]  # fmt: skip
 
@@ -613,21 +555,24 @@ def _process_command_line(pid: int) -> str:
 
 
 def _serial_console(serial_path: str, escape_code: int) -> int:
-    """Console serial no terminal do Windows: teclado direto para o pipe, e o pipe na tela."""
+    """Console serial no terminal do Windows: teclado direto para o socket, e o socket na tela."""
     import msvcrt  # type: ignore[import-not-found,unused-ignore]
 
     try:
-        pipe: Any = open(serial_path, "r+b", buffering=0)  # noqa: SIM115
+        link = _unix_socket(serial_path, 5.0)
     except OSError as exc:
         raise EdenVirtError(f"não foi possível abrir o console serial: {exc}") from exc
+    link.settimeout(0.5)  # a leitura acorda de tempos em tempos para ver se é hora de sair
     _enable_vt_output()
     stop = threading.Event()
 
     def show() -> None:
         while not stop.is_set():
             try:
-                data = pipe.read(4096)
-            except (OSError, ValueError):
+                data = link.recv(4096)
+            except TimeoutError:
+                continue
+            except OSError:
                 break
             if not data:
                 break
@@ -649,16 +594,12 @@ def _serial_console(serial_path: str, escape_code: int) -> int:
             elif char == "\r":
                 char = "\r"
             if char:
-                pipe.write(char.encode("utf-8"))
+                link.sendall(char.encode("utf-8"))
     except OSError:
         pass
     finally:
         stop.set()
-        _cancel_io(pipe)
-        try:
-            pipe.close()
-        except OSError:
-            pass
+        link.close()
     return 0
 
 

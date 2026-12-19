@@ -368,17 +368,10 @@ def test_ensure_evm_suffix():
     assert logic.ensure_evm_suffix("/a/b.txt") == ("/a/b.txt.evm", True)
 
 
-def test_serial_pipe_path_of_windows_is_accepted_only_with_edenvirt_name():
+def test_gui_serial_console_is_refused_where_the_platform_lacks_it():
+    from edenvirt import platforms
     from edenvirt.gui.logic import serial_socket_path
+    from edenvirt.platforms.windows import WindowsPlatform
 
-    ok = "\\\\.\\pipe\\edenvirt-abcd1234-vm1-serial"
-    assert serial_socket_path(ok) == ok
-    for bad in (
-        "\\\\.\\pipe\\outro-abcd1234-vm1-serial",
-        "\\\\.\\pipe\\edenvirt-ABCD1234-vm1-serial",
-        "\\\\.\\pipe\\edenvirt-abcd1234-vm1-qmp",
-        "\\\\.\\pipe\\edenvirt-abcd1234-..\\x-serial",
-        "\\\\server\\pipe\\edenvirt-abcd1234-vm1-serial",
-    ):
-        with pytest.raises(EdenVirtError):
-            serial_socket_path(bad)
+    with platforms.use(WindowsPlatform()), pytest.raises(EdenVirtError, match="edenvirt console"):
+        serial_socket_path("C:\\Users\\x\\run\\vm1\\serial.sock")

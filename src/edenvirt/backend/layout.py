@@ -68,6 +68,7 @@ class VMRuntime:
             if limit is not None and len(str(sock).encode()) > limit:
                 raise BackendError(
                     f"caminho de socket longo demais ({len(str(sock))} caracteres); "
-                    "use um XDG_RUNTIME_DIR mais curto"
+                    "use uma pasta de runtime mais curta (XDG_RUNTIME_DIR no Linux, "
+                    "LOCALAPPDATA no Windows)"
                 )
         return rt

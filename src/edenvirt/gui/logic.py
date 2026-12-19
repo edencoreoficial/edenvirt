@@ -35,7 +35,7 @@ from ..core.validation import (
     validate_name,
     validate_snapshot_name,
 )
-from ..platforms import current
+from ..platforms import CAP_GUI_SERIAL, current
 
 STATE_LABELS = {
     "stopped": "parada",
@@ -419,13 +419,13 @@ def spice_uri(socket_path: str) -> str:
     return f"spice+unix://{socket_path}"
 
 
-_SAFE_SERIAL_PIPE = re.compile(r"^\\\\\.\\pipe\\edenvirt-[0-9a-f]{8}-[A-Za-z0-9._-]+-serial$")
-
-
 def serial_socket_path(socket_path: str) -> str:
     """Caminho do canal serial para a GUI. Recusa caminho fora do runtime do usuário."""
-    if _SAFE_SERIAL_PIPE.fullmatch(socket_path):
-        return socket_path  # named pipe do Windows, nome fixo do EdenVirt
+    if not current().supports(CAP_GUI_SERIAL):
+        raise EdenVirtError(
+            "o console serial dentro da janela ainda não existe neste sistema; "
+            "use no terminal: edenvirt console NOME --serial"
+        )
     if not _SAFE_SOCKET_PATH.fullmatch(socket_path):
         raise EdenVirtError("caminho do socket serial com caractere inesperado; recusando")
     real = os.path.realpath(socket_path)

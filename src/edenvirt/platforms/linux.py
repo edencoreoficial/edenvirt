@@ -26,6 +26,7 @@ from typing import IO
 
 from ..core.errors import BackendError, EdenVirtError
 from .base import (
+    CAP_GUI_SERIAL,
     CAP_HOSTONLY,
     CAP_INTERNAL_NET,
     CAP_SANDBOX,
@@ -34,6 +35,8 @@ from .base import (
     Channel,
     InstanceLockedError,
 )
+from .channel import SocketChannel
+from .channel import esc as _esc
 
 APP_NAME = "edenvirt"
 
@@ -47,35 +50,6 @@ _OVMF_CANDIDATES = (
 )
 
 
-def _esc(path: Path | str) -> str:
-    """Duplica vírgulas, como o QEMU exige em valores de opção."""
-    return str(path).replace(",", ",,")
-
-
-class _SocketChannel:
-    """Canal QMP sobre socket Unix, com timeout em toda operação."""
-
-    def __init__(self, sock: socket.socket) -> None:
-        self._sock = sock
-        self._file = sock.makefile("rwb")
-
-    def readline(self, limit: int) -> bytes:
-        return self._file.readline(limit)
-
-    def write(self, data: bytes) -> None:
-        self._file.write(data)
-
-    def flush(self) -> None:
-        self._file.flush()
-
-    def close(self) -> None:
-        for resource in (self._file, self._sock):
-            try:
-                resource.close()
-            except OSError:
-                pass
-
-
 def _xdg(var: str, default: Path) -> Path:
     value = os.environ.get(var, "")
     base = Path(value) if value and Path(value).is_absolute() else default
@@ -84,7 +58,9 @@ def _xdg(var: str, default: Path) -> Path:
 
 class LinuxPlatform:
     name = "linux"
-    capabilities = frozenset({CAP_SANDBOX, CAP_TAP, CAP_HOSTONLY, CAP_SPICE, CAP_INTERNAL_NET})
+    capabilities = frozenset(
+        {CAP_SANDBOX, CAP_TAP, CAP_HOSTONLY, CAP_SPICE, CAP_INTERNAL_NET, CAP_GUI_SERIAL}
+    )
 
     def supports(self, capability: str) -> bool:
         return capability in self.capabilities
@@ -222,7 +198,7 @@ class LinuxPlatform:
         except OSError:
             sock.close()
             raise
-        return _SocketChannel(sock)
+        return SocketChannel(sock)
 
     def channel_exists(self, path: Path) -> bool:
         return Path(path).exists()

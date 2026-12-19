@@ -11,12 +11,13 @@ continuam idênticos.
 ### Adicionado
 - Plataforma Windows 10 e 11 x64 (`edenvirt/platforms/windows.py`) com aceleração WHPX, UEFI
   (firmware próprio do EdenVirt) ou BIOS, rede NAT, snapshots, exportar e importar `.evm`.
-- Console serial (CLI e janela da GUI) por named pipe e console gráfico na janela do próprio
-  QEMU (`-display gtk`).
+- Console serial no terminal (`edenvirt console NOME --serial`) e console gráfico na janela do
+  próprio QEMU (`-display gtk`). QMP e serial usam socket AF_UNIX dentro da pasta de runtime.
 - Transporte do daemon por TCP em 127.0.0.1 com token de 256 bits num arquivo só do usuário
   (`daemon/transport.py`), no lugar do socket Unix, que o Python do Windows não tem.
-- Leitura de canais com tempo limite (thread leitora) e `channel_exists` sem consumir a
-  única conexão do pipe.
+- Socket AF_UNIX no Windows via Winsock (`ctypes`), entregue ao Python: o módulo `socket` não
+  expõe a família no Windows. O canal compartilha `SocketChannel` com o Linux
+  (`platforms/channel.py`).
 - Instalador por usuário (`packaging/windows`: PyInstaller e Inno Setup, `build.ps1`), sem
   precisar de administrador.
 - Novos métodos de `Platform`: canais do QEMU, aceleradores, comando do daemon, `qemu-img`,
@@ -38,15 +39,26 @@ continuam idênticos.
   porque `/inheritance:r` só remove ACEs herdadas e o Python grava ACEs explícitas ao criar a
   pasta. A restrição agora zera a ACL (`/reset`), corta a herança e concede só ao SID do usuário.
 
+- O `start` falhava com `Errno 22` no QMP: o QEMU cria o named pipe com uma única instância
+  (`MAXCONNECT 1`), então depois da primeira conexão o pipe ficava ocupado para sempre, e o
+  daemon abre e fecha sessões QMP o tempo todo. Medido no Windows 11: o greeting chega na
+  primeira conexão e a segunda dá timeout. QMP e serial passam a usar socket AF_UNIX
+  (`-chardev socket,server=on,wait=off`), que aceita reconexão; medido com duas conexões
+  seguidas no mesmo socket. Os testes cobrem a reconexão repetida e a falha com handle fechado.
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);
   para desligar a VM use parar. Não há botão "Console" gráfico na GUI.
+- O console serial dentro da janela da GUI ainda não existe no Windows (o `QLocalSocket` do Qt
+  só fala named pipe); use `edenvirt console NOME --serial` no terminal.
+- Caminho de runtime com mais de 100 bytes é recusado com mensagem clara; usuários com acento no
+  nome da pasta ainda precisam de teste.
 
 ### Segurança
 - Sem seccomp no Windows: o EdenVirt recusa rodar como administrador, o QEMU roda com o token
-  comum do usuário, a pasta de runtime e o arquivo de endpoint têm ACL só do usuário (criada
-  antes de o token ser gravado) e os pipes levam um identificador do usuário no nome.
+  comum do usuário, a pasta de runtime (onde ficam os sockets do QMP e do serial) e o arquivo
+  de endpoint têm ACL só do usuário (criada antes de o token ser gravado).
 - Dono do daemon verificado antes de enviar pedidos; token comparado em tempo constante;
   conexão sem token válido é fechada.
 

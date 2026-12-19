@@ -19,6 +19,7 @@ from contextlib import contextmanager
 
 from ..core.errors import EdenVirtError
 from .base import (
+    CAP_GUI_SERIAL,
     CAP_HOSTONLY,
     CAP_INTERNAL_NET,
     CAP_SANDBOX,
@@ -30,6 +31,7 @@ from .base import (
 )
 
 __all__ = [
+    "CAP_GUI_SERIAL",
     "CAP_HOSTONLY",
     "CAP_INTERNAL_NET",
     "CAP_SANDBOX",

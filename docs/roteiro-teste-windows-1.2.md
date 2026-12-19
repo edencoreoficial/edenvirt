@@ -75,7 +75,7 @@ avisos no log: `Get-Content "$env:LOCALAPPDATA\edenvirt\run\t1\qemu.log"`.
 .venv\Scripts\edenvirt list
 ```
 
-Esperado: `t1` em execução, repetir o comando 5 vezes sem erro (o QMP reconecta no mesmo pipe).
+Esperado: `t1` em execução, repetir o comando 5 vezes sem erro (o QMP reconecta no mesmo socket).
 
 Feche a janela do QEMU com o X: **a VM deve continuar ligada** (`edenvirt list`).
 
@@ -169,14 +169,14 @@ Esperado: falha com a mensagem de que não deve rodar como administrador (veja t
 ## 9. Outro usuário não entra (opcional, mas importante)
 
 Crie um usuário comum de teste (`net user teste Senha-Teste-1 /add`, em terminal de administrador) e, com ele
-(`runas /user:teste powershell`), tente abrir o pipe do QMP de uma VM ligada:
+(`runas /user:teste powershell`), tente entrar na pasta de runtime e abrir o socket do QMP de uma VM ligada:
 
 ```powershell
-Get-ChildItem \\.\pipe\ | Where-Object Name -like "edenvirt-*"
+Get-ChildItem "C:\Users\SEU_USUARIO\AppData\Local\edenvirt\run"
 ```
 
 ```powershell
-[System.IO.File]::Open("\\.\pipe\NOME_DO_PIPE", "Open", "ReadWrite")
+[System.IO.File]::Open("C:\Users\SEU_USUARIO\AppData\Local\edenvirt\run\t1\qmp.sock", "Open", "ReadWrite")
 ```
 
 Esperado: acesso negado. Se abrir, é falha de segurança: não publique a 1.2.0; avise. Depois
@@ -189,8 +189,9 @@ remova o usuário (`net user teste /delete`, administrador).
 ```
 
 Esperado: status `edenvirtd 1.2.0.dev0 (aceleração whpx)`; o assistente abre; criar e iniciar
-uma VM abre a janela do QEMU; o console serial abre na janela da GUI e o texto aparece; o botão de
-console gráfico mostra a explicação.
+uma VM abre a janela do QEMU; o botão de console serial mostra a mensagem de que a janela ainda não
+existe no Windows e manda usar `edenvirt console NOME --serial`; o botão de console gráfico mostra a
+explicação.
 
 ## 11. Instalador
 

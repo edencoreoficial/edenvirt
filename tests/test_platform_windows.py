@@ -6,11 +6,12 @@ O que fala com a API do sistema (ACL, WHPX, linha de comando de processo, pipes 
 
 from __future__ import annotations
 
-import io
+import ctypes
 import os
 import socket
 import threading
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -22,19 +23,16 @@ from edenvirt.core.models import VMConfig
 from edenvirt.platforms import windows as win_mod
 from edenvirt.platforms.windows import WindowsPlatform
 
-PIPE = "\\\\.\\pipe\\"
-
 
 @pytest.fixture
-def win(monkeypatch):
-    monkeypatch.setattr(win_mod, "_user_tag", lambda: "abcd1234")
+def win():
     return WindowsPlatform()
 
 
 def test_no_unix_only_capabilities(win):
     assert win.capabilities == frozenset()
     assert win.sandbox_option() is None
-    assert win.max_channel_path() is None
+    assert win.max_channel_path() == 100
     assert win.default_accel() == "whpx"
     assert win.user_id() == -1
 
@@ -57,11 +55,11 @@ def test_folders_refuse_without_localappdata(win, monkeypatch):
         win.runtime_dir()
 
 
-def test_pipe_names_per_user_and_vm(win, tmp_path):
+def test_channel_paths_are_sockets_inside_run_dir(win, tmp_path):
     qmp = win.channel_path(tmp_path, "qmp", "vm1")
-    assert str(qmp) == PIPE + "edenvirt-abcd1234-vm1-qmp"
-    assert str(win.channel_path(tmp_path, "serial", "vm1")) != str(qmp)
-    assert str(win.channel_path(tmp_path, "qmp", "vm2")) != str(qmp)
+    assert qmp == tmp_path / "qmp.sock"
+    assert win.channel_path(tmp_path, "serial", "vm1") == tmp_path / "serial.sock"
+    assert win.channel_path(tmp_path, "spice", "vm1") == tmp_path / "spice.sock"
 
 
 def test_qemu_channel_args(win, tmp_path):
@@ -69,19 +67,25 @@ def test_qemu_channel_args(win, tmp_path):
     serial = win.channel_path(tmp_path, "serial", "vm1")
     assert win.qmp_args(qmp) == [
         "-chardev",
-        "pipe,id=qmp0,path=edenvirt-abcd1234-vm1-qmp",
+        f"socket,id=qmp0,path={qmp},server=on,wait=off",
         "-object",
         "monitor-qmp,id=mon0,chardev=qmp0",
     ]
     assert win.serial_args(serial) == [
         "-chardev",
-        "pipe,id=serial0,path=edenvirt-abcd1234-vm1-serial",
+        f"socket,id=serial0,path={serial},server=on,wait=off",
         "-serial",
         "chardev:serial0",
     ]
+    assert "pipe" not in " ".join(win.qmp_args(qmp) + win.serial_args(serial))
     assert win.display_args(tmp_path / "x") == []
     assert win.display_mode() == "gtk,window-close=off"
     assert win.rng_args()[1] == "rng-builtin,id=rng0"
+
+
+def test_qemu_channel_args_double_commas_in_path(win):
+    path = Path("C:/Users/a,b/run/vm1/qmp.sock")
+    assert "path=C:/Users/a,,b/run/vm1/qmp.sock," in win.qmp_args(path)[1]
 
 
 def test_cpu_model(win):
@@ -138,68 +142,127 @@ def test_peer_is_self_accepts_loopback_only(win):
     assert win.peer_is_self(closed) is False
 
 
-def test_remove_channel_ignores_pipes_and_missing_files(win, tmp_path):
-    win.remove_channel(Path(PIPE + "qualquer"))
-    pidfile = tmp_path / "qemu.pid"
-    pidfile.write_text("1")
-    win.remove_channel(pidfile)
-    assert not pidfile.exists()
-    win.remove_channel(pidfile)
+def test_channel_exists_and_remove_use_the_socket_file(win, tmp_path):
+    path = win.channel_path(tmp_path, "qmp", "vm1")
+    assert not win.channel_exists(path)
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(path))
+    try:
+        assert win.channel_exists(path)
+    finally:
+        server.close()
+    win.remove_channel(path)
+    win.remove_channel(path)  # apagar de novo não falha
+    assert not win.channel_exists(path)
 
 
-class _FakeDuplex(io.RawIOBase):
-    """Lado cliente de um pipe: lê do que o 'QEMU' escreve e guarda o que o cliente escreve."""
+class _FakeWinsock:
+    """Winsock de mentira: usa sockets AF_UNIX reais do Linux, como o Windows usa os dele."""
 
-    def __init__(self) -> None:
-        self._read_fd, self._write_fd = os.pipe()
-        self.sent = b""
+    def __init__(self, connect_error: int = 0, invalid: bool = False) -> None:
+        self.connect_error = connect_error
+        self.invalid = invalid
+        self.closed: list[int] = []
 
-    def readable(self) -> bool:
-        return True
+    def socket(self, family, kind, proto):
+        assert family == 1  # AF_UNIX
+        if self.invalid:
+            return ctypes.c_size_t(-1).value
+        return socket.socket(socket.AF_UNIX, kind).detach()
 
-    def read(self, size: int = -1) -> bytes:
-        return os.read(self._read_fd, size)
+    def connect(self, handle, addr_ref, size):
+        if self.connect_error:
+            return -1
+        sock = socket.socket(fileno=handle)
+        try:
+            sock.connect(addr_ref._obj.sun_path.decode())
+        finally:
+            sock.detach()
+        return 0
 
-    def write(self, data) -> int:  # type: ignore[override]
-        self.sent += bytes(data)
-        return len(data)
-
-    def qemu_says(self, data: bytes) -> None:
-        os.write(self._write_fd, data)
-
-    def qemu_closes(self) -> None:
-        os.close(self._write_fd)
-
-    def fileno(self) -> int:
-        raise OSError("sem handle de verdade")
-
-
-def test_pipe_channel_reads_lines_across_chunks_and_times_out():
-    fake = _FakeDuplex()
-    chan = win_mod._PipeChannel(fake, timeout=0.3)
-    fake.qemu_says(b'{"QMP": {}}\n{"re')
-    assert chan.readline(1024) == b'{"QMP": {}}\n'
-    with pytest.raises(TimeoutError):
-        chan.readline(1024)  # a segunda linha ainda não terminou
-    fake.qemu_says(b'turn": {}}\n')
-    assert chan.readline(1024) == b'{"return": {}}\n'
-    chan.write(b"oi\n")
-    chan.flush()
-    assert fake.sent == b"oi\n"
-    fake.qemu_closes()
-    assert chan.readline(1024) == b""
-    assert chan.readline(1024) == b""  # o fim de arquivo continua valendo
-    chan.close()
-    chan.close()
+    def closesocket(self, handle):
+        self.closed.append(handle)
+        os.close(handle)
+        return 0
 
 
-def test_pipe_channel_respects_line_limit():
-    fake = _FakeDuplex()
-    chan = win_mod._PipeChannel(fake, timeout=1.0)
-    fake.qemu_says(b"a" * 50)
-    assert chan.readline(10) == b"a" * 10
-    fake.qemu_closes()
-    chan.close()
+@pytest.fixture
+def winsock(monkeypatch):
+    fake = _FakeWinsock()
+    monkeypatch.setattr(win_mod, "_winapi", lambda: SimpleNamespace(ws2_32=fake))
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: fake.connect_error, raising=False)
+    monkeypatch.setattr(ctypes, "WinError", lambda code: OSError(code, "winsock"), raising=False)
+    return fake
+
+
+def _serve_greeting(path: Path, connections: int) -> tuple[socket.socket, threading.Thread]:
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(connections)
+
+    def serve() -> None:
+        for _ in range(connections):
+            conn, _addr = server.accept()
+            conn.sendall(b'{"QMP": {}}\n')
+            conn.close()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    return server, thread
+
+
+def test_channel_reconnects_many_times(win, winsock, tmp_path):
+    """O pipe do QEMU aceitava uma conexão só (achado no Windows 11); o socket aceita várias."""
+    path = win.channel_path(tmp_path, "qmp", "vm1")
+    server, thread = _serve_greeting(path, 3)
+    try:
+        for _ in range(3):
+            channel = win.connect_channel(path, 2.0)
+            try:
+                assert channel.readline(1024) == b'{"QMP": {}}\n'
+            finally:
+                channel.close()
+    finally:
+        thread.join(2)
+        server.close()
+
+
+def test_connect_channel_times_out_instead_of_blocking(win, winsock, tmp_path):
+    path = win.channel_path(tmp_path, "qmp", "vm1")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(1)  # aceita na fila, mas ninguém escreve: o greeting nunca chega
+    try:
+        channel = win.connect_channel(path, 0.2)
+        try:
+            with pytest.raises(TimeoutError):
+                channel.readline(1024)
+        finally:
+            channel.close()
+    finally:
+        server.close()
+
+
+def test_connect_failure_closes_the_handle_and_raises_oserror(win, winsock, tmp_path):
+    winsock.connect_error = 10061  # WSAECONNREFUSED: o arquivo existe, o QEMU ainda não ouve
+    with pytest.raises(OSError) as info:
+        win.connect_channel(win.channel_path(tmp_path, "qmp", "vm1"), 0.5)
+    assert info.value.errno == 10061
+    assert len(winsock.closed) == 1  # o handle não vaza
+
+
+def test_invalid_socket_handle_raises_oserror(win, winsock, tmp_path):
+    winsock.invalid = True
+    winsock.connect_error = 10047
+    with pytest.raises(OSError):
+        win.connect_channel(win.channel_path(tmp_path, "qmp", "vm1"), 0.5)
+
+
+def test_socket_path_too_long_is_refused_before_touching_winsock(win, winsock, tmp_path):
+    long_path = tmp_path / ("x" * 120) / "qmp.sock"
+    with pytest.raises(OSError, match="longo demais"):
+        win.connect_channel(long_path, 0.5)
+    assert winsock.closed == []
 
 
 def _vm(disk: Path, os_type: str = "linux", uefi: bool = True) -> VMConfig:
@@ -231,8 +294,9 @@ def test_build_command_for_windows_host(win, tmp_path, os_type):
     assert "-spice" not in cmd
     assert "spicevmc" not in joined and "virtio-serial-pci" not in joined
     assert "/dev/urandom" not in joined
-    assert "pipe,id=qmp0,path=edenvirt-abcd1234-vm1-qmp" in joined
-    assert "pipe,id=serial0,path=edenvirt-abcd1234-vm1-serial" in joined
+    assert f"socket,id=qmp0,path={rt.qmp_sock},server=on,wait=off" in joined
+    assert f"socket,id=serial0,path={rt.serial_sock},server=on,wait=off" in joined
+    assert "pipe" not in joined
     assert cmd[cmd.index("-display") + 1] == "gtk,window-close=off"
     assert "q35,accel=whpx" in joined
     assert cmd[cmd.index("-cpu") + 1] == "host"
@@ -245,16 +309,6 @@ def test_unsupported_system_message(monkeypatch):
     monkeypatch.setattr(platforms.sys, "platform", "darwin")
     with pytest.raises(EdenVirtError, match="Windows 10 e 11"):
         platforms.current()
-
-
-def test_threads_do_not_leak_after_close():
-    fake = _FakeDuplex()
-    chan = win_mod._PipeChannel(fake, timeout=0.2)
-    fake.qemu_closes()
-    chan.close()
-    for thread in threading.enumerate():
-        if thread is not threading.main_thread():
-            thread.join(0.5)
 
 
 def test_daemon_command_and_qemu_img(win, monkeypatch, tmp_path):
@@ -315,8 +369,6 @@ def test_every_windows_api_function_has_declared_types(monkeypatch):
             "CloseHandle",
             "LocalFree",
             "OpenProcess",
-            "WaitNamedPipeW",
-            "CancelIoEx",
             "GetStdHandle",
             "GetConsoleMode",
             "SetConsoleMode",
@@ -329,6 +381,7 @@ def test_every_windows_api_function_has_declared_types(monkeypatch):
             "GetNamedSecurityInfoW",
         ],
         "ntdll": ["NtQueryInformationProcess"],
+        "ws2_32": ["socket", "connect", "closesocket"],
     }
     for dll, names in used.items():
         for name in names:
@@ -340,6 +393,10 @@ def test_every_windows_api_function_has_declared_types(monkeypatch):
     # todo handle passado ao Windows é declarado como HANDLE, nunca como int de 32 bits
     assert api.kernel32.CloseHandle.argtypes == [wintypes.HANDLE]
     assert api.ntdll.NtQueryInformationProcess.argtypes[0] is wintypes.HANDLE
+    # SOCKET tem o tamanho de um ponteiro: com int de 32 bits o handle estouraria
+    assert api.ws2_32.socket.restype is ctypes.c_size_t
+    assert api.ws2_32.connect.argtypes[0] is ctypes.c_size_t
+    assert api.ws2_32.closesocket.argtypes == [ctypes.c_size_t]
 
 
 def test_spawn_detached_hides_console_and_leaves_parent_group(win, monkeypatch):

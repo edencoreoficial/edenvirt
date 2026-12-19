@@ -27,6 +27,7 @@ CAP_TAP = "tap"  # rede em modo tap, com bridge criada pelo administrador
 CAP_HOSTONLY = "hostonly"  # rede host-only (bridge isolada com taps reservados)
 CAP_SPICE = "spice"  # console gráfico por SPICE (senão, a janela do próprio QEMU)
 CAP_INTERNAL_NET = "internal-net"  # rede interna por switch em espaço de usuário
+CAP_GUI_SERIAL = "gui-serial"  # console serial dentro da janela da GUI (QLocalSocket)
 
 
 class InstanceLockedError(Exception):
@@ -157,7 +158,7 @@ class Platform(Protocol):
     def channel_path(self, run_dir: Path, kind: str, vm: str) -> Path:
         """Endereço do canal `kind` ("qmp", "spice", "serial") da VM `vm`.
 
-        No Linux é um socket Unix dentro de `run_dir`; no Windows, um named pipe.
+        Nos dois sistemas é um socket Unix (AF_UNIX) dentro de `run_dir`.
         """
         ...
 

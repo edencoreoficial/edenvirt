@@ -44,7 +44,8 @@ Tudo em `%LOCALAPPDATA%\edenvirt`: `config` (VMs e redes), `data` (discos), `sta
 |---|---|
 | VMs com WHPX, UEFI ou BIOS, rede NAT | sim |
 | Snapshots, exportar e importar `.evm` | sim |
-| Console serial (CLI e janela da GUI) | sim |
+| Console serial no terminal | sim |
+| Console serial dentro da janela da GUI | ainda não |
 | Console gráfico | janela do próprio QEMU, aberta ao iniciar a VM |
 | Redes internas, tap, host-only | não |
 | Sandbox seccomp, SPICE | não |
@@ -63,7 +64,8 @@ O Windows não tem o sandbox seccomp do QEMU. Em troca:
 3. O daemon escuta somente em `127.0.0.1` e exige um token aleatório de 256 bits (renovado a
    cada início), lido do arquivo acima. Outro usuário do mesmo computador consegue abrir a porta,
    mas não o token.
-4. Os named pipes do QMP e do console serial levam um identificador do seu usuário no nome.
+4. Os sockets do QMP e do console serial ficam dentro da pasta de runtime, que só o seu usuário
+   acessa (ACL): outro usuário do computador não consegue nem entrar na pasta.
 5. Mantenha o QEMU atualizado (`winget upgrade SoftwareFreedomConservancy.QEMU`).
 
 Risco restante: um processo seu (mesmo usuário) pode controlar suas VMs, igual ao Linux.
