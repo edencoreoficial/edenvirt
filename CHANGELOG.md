@@ -3,9 +3,10 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.1.0] - 2026-12-19
 
-Camada de plataforma (1.1.0): refatoração interna, **sem mudança de comportamento no Linux**.
+Camada de plataforma: refatoração interna, **sem mudança de comportamento no Linux**. Testada em lab
+com Debian 13 e KVM real, inclusive a atualização por cima da 1.0.0 com uma VM ligada.
 Prepara o caminho para as versões de Windows 10 e 11 (1.2.0) e macOS (1.3.0).
 
 ### Adicionado

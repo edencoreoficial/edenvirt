@@ -33,10 +33,10 @@ packaging/build-deb.sh
 ```
 
 ```bash
-lintian dist/*.deb
+lintian dist/edenvirt_1.1.0_all.deb
 ```
 
-Esperado: sem erro nem aviso. Guarde o nome do arquivo gerado (`edenvirt_1.1.0~dev0_all.deb`).
+Esperado: sem erro nem aviso. Guarde o nome do arquivo gerado (`edenvirt_1.1.0_all.deb`).
 
 ## 2. Preparar o ponto de partida (1.0.0 instalada)
 
@@ -69,7 +69,7 @@ pgrep -af 'qemu-system.*atualiza'
 Anote o PID. Agora instale a 1.1.0 por cima:
 
 ```bash
-sudo apt install ./dist/edenvirt_1.1.0~dev0_all.deb
+sudo apt install ./dist/edenvirt_1.1.0_all.deb
 ```
 
 ```bash
@@ -86,7 +86,7 @@ pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'
 edenvirt --version
 ```
 
-Esperado: `edenvirt 1.1.0.dev0`. O daemon novo sobe sozinho.
+Esperado: `edenvirt 1.1.0`. O daemon novo sobe sozinho.
 
 ```bash
 edenvirt list
@@ -117,7 +117,7 @@ pgrep -af 'qemu-system.*atualiza' | grep -c 'spawn=deny'
 Esperado: `1` (o sandbox continua ativo).
 
 ```bash
-edenvirt snapshot atualiza --help
+edenvirt snapshot --help
 ```
 
 ```bash
@@ -136,7 +136,7 @@ No terminal do XFCE (dentro do `mstsc`):
 edenvirt-gui
 ```
 
-Esperado: janela abre, barra de status mostra `edenvirtd 1.1.0.dev0 (aceleração kvm)`, o assistente
+Esperado: janela abre, barra de status mostra `edenvirtd 1.1.0 (aceleração kvm)`, o assistente
 "Nova VM" abre e a lista atualiza. Feche a janela.
 
 ## 6. Host-only e reinício

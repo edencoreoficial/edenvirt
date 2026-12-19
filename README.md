@@ -8,7 +8,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **1.0.0**, a primeira estável, para Linux desktop (Debian e derivados), com pacote `.deb` ([instalação](docs/instalacao-deb.md)). Inclui VMs com QEMU/KVM, assistente "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas, tap e host-only. O projeto, antes chamado edenvm-manager, passou a se chamar
+Versão **1.1.0**, para Linux desktop (Debian e derivados), com pacote `.deb` ([instalação](docs/instalacao-deb.md)). Inclui VMs com QEMU/KVM, assistente "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas, tap e host-only. O projeto, antes chamado edenvm-manager, passou a se chamar
 **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e `edenvirt-net`. Quem usa a
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 
