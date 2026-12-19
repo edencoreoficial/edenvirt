@@ -1,0 +1,19 @@
+.TH EDENVIRTD 1 "2026-12-18" "EdenVirt" "Comandos do usuario"
+.SH NOME
+edenvirtd \- daemon do EdenVirt
+.SH SINOPSE
+.B edenvirtd
+.RB [ \-\-accel
+.IR kvm | tcg ]
+.SH DESCRICAO
+Daemon por usuario que atende a CLI e a GUI por um socket Unix em
+.I $XDG_RUNTIME_DIR/edenvirt/edenvirtd.sock
+(modo 600, com conferencia do UID do cliente). Roda como usuario comum e recusa rodar como root.
+Parar ou matar o daemon nao afeta as VMs ligadas. Normalmente nao e preciso inici\-lo: a CLI
+faz isso.
+.SH OPCOES
+.TP
+.B \-\-accel kvm|tcg
+Aceleracao do QEMU. O padrao e kvm; tcg e muito lento e serve so para testes.
+.SH VEJA TAMBEM
+.BR edenvirt (1)

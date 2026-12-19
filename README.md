@@ -8,7 +8,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **0.11.0** publicada (rede host-only, só entre o computador e as VMs, além de exportar e importar VMs em arquivo `.evm` e do assistente "Nova VM"). O projeto, antes chamado edenvm-manager, passou a se chamar
+Versão **0.11.0** publicada (rede host-only, só entre o computador e as VMs, além de exportar e importar VMs em arquivo `.evm` e do assistente "Nova VM"). Em desenvolvimento: 1.0.0, a primeira estável, com pacote `.deb` ([instalação](docs/instalacao-deb.md)). O projeto, antes chamado edenvm-manager, passou a se chamar
 **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e `edenvirt-net`. Quem usa a
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 
@@ -49,7 +49,10 @@ ambiente.
 
 ## Instalação
 
-No terminal da máquina onde as VMs vão rodar:
+No Debian e derivados, o jeito mais simples é o pacote `.deb` da página de releases
+([guia](docs/instalacao-deb.md)): `sudo apt install ./edenvirt_VERSAO_all.deb`.
+
+Para instalar a partir do código, no terminal da máquina onde as VMs vão rodar:
 
 ```bash
 git clone https://github.com/edencoreoficial/edenvirt.git

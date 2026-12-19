@@ -5,8 +5,8 @@
 # - Privilégios: precisa de root, e só para isto. O daemon, a CLI, a GUI e o QEMU
 #   continuam sem root. Depois do `setup`, o QEMU apenas abre um tap que já é do seu
 #   usuário, com o sandbox completo. Instalado por `./install.sh --net` em
-#   /usr/local/sbin (root:root, 0755), fora de qualquer pasta que o usuário possa
-#   alterar. NUNCA rode este script com sudo a partir de uma pasta gravável por
+#   /usr/local/sbin ou pelo pacote .deb em /usr/sbin (root:root, 0755), fora de qualquer
+#   pasta que o usuário possa alterar. NUNCA rode este script com sudo a partir de uma pasta gravável por
 #   outras pessoas: quem pudesse alterá-lo ganharia root.
 # - Arquivos sensíveis: /etc/edenvirt/net.conf (root, 0644), lido linha a linha,
 #   sem `source` nem `eval`, e recusado se não pertencer ao root ou se outros puderem
@@ -541,7 +541,7 @@ cmd_apply() {
 
 enable_unit() {
   ((DRY_RUN)) && return 0
-  if command -v systemctl >/dev/null 2>&1 && [[ -e /etc/systemd/system/edenvirt-net.service ]]; then
+  if command -v systemctl >/dev/null 2>&1 && systemctl cat edenvirt-net.service >/dev/null 2>&1; then
     systemctl enable edenvirt-net.service >/dev/null 2>&1 || log "AVISO: não consegui ativar edenvirt-net.service"
   else
     log "AVISO: unidade edenvirt-net.service não instalada; a rede não volta sozinha após o boot (rode ./install.sh --net)"

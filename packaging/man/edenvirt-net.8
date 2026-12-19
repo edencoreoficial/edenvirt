@@ -1,0 +1,34 @@
+.TH EDENVIRT-NET 8 "2026-12-18" "EdenVirt" "Administracao do sistema"
+.SH NOME
+edenvirt-net \- prepara bridges e taps para o EdenVirt
+.SH SINOPSE
+.B sudo edenvirt-net setup
+.RB [ \-\-user
+.IR USUARIO ]
+.br
+.B sudo edenvirt-net hostonly create
+.I NOME
+.RB [ \-\-ip
+.IR CIDR ]
+.RB [ \-\-taps
+.IR N ]
+.br
+.B sudo edenvirt-net hostonly delete|list
+.RI [ NOME ]
+.br
+.B sudo edenvirt-net add-tap|list|remove|apply
+.SH DESCRICAO
+Unico componente do EdenVirt que precisa de root, e so para criar bridges e taps do seu
+usuario. Os nomes, o usuario e o CIDR sao validados antes de qualquer comando. Nao mexe em
+firewall, nao ativa roteamento nem NAT e nunca poe a placa fisica numa bridge. O que cria fica
+registrado em
+.I /etc/edenvirt/net.conf
+e a unidade
+.B edenvirt-net.service
+recria tudo no boot depois do primeiro uso.
+.SH ARQUIVOS
+.TP
+.I /etc/edenvirt/net.conf
+Registro das redes (root, modo 644), com backup em net.conf.bak a cada alteracao.
+.SH VEJA TAMBEM
+.BR edenvirt (1)

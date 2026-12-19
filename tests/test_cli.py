@@ -196,8 +196,8 @@ def serial_socat_args(edenvirt, monkeypatch, *extra):
 
 def test_serial_console_default_escape(edenvirt, monkeypatch):
     code, out, _, calls = serial_socat_args(edenvirt, monkeypatch)
-    assert code == 0 and "aperte Ctrl+]" in out
-    assert calls[0][1] == "-,raw,echo=0,escape=0x1d"
+    assert code == 0 and "aperte Ctrl+Q" in out
+    assert calls[0][1] == "-,raw,echo=0,escape=0x11"
 
 
 def test_serial_console_custom_escape(edenvirt, monkeypatch):

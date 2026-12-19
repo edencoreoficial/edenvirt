@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "edenvirt"
-version = "0.11.0"
+version = "1.0.0.dev0"
 description = "Gerenciador de máquinas virtuais da EdenCore sobre QEMU/KVM"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -36,4 +36,4 @@ target-version = "py311"
 select = ["E", "F", "I", "B", "UP", "S"]
 
 [tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101", "S603", "S108"]
+"tests/*" = ["S101", "S603", "S607", "S108"]

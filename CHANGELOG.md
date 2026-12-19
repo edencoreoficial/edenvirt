@@ -3,6 +3,30 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Primeira versão estável para Linux desktop: pacote `.deb` e documentação de 1.0.
+
+### Adicionado
+- Pacote `.deb` (`packaging/build-deb.sh`, arquitetura `all`, Python do sistema, sem ambiente
+  virtual): instala `edenvirt`, `edenvirtd`, `edenvirt-gui` em `/usr/bin`, o `edenvirt-net` em
+  `/usr/sbin`, a unidade `edenvirt-net.service`, páginas de manual, entrada no menu de
+  aplicativos e a documentação em `/usr/share/doc/edenvirt`. As dependências vêm pelo apt
+  (QEMU, OVMF, `qemu-utils`, `socat`, `iproute2`); a interface gráfica vem como recomendada
+  (`python3-pyside6.*`, `python3-pyte`, `virt-viewer`). Saída reproduzível e com SHA-256.
+- `docs/instalacao-deb.md` e `docs/politica-de-versoes.md`.
+
+### Alterado
+- Tecla de saída padrão do console serial passa de `Ctrl+]` para `Ctrl+Q`: `Ctrl+]` e `Ctrl+\`
+  não chegam no teclado ABNT2. `--escape` e `EDENVIRT_ESCAPE` seguem valendo.
+- O `edenvirt-net` ativa a unidade systemd também quando ela vem do pacote (`/usr/lib`).
+
+### Segurança
+- O pacote não cria rede, não mexe em firewall nem ativa serviço: o `postinst` só recompila
+  bytecode e recarrega o systemd. O `edenvirt-net` continua sendo rodado por você com `sudo`.
+  Remover o pacote (`apt remove`) não deixa arquivo do programa; `/etc/edenvirt/net.conf` e as
+  suas VMs não são apagados.
+
 ## [0.11.0] - 2026-12-18
 
 Rede host-only: uma rede só entre o computador e as VMs, com o tap escolhido sozinho.

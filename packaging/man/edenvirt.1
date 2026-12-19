@@ -1,0 +1,71 @@
+.TH EDENVIRT 1 "2026-12-18" "EdenVirt" "Comandos do usuario"
+.SH NOME
+edenvirt \- cria e gerencia maquinas virtuais com QEMU/KVM
+.SH SINOPSE
+.B edenvirt
+.I COMANDO
+.RI [ opcoes ]
+.SH DESCRICAO
+Cliente de linha de comando do EdenVirt. Fala com o daemon
+.BR edenvirtd (1)
+do seu usuario, que a propria CLI inicia quando precisa. Nada aqui roda como root.
+.SH COMANDOS
+.TP
+.B list, show, status
+Lista as VMs, mostra a configuracao de uma VM ou o seu estado.
+.TP
+.B create NOME [--os linux|windows|other] [--memory MB] [--cpus N] [--disk GB] [--iso ARQUIVO]
+Cria uma VM. Use
+.B --network nat|tap|hostonly|none
+e
+.B --hostonly REDE
+para escolher a rede, e
+.B --internal REDE
+para uma rede interna.
+.TP
+.B edit NOME, rename NOME NOVO, delete NOME [--disk]
+Altera, renomeia ou apaga uma VM parada.
+.TP
+.B start, stop, pause, resume
+Controlam uma VM. O
+.B stop
+pede o desligamento por ACPI; com
+.B --force
+desliga na hora.
+.TP
+.B snapshot list|create|restore|delete NOME [SNAPSHOT]
+Snapshots, com a VM desligada.
+.TP
+.B export NOME ARQUIVO.evm, import ARQUIVO.evm [--name NOME]
+Exporta e importa uma VM em arquivo
+.BR .evm .
+.TP
+.B net [--hostonly], network list|create|delete
+Lista taps e redes host-only, e gerencia redes internas.
+.TP
+.B console NOME [--serial] [--escape TECLA]
+Abre o console grafico (remote-viewer) ou o serial no terminal. A saida do serial e
+.B Ctrl+Q
+por padrao.
+.SH AMBIENTE
+.TP
+.B EDENVIRT_ESCAPE
+Tecla de saida do console serial (por exemplo ctrl-o).
+.TP
+.B EDENVIRT_ACCEL
+kvm (padrao) ou tcg, so para testes.
+.TP
+.B EDENVIRT_NO_AUTOSTART
+Se definida, a CLI nao inicia o daemon sozinha.
+.SH ARQUIVOS
+.TP
+.I ~/.config/edenvirt/vms/NOME.toml
+Configuracao de cada VM.
+.TP
+.I ~/.local/share/edenvirt/vms/NOME/
+Disco e variaveis UEFI da VM.
+.SH VEJA TAMBEM
+.BR edenvirtd (1),
+.BR edenvirt-gui (1),
+.BR edenvirt-net (8),
+.I /usr/share/doc/edenvirt/docs/

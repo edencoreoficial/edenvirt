@@ -36,7 +36,7 @@ STATE_LABELS = {
 
 Command = Callable[[Client, argparse.Namespace], int]
 
-DEFAULT_ESCAPE = "ctrl-]"
+DEFAULT_ESCAPE = "ctrl-q"  # letra: chega em qualquer layout de teclado (ABNT2 não envia Ctrl+])
 # NUL, backspace, tab, LF, CR e ESC têm uso no terminal e quebrariam o console.
 _FORBIDDEN_ESCAPE_CODES = {0x00, 0x08, 0x09, 0x0A, 0x0D, 0x1B}
 
@@ -626,8 +626,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--escape",
         default=os.environ.get("EDENVIRT_ESCAPE", DEFAULT_ESCAPE),
         metavar="TECLA",
-        help="tecla de saída do console serial: ctrl-] (padrão), ctrl-\\, ctrl-^, ctrl-_ ou "
-        "ctrl-<letra>; também pode vir da variável EDENVIRT_ESCAPE",
+        help="tecla de saída do console serial: ctrl-q (padrão), ctrl-], ctrl-\\, ctrl-^, ctrl-_ "
+        "ou ctrl-<letra>; também pode vir da variável EDENVIRT_ESCAPE",
     )
     return parser
 

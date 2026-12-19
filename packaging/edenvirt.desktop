@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=EdenVirt
+GenericName=Gerenciador de máquinas virtuais
+Comment=Cria e gerencia máquinas virtuais com QEMU/KVM
+Exec=edenvirt-gui
+Icon=computer
+Terminal=false
+Categories=System;Emulator;
+Keywords=vm;virtual;qemu;kvm;máquina virtual;

@@ -111,15 +111,16 @@ atualiza a configuração. O MAC, os snapshots e os demais campos continuam igua
 - **Gráfico:** `edenvirt console NOME` abre o `remote-viewer` (pacote `virt-viewer`) e exige
   uma sessão com tela. Em servidor sem interface, a CLI avisa e sugere `--serial`.
 - **Serial:** `edenvirt console NOME --serial` usa o `socat` no próprio terminal. Para sair,
-  aperte `Ctrl+]`. Só mostra algo se o sistema da VM escrever na porta serial (uma VM sem
+  aperte `Ctrl+Q`. Só mostra algo se o sistema da VM escrever na porta serial (uma VM sem
   sistema instalado mostra o menu do firmware UEFI).
-- **Na GUI**, o botão **Console serial** faz o mesmo sem terminal e sem `Ctrl+]`
+- **Na GUI**, o botão **Console serial** faz o mesmo sem terminal e sem tecla de saída
   ([uso-gui.md](uso-gui.md)).
-- **Outra tecla de saída:** em alguns teclados e terminais (por exemplo ABNT2 no Windows
-  Terminal) o `Ctrl+]` não chega à VM. Escolha outra com `--escape`:
-  `edenvirt console NOME --serial --escape 'ctrl-\'`. Aceita `ctrl-]`, `ctrl-\`, `ctrl-^`,
-  `ctrl-_` e `ctrl-<letra>`. Para fixar a escolha, defina `EDENVIRT_ESCAPE` no seu
-  `~/.profile`. Evite letras que o sistema da VM usa (como `ctrl-c`).
+- **Outra tecla de saída:** o padrão é `Ctrl+Q`, uma letra que chega em qualquer layout de
+  teclado. Se o seu sistema da VM usa `Ctrl+Q`, escolha outra com `--escape`:
+  `edenvirt console NOME --serial --escape ctrl-o`. Aceita `ctrl-]`, `ctrl-\`, `ctrl-^`,
+  `ctrl-_` e `ctrl-<letra>` (`ctrl-]` e `ctrl-\` não chegam no teclado ABNT2). Para fixar a
+  escolha, defina `EDENVIRT_ESCAPE` no seu `~/.profile`. Evite letras que o sistema da VM usa
+  (como `ctrl-c`).
 
 ## O daemon
 

@@ -233,14 +233,17 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** `./install.sh --gui` de novo e reabra a GUI.
 - **Prevenção:** depois de um `git pull`, rode o `install.sh` (veja [uso-gui.md](uso-gui.md)).
 
-## Ctrl+] não sai do console serial
+## O console serial não sai com a tecla de saída
 
-- **Sintoma:** `edenvirt console NOME --serial` não encerra ao apertar `Ctrl+]`.
-- **Causa raiz:** o terminal ou o layout do teclado (comum no ABNT2 pelo Windows Terminal) não
-  envia esse caractere de controle.
-- **Ação corretiva:** de outra aba, pare a VM (`edenvirt stop NOME --force`); o console se encerra
-  sozinho. Depois use outra tecla: `edenvirt console NOME --serial --escape 'ctrl-\'`.
-- **Prevenção:** defina `EDENVIRT_ESCAPE='ctrl-\'` no `~/.profile`.
+- **Sintoma:** `edenvirt console NOME --serial` não encerra ao apertar a tecla de saída (`Ctrl+Q`
+  por padrão; `Ctrl+]` e `Ctrl+\` nas versões anteriores à 1.0.0).
+- **Causa raiz:** o terminal ou o layout do teclado não envia o caractere. `Ctrl+]` e `Ctrl+\`
+  não chegam no teclado ABNT2 pelo Windows Terminal; letras chegam. Também pode ser a sua
+  sessão estar com outra tecla definida em `EDENVIRT_ESCAPE`.
+- **Ação corretiva:** de outra aba, encerre só o cliente do console
+  (`pkill -f "socat.*serial.sock"`); a VM segue ligada. Depois use outra letra:
+  `edenvirt console NOME --serial --escape ctrl-o`.
+- **Prevenção:** defina `EDENVIRT_ESCAPE=ctrl-o` no `~/.profile` se `Ctrl+Q` conflitar.
 
 ## Criar VM recusado: já existe um disco
 
