@@ -15,7 +15,6 @@ import argparse
 import json
 import os
 import shutil
-import subprocess
 import sys
 import time
 from collections.abc import Callable
@@ -436,15 +435,13 @@ def cmd_snapshot(client: Client, args: argparse.Namespace) -> int:
 def cmd_console(client: Client, args: argparse.Namespace) -> int:
     info = client.call("vm.console", {"name": args.name})
     if args.serial:
-        socat = shutil.which("socat")
-        if socat is None:
-            raise EdenVirtError("socat não encontrado; instale com: sudo apt-get install socat")
-        if any(c in info["serial"] for c in ",:"):
-            raise EdenVirtError("o caminho do socket serial tem caractere que o socat não aceita")
         code, label = parse_escape(args.escape)
         print(f"Console serial. Para sair, aperte {label}.")
-        return subprocess.call(  # noqa: S603
-            [socat, f"-,raw,echo=0,escape=0x{code:02x}", f"UNIX-CONNECT:{info['serial']}"]
+        return current().serial_console(info["serial"], code)
+    if current().display_mode().startswith("gtk"):
+        raise EdenVirtError(
+            "neste sistema o console gráfico é a janela do próprio QEMU, aberta quando a VM "
+            "inicia. Para o console no terminal use 'edenvirt console NOME --serial'."
         )
     viewer = shutil.which("remote-viewer")
     if viewer is None:

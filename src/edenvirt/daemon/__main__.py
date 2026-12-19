@@ -18,7 +18,7 @@ import sys
 import threading
 
 from .. import __version__
-from ..backend.qemu import ACCELERATORS, BackendSettings, find_ovmf
+from ..backend.qemu import BackendSettings, find_ovmf
 from ..core import paths
 from ..core.errors import BackendError, EdenVirtError
 from ..core.log import setup_logging
@@ -37,10 +37,10 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"edenvirtd {__version__}")
     parser.add_argument(
         "--accel",
-        choices=ACCELERATORS,
-        default=os.environ.get("EDENVIRT_ACCEL", "kvm"),
-        help="aceleração do QEMU (padrão: kvm, ou a variável EDENVIRT_ACCEL; "
-        "tcg só para testes, é muito lento)",
+        choices=current().accelerators(),
+        default=os.environ.get("EDENVIRT_ACCEL", current().default_accel()),
+        help="aceleração do QEMU (padrão: kvm no Linux e whpx no Windows, ou a variável "
+        "EDENVIRT_ACCEL; tcg só para testes, é muito lento)",
     )
     return parser
 

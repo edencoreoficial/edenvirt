@@ -151,7 +151,7 @@ def test_console_opens_viewer_without_shell(edenvirt, monkeypatch):
     launched = []
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
     monkeypatch.setenv("DISPLAY", ":0")
-    monkeypatch.setattr(cli.subprocess, "Popen", lambda cmd, **kw: launched.append((cmd, kw)))
+    monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: launched.append((cmd, kw)))
     code, out, _ = edenvirt("console", "vm1")
     cmd, kwargs = launched[0]
     assert code == 0 and cmd[0] == "/usr/bin/remote-viewer"
@@ -190,7 +190,7 @@ def serial_socat_args(edenvirt, monkeypatch, *extra):
     edenvirt("start", "vm1")
     calls = []
     monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
-    monkeypatch.setattr(cli.subprocess, "call", lambda cmd, **kw: calls.append(cmd) or 0)
+    monkeypatch.setattr(subprocess, "call", lambda cmd, **kw: calls.append(cmd) or 0)
     code, out, err = edenvirt("console", "vm1", "--serial", *extra)
     return code, out, err, calls
 

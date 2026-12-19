@@ -23,10 +23,8 @@ from pathlib import Path
 
 from ..core.errors import BackendError
 from ..core.models import VMConfig
-from ..platforms import current
+from ..platforms import CAP_SPICE, current
 from .layout import VMRuntime, switch_sock
-
-ACCELERATORS = ("kvm", "tcg")
 
 
 @dataclass(frozen=True)
@@ -39,19 +37,20 @@ def find_ovmf() -> OVMFFiles:
     for code, template in current().ovmf_candidates():
         if Path(code).is_file() and Path(template).is_file():
             return OVMFFiles(code=Path(code), vars_template=Path(template))
-    raise BackendError("firmware UEFI (OVMF) não encontrado; instale o pacote 'ovmf'")
+    raise BackendError(f"firmware UEFI (OVMF) não encontrado; {current().firmware_install_hint()}")
 
 
 @dataclass(frozen=True)
 class BackendSettings:
     qemu_binary: str = field(default_factory=lambda: current().qemu_binary())
-    qemu_img: str = "qemu-img"
+    qemu_img: str = field(default_factory=lambda: current().qemu_img_binary())
     accel: str = field(default_factory=lambda: current().default_accel())
     ovmf: OVMFFiles | None = None
 
     def __post_init__(self) -> None:
-        if self.accel not in ACCELERATORS:
-            raise BackendError(f"aceleração inválida: use {' ou '.join(ACCELERATORS)}")
+        allowed = current().accelerators()
+        if self.accel not in allowed:
+            raise BackendError(f"aceleração inválida: use {' ou '.join(allowed)}")
 
 
 def _esc(path: Path) -> str:
@@ -61,7 +60,8 @@ def _esc(path: Path) -> str:
 
 def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> list[str]:
     windows = vm.os_type == "windows"
-    cpu = "host" if settings.accel == "kvm" else "max"
+    plat = current()
+    cpu = plat.cpu_model(settings.accel)
     if vm.network.mode == "bridge":
         raise BackendError(
             "a VM usa o modo bridge antigo, que não funciona com o sandbox do QEMU; "
@@ -73,7 +73,7 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
             "erro interno: a rede host-only deve virar um tap antes de montar o QEMU"
         )
 
-    sandbox = current().sandbox_option()
+    sandbox = plat.sandbox_option()
 
     cmd: list[str] = [
         settings.qemu_binary,
@@ -86,9 +86,9 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
         "-smp", str(vm.cpus),
         "-m", str(vm.memory_mb),
         "-rtc", "base=localtime" if windows else "base=utc",
-        "-display", "none",
+        "-display", plat.display_mode(),
         "-pidfile", str(rt.pidfile),
-        "-qmp", f"unix:{_esc(rt.qmp_sock)},server=on,wait=off",
+        *plat.qmp_args(rt.qmp_sock),
     ]  # fmt: skip
 
     if vm.uefi:
@@ -137,22 +137,20 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
 
     cmd += [
         "-device", "VGA" if windows or vm.os_type == "other" else "virtio-vga",
-        "-spice", f"unix=on,addr={_esc(rt.spice_sock)},disable-ticketing=on",
+        *plat.display_args(rt.spice_sock),
         "-device", "qemu-xhci,id=xhci",
         "-device", "usb-tablet,bus=xhci.0",
-        "-chardev", f"socket,id=serial0,path={_esc(rt.serial_sock)},server=on,wait=off",
-        "-serial", "chardev:serial0",
+        *plat.serial_args(rt.serial_sock),
     ]  # fmt: skip
 
     if not windows:
-        cmd += [
-            "-device", "virtio-serial-pci,id=vserial0",
-            "-chardev", "spicevmc,id=vdagent,name=vdagent",
-            "-device", "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
-            "-device", "virtio-balloon-pci",
-            "-object", "rng-random,id=rng0,filename=/dev/urandom",
-            "-device", "virtio-rng-pci,rng=rng0",
-        ]  # fmt: skip
+        if plat.supports(CAP_SPICE):
+            cmd += [
+                "-device", "virtio-serial-pci,id=vserial0",
+                "-chardev", "spicevmc,id=vdagent,name=vdagent",
+                "-device", "virtserialport,chardev=vdagent,name=com.redhat.spice.0",
+            ]  # fmt: skip
+        cmd += ["-device", "virtio-balloon-pci", *plat.rng_args()]
 
     return cmd
 

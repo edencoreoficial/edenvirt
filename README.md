@@ -154,7 +154,7 @@ qual item você quer pegar, para não duplicar esforço.
 - **Console embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
 - **Snapshots a quente, exportar e importar VMs.**
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
-- **Windows e macOS como host** (WHPX e HVF).
+- **Windows 10 e 11 como host** (WHPX): em desenvolvimento na 1.2.0, veja [docs/windows.md](docs/windows.md). **macOS** (HVF) fica para a 1.3.0.
 - **Documentação:** revisão de texto, exemplos e traduções.
 
 ## Como contribuir

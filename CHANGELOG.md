@@ -3,6 +3,42 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado] - 1.2.0 (Windows 10 e 11)
+
+Primeira versão para Windows. O Linux não muda: os 98 comandos do QEMU congelados na 1.1.0
+continuam idênticos.
+
+### Adicionado
+- Plataforma Windows 10 e 11 x64 (`edenvirt/platforms/windows.py`) com aceleração WHPX, UEFI
+  (firmware próprio do EdenVirt) ou BIOS, rede NAT, snapshots, exportar e importar `.evm`.
+- Console serial (CLI e janela da GUI) por named pipe e console gráfico na janela do próprio
+  QEMU (`-display gtk`).
+- Transporte do daemon por TCP em 127.0.0.1 com token de 256 bits num arquivo só do usuário
+  (`daemon/transport.py`), no lugar do socket Unix, que o Python do Windows não tem.
+- Leitura de canais com tempo limite (thread leitora) e `channel_exists` sem consumir a
+  única conexão do pipe.
+- Instalador por usuário (`packaging/windows`: PyInstaller e Inno Setup, `build.ps1`), sem
+  precisar de administrador.
+- Novos métodos de `Platform`: canais do QEMU, aceleradores, comando do daemon, `qemu-img`,
+  dicas de instalação. Indicadores `spice` e `internal-net`.
+- Documentação: `docs/windows.md` e `docs/roteiro-teste-windows-1.2.md`.
+
+### Alterado
+- Aceleradores aceitos vêm da plataforma (`kvm` e `tcg` no Linux; `whpx` e `tcg` no Windows).
+- Mensagens de "QEMU não encontrado" e "firmware não encontrado" orientam conforme o sistema.
+
+### Limitações no Windows
+- Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
+- A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);
+  para desligar a VM use parar. Não há botão "Console" gráfico na GUI.
+
+### Segurança
+- Sem seccomp no Windows: o EdenVirt recusa rodar como administrador, o QEMU roda com o token
+  comum do usuário, a pasta de runtime e o arquivo de endpoint têm ACL só do usuário (criada
+  antes de o token ser gravado) e os pipes levam um identificador do usuário no nome.
+- Dono do daemon verificado antes de enviar pedidos; token comparado em tempo constante;
+  conexão sem token válido é fechada.
+
 ## [1.1.0] - 2026-12-19
 
 Camada de plataforma: refatoração interna, **sem mudança de comportamento no Linux**. Testada em lab

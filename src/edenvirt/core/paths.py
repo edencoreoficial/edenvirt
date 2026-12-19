@@ -39,6 +39,9 @@ _MAX_SOCKET_PATH = 100
 
 def daemon_socket() -> Path:
     """Socket Unix do daemon edenvirtd, dentro do diretório de runtime (modo 700)."""
+    plat = current()
+    if plat.daemon_transport() == "tcp":
+        return runtime_dir() / "edenvirtd.endpoint"  # porta e token (só do usuário)
     path = runtime_dir() / "edenvirtd.sock"
     if len(str(path).encode()) > _MAX_SOCKET_PATH:
         raise EdenVirtError(

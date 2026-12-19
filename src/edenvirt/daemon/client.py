@@ -2,8 +2,8 @@
 
 Segurança por Design
 - Privilégios: nenhum.
-- Arquivos sensíveis: o socket do daemon (modo 600) e o log de inicialização do
-  daemon (~/.local/state/edenvirt/edenvirtd.out, modo 600).
+- Arquivos sensíveis: o socket do daemon (modo 600; no Windows, o arquivo de endpoint com
+  token) e o log de inicialização do daemon (edenvirtd.out na pasta de estado, só do usuário).
 - Mitigação: confere o dono do socket (precisa ser o UID atual) antes de
   conectar, para não enviar pedidos a um socket plantado por outro usuário.
   O daemon só é iniciado por este módulo com o mesmo interpretador Python do
@@ -14,8 +14,6 @@ from __future__ import annotations
 
 import json
 import os
-import socket
-import sys
 import time
 from pathlib import Path
 from typing import Any
@@ -23,6 +21,7 @@ from typing import Any
 from ..core import paths
 from ..core.errors import EdenVirtError
 from ..platforms import current
+from . import transport
 from .protocol import MAX_LINE_BYTES, ProtocolError, encode
 
 DEFAULT_TIMEOUT = 120.0
@@ -59,10 +58,20 @@ class Client:
         request_id = self._next_id
         self._next_id += 1
         payload = encode({"id": request_id, "method": method, "params": params or {}})
-        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
-            sock.settimeout(timeout if timeout is not None else self._timeout)
+        wait = timeout if timeout is not None else self._timeout
+        try:
+            sock = transport.connect(self._path, wait)
+        except FileNotFoundError as exc:
+            raise DaemonUnavailableError("o daemon edenvirtd não está em execução") from exc
+        except ConnectionRefusedError as exc:
+            raise DaemonUnavailableError("o daemon edenvirtd não aceitou a conexão") from exc
+        except TimeoutError as exc:
+            raise DaemonUnavailableError("o daemon demorou demais para responder") from exc
+        except OSError as exc:
+            raise DaemonUnavailableError(f"falha ao falar com o daemon: {exc}") from exc
+        with sock:
+            sock.settimeout(wait)
             try:
-                sock.connect(str(self._path))
                 sock.sendall(payload)
                 with sock.makefile("rb") as stream:
                     line = stream.readline(MAX_LINE_BYTES + 1)
@@ -123,7 +132,7 @@ def ensure_daemon(*, wait: float = AUTOSTART_WAIT) -> Client:
             "o daemon edenvirtd não está em execução (início automático desativado)"
         )
 
-    cmd = [sys.executable, "-m", "edenvirt.daemon"]
+    cmd = current().daemon_command()
     out_fd = _startup_log()
     try:
         proc = current().spawn_detached(cmd, output=out_fd)

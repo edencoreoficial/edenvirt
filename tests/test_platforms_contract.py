@@ -15,7 +15,16 @@ import pytest
 
 from edenvirt import platforms
 from edenvirt.core.errors import EdenVirtError
-from edenvirt.platforms import CAP_HOSTONLY, CAP_SANDBOX, CAP_TAP, InstanceLockedError
+from edenvirt.platforms import (
+    CAP_HOSTONLY,
+    CAP_INTERNAL_NET,
+    CAP_SANDBOX,
+    CAP_SPICE,
+    CAP_TAP,
+    InstanceLockedError,
+)
+
+ALL_CAPS = {CAP_SANDBOX, CAP_TAP, CAP_HOSTONLY, CAP_SPICE, CAP_INTERNAL_NET}
 
 
 @pytest.fixture
@@ -25,8 +34,8 @@ def plat():
 
 def test_name_and_capabilities(plat):
     assert plat.name
-    assert plat.capabilities <= {CAP_SANDBOX, CAP_TAP, CAP_HOSTONLY}
-    for cap in (CAP_SANDBOX, CAP_TAP, CAP_HOSTONLY):
+    assert plat.capabilities <= ALL_CAPS
+    for cap in ALL_CAPS:
         assert plat.supports(cap) is (cap in plat.capabilities)
 
 
@@ -133,3 +142,56 @@ def test_use_swaps_and_restores(plat):
     with platforms.use(Other()) as inside:  # type: ignore[arg-type]
         assert platforms.current() is inside
     assert platforms.current() is plat
+
+
+def test_channel_paths_are_distinct_and_validated(plat, tmp_path):
+    paths = {plat.channel_path(tmp_path, kind, "vm1") for kind in ("qmp", "spice", "serial")}
+    assert len(paths) == 3
+    limit = plat.max_channel_path()
+    assert limit is None or limit > 0
+
+
+def test_channel_roundtrip(plat, tmp_path):
+    """connect_channel fala linha a linha com um servidor no endereço do canal."""
+    import socket
+    import threading
+
+    path = plat.channel_path(tmp_path, "qmp", "vm1")
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    server.bind(str(path))
+    server.listen(1)
+
+    def serve() -> None:
+        conn, _ = server.accept()
+        conn.sendall(b'{"QMP": {}}\n')
+        conn.recv(64)
+        conn.close()
+
+    thread = threading.Thread(target=serve, daemon=True)
+    thread.start()
+    assert plat.channel_exists(path)
+    channel = plat.connect_channel(path, 2.0)
+    try:
+        assert channel.readline(1024) == b'{"QMP": {}}\n'
+        channel.write(b"x\n")
+        channel.flush()
+    finally:
+        channel.close()
+        server.close()
+    thread.join(2)
+    plat.remove_channel(path)
+    plat.remove_channel(path)  # apagar de novo não falha
+    assert not plat.channel_exists(path)
+
+
+def test_connect_channel_missing_raises_oserror(plat, tmp_path):
+    with pytest.raises(OSError):
+        plat.connect_channel(plat.channel_path(tmp_path, "qmp", "nada"), 0.5)
+
+
+def test_qemu_args_shapes(plat, tmp_path):
+    assert plat.qmp_args(tmp_path / "q") and plat.serial_args(tmp_path / "s")
+    assert plat.display_mode()
+    assert plat.cpu_model("tcg")
+    assert plat.rng_args()
+    assert (plat.display_args(tmp_path / "sp") != []) is plat.supports(CAP_SPICE)

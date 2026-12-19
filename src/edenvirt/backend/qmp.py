@@ -11,12 +11,12 @@ Segurança por Design
 from __future__ import annotations
 
 import json
-import socket
 from pathlib import Path
 from types import TracebackType
 from typing import Any
 
 from ..core.errors import QMPError
+from ..platforms import Channel, current
 
 _MAX_LINE = 1_048_576
 
@@ -25,8 +25,7 @@ class QMPClient:
     def __init__(self, sock_path: Path, timeout: float = 5.0) -> None:
         self._path = Path(sock_path)
         self._timeout = timeout
-        self._sock: socket.socket | None = None
-        self._file: Any = None
+        self._file: Channel | None = None
 
     def __enter__(self) -> QMPClient:
         self.connect()
@@ -41,15 +40,10 @@ class QMPClient:
         self.close()
 
     def connect(self) -> None:
-        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        sock.settimeout(self._timeout)
         try:
-            sock.connect(str(self._path))
+            self._file = current().connect_channel(self._path, self._timeout)
         except OSError as exc:
-            sock.close()
             raise QMPError(f"não foi possível conectar ao QMP em {self._path}: {exc}") from exc
-        self._sock = sock
-        self._file = sock.makefile("rwb")
         greeting = self._read()
         if "QMP" not in greeting:
             self.close()
@@ -57,14 +51,12 @@ class QMPClient:
         self.execute("qmp_capabilities")
 
     def close(self) -> None:
-        for resource in (self._file, self._sock):
-            if resource is not None:
-                try:
-                    resource.close()
-                except OSError:
-                    pass
+        if self._file is not None:
+            try:
+                self._file.close()
+            except OSError:
+                pass
         self._file = None
-        self._sock = None
 
     def execute(self, command: str, arguments: dict[str, Any] | None = None) -> Any:
         if self._file is None:

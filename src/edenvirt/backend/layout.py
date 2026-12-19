@@ -15,6 +15,7 @@ from pathlib import Path
 
 from ..core.errors import BackendError
 from ..core.validation import validate_name
+from ..platforms import current
 
 _MAX_SOCKET_PATH = 100
 NET_DIR = ".net"  # começa com ponto: nunca colide com o nome de uma VM
@@ -49,20 +50,22 @@ class VMRuntime:
     @classmethod
     def for_vm(cls, name: str, *, runtime_root: Path, data_root: Path) -> VMRuntime:
         validate_name(name)
+        plat = current()
         run_dir = Path(runtime_root) / name
         rt = cls(
             name=name,
             run_dir=run_dir,
-            qmp_sock=run_dir / "qmp.sock",
-            spice_sock=run_dir / "spice.sock",
-            serial_sock=run_dir / "serial.sock",
+            qmp_sock=plat.channel_path(run_dir, "qmp", name),
+            spice_sock=plat.channel_path(run_dir, "spice", name),
+            serial_sock=plat.channel_path(run_dir, "serial", name),
             pidfile=run_dir / "qemu.pid",
             log_file=run_dir / "qemu.log",
             vars_path=Path(data_root) / "vms" / name / "OVMF_VARS.fd",
             net_root=Path(runtime_root) / NET_DIR,
         )
+        limit = plat.max_channel_path()
         for sock in (rt.qmp_sock, rt.spice_sock, rt.serial_sock):
-            if len(str(sock).encode()) > _MAX_SOCKET_PATH:
+            if limit is not None and len(str(sock).encode()) > limit:
                 raise BackendError(
                     f"caminho de socket longo demais ({len(str(sock))} caracteres); "
                     "use um XDG_RUNTIME_DIR mais curto"

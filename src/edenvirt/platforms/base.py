@@ -25,10 +25,24 @@ from typing import IO, Protocol
 CAP_SANDBOX = "sandbox"  # sandbox seccomp do QEMU (-sandbox)
 CAP_TAP = "tap"  # rede em modo tap, com bridge criada pelo administrador
 CAP_HOSTONLY = "hostonly"  # rede host-only (bridge isolada com taps reservados)
+CAP_SPICE = "spice"  # console gráfico por SPICE (senão, a janela do próprio QEMU)
+CAP_INTERNAL_NET = "internal-net"  # rede interna por switch em espaço de usuário
 
 
 class InstanceLockedError(Exception):
     """Outra instância já segura a trava."""
+
+
+class Channel(Protocol):
+    """Canal de texto linha a linha com o QEMU (QMP). Levanta TimeoutError e OSError."""
+
+    def readline(self, limit: int) -> bytes: ...
+
+    def write(self, data: bytes) -> None: ...
+
+    def flush(self) -> None: ...
+
+    def close(self) -> None: ...
 
 
 class Platform(Protocol):
@@ -101,6 +115,30 @@ class Platform(Protocol):
 
     def qemu_binary(self) -> str: ...
 
+    def daemon_command(self) -> list[str]:
+        """Comando para iniciar o edenvirtd em segundo plano."""
+        ...
+
+    def qemu_img_binary(self) -> str:
+        """Caminho (ou nome) do qemu-img."""
+        ...
+
+    def qemu_install_hint(self) -> str:
+        """Frase curta de como instalar o QEMU neste sistema."""
+        ...
+
+    def firmware_install_hint(self) -> str:
+        """Frase curta de como obter o firmware UEFI neste sistema."""
+        ...
+
+    def daemon_transport(self) -> str:
+        """'unix' (socket Unix) ou 'tcp' (127.0.0.1 com token, para quem não tem AF_UNIX)."""
+        ...
+
+    def accelerators(self) -> tuple[str, ...]:
+        """Aceleradores do QEMU que a plataforma aceita (o primeiro costuma ser o padrão)."""
+        ...
+
     def default_accel(self) -> str: ...
 
     def check_accel(self, accel: str) -> None:
@@ -113,4 +151,52 @@ class Platform(Protocol):
 
     def sandbox_option(self) -> str | None:
         """Valor do `-sandbox` do QEMU, ou None se a plataforma não tem sandbox."""
+        ...
+
+    # -- canais com o QEMU (QMP e serial) -----------------------------------------
+    def channel_path(self, run_dir: Path, kind: str, vm: str) -> Path:
+        """Endereço do canal `kind` ("qmp", "spice", "serial") da VM `vm`.
+
+        No Linux é um socket Unix dentro de `run_dir`; no Windows, um named pipe.
+        """
+        ...
+
+    def max_channel_path(self) -> int | None:
+        """Tamanho máximo do endereço do canal em bytes, ou None se não há limite."""
+        ...
+
+    def connect_channel(self, path: Path, timeout: float) -> Channel:
+        """Conecta no canal `path`. Levanta OSError se não conseguir."""
+        ...
+
+    def channel_exists(self, path: Path) -> bool: ...
+
+    def remove_channel(self, path: Path) -> None:
+        """Apaga o canal velho se existir; não falha se não existir."""
+        ...
+
+    def qmp_args(self, path: Path) -> list[str]:
+        """Argumentos do QEMU que abrem o QMP em `path`."""
+        ...
+
+    def serial_args(self, path: Path) -> list[str]:
+        """Argumentos do QEMU que ligam a porta serial ao canal `path`."""
+        ...
+
+    def display_args(self, spice_path: Path) -> list[str]:
+        """Argumentos do QEMU para o vídeo: SPICE em `spice_path` ou janela própria."""
+        ...
+
+    def display_mode(self) -> str:
+        """Valor do `-display` do QEMU ("none" quando o vídeo vai por SPICE)."""
+        ...
+
+    def cpu_model(self, accel: str) -> str: ...
+
+    def rng_args(self) -> list[str]:
+        """Argumentos do QEMU para o gerador de números aleatórios do convidado."""
+        ...
+
+    def serial_console(self, serial_path: str, escape_code: int) -> int:
+        """Console serial interativo no terminal. Devolve o código de saída."""
         ...

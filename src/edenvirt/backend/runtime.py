@@ -65,10 +65,7 @@ def is_running(rt: VMRuntime) -> bool:
 
 def _cleanup_stale(rt: VMRuntime) -> None:
     for path in (rt.pidfile, rt.qmp_sock, rt.spice_sock, rt.serial_sock):
-        try:
-            path.unlink()
-        except FileNotFoundError:
-            continue
+        current().remove_channel(path)
 
 
 def _log_tail(rt: VMRuntime) -> str:
@@ -120,7 +117,7 @@ def _wait_qmp(rt: VMRuntime, proc: subprocess.Popen[bytes], timeout: float) -> N
             raise BackendError(
                 f"QEMU encerrou ao iniciar (código {code}): {tail}{_failure_hint(tail)}"
             )
-        if rt.qmp_sock.exists():
+        if current().channel_exists(rt.qmp_sock):
             try:
                 with QMPClient(rt.qmp_sock, timeout=2.0) as qmp:
                     qmp.query_status()
@@ -174,7 +171,7 @@ def _start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: floa
             proc = current().spawn_detached(cmd, output=log_handle)
     except FileNotFoundError as exc:
         raise BackendError(
-            f"'{settings.qemu_binary}' não encontrado; instale o pacote qemu-system-x86"
+            f"'{settings.qemu_binary}' não encontrado; {current().qemu_install_hint()}"
         ) from exc
     _children.append(proc)
 

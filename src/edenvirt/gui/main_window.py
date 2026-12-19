@@ -639,6 +639,13 @@ class MainWindow(QMainWindow):
         if not name:
             return
 
+        if current().display_mode().startswith("gtk"):
+            self._warn(
+                "Neste sistema o console gráfico é a janela do próprio QEMU, aberta quando a "
+                "VM inicia. Para desligar a VM use 'Parar'; fechar essa janela não faz nada."
+            )
+            return
+
         def ok(info: dict[str, str]) -> None:
             try:
                 proc = self._launcher(viewer_command(info["spice"]))

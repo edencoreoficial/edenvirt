@@ -1,0 +1,4 @@
+# Dependências do build do instalador do Windows (versões fixas; atualize em conjunto e teste).
+PySide6-Essentials==6.8.2.1
+pyte==0.8.2
+pyinstaller==6.12.0

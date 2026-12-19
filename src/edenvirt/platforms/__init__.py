@@ -20,16 +20,22 @@ from contextlib import contextmanager
 from ..core.errors import EdenVirtError
 from .base import (
     CAP_HOSTONLY,
+    CAP_INTERNAL_NET,
     CAP_SANDBOX,
+    CAP_SPICE,
     CAP_TAP,
+    Channel,
     InstanceLockedError,
     Platform,
 )
 
 __all__ = [
     "CAP_HOSTONLY",
+    "CAP_INTERNAL_NET",
     "CAP_SANDBOX",
+    "CAP_SPICE",
     "CAP_TAP",
+    "Channel",
     "InstanceLockedError",
     "Platform",
     "current",
@@ -44,9 +50,13 @@ def _detect() -> Platform:
         from .linux import LinuxPlatform
 
         return LinuxPlatform()
+    if sys.platform == "win32":
+        from .windows import WindowsPlatform
+
+        return WindowsPlatform()
     raise EdenVirtError(
-        f"sistema '{sys.platform}' ainda não é suportado: esta versão do EdenVirt só funciona "
-        "em Linux (Windows e macOS estão no roteiro do projeto)"
+        f"sistema '{sys.platform}' ainda não é suportado: o EdenVirt funciona em Linux e "
+        "Windows 10 e 11 (macOS está no roteiro do projeto)"
     )
 
 

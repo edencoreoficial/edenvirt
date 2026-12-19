@@ -1,4 +1,4 @@
-"""Servidor do daemon: socket Unix, uma conexão por thread.
+"""Servidor do daemon: socket Unix (Linux) ou TCP local com token (Windows), uma conexão por thread.
 
 Segurança por Design
 - Privilégios: nenhum. Roda como o usuário e só aceita conexões dele.
@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import logging
 import os
+import socket
 import socketserver
 import stat
 import threading
@@ -27,6 +28,7 @@ from typing import IO, Any
 
 from ..core.errors import BackendError, EdenVirtError, StoreError, ValidationError
 from ..platforms import InstanceLockedError, current
+from . import transport
 from .protocol import (
     ERR_BACKEND,
     ERR_BAD_REQUEST,
@@ -79,6 +81,11 @@ class _Handler(socketserver.StreamRequestHandler):
         if not current().peer_is_self(self.request):
             log.warning("conexão recusada: cliente não identificado ou de outro usuário")
             return
+        if self.server.token is not None and not transport.check_auth(
+            self.rfile, self.server.token
+        ):
+            log.warning("conexão recusada: token ausente ou inválido")
+            return
         if not self.server.slots.acquire(blocking=False):
             self.wfile.write(error_response(None, ERR_BUSY, "daemon ocupado; tente de novo"))
             return
@@ -122,7 +129,9 @@ class _Handler(socketserver.StreamRequestHandler):
         return True
 
 
-class DaemonServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
+class DaemonServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
+    """Socket Unix no Linux; TCP em 127.0.0.1 com token no Windows (ver transport)."""
+
     daemon_threads = True
     allow_reuse_address = False
 
@@ -130,9 +139,20 @@ class DaemonServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
         self.socket_path = Path(socket_path)
         self.service = service
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
-        super().__init__(str(self.socket_path), _Handler)
+        self.token: str | None = None
+        if transport.is_tcp():
+            self.token = transport.new_token()
+            address: str | tuple[str, int] = (transport.HOST, 0)
+        else:
+            self.address_family = socket.AF_UNIX
+            address = str(self.socket_path)
+        super().__init__(address, _Handler)
 
     def server_bind(self) -> None:
+        if self.token is not None:
+            super().server_bind()
+            transport.write_endpoint(self.socket_path, self.server_address[1], self.token)
+            return
         previous = os.umask(0o177)
         try:
             super().server_bind()
@@ -165,6 +185,9 @@ def prepare_socket_path(socket_path: Path) -> None:
         mode = socket_path.lstat().st_mode
     except FileNotFoundError:
         return
-    if not stat.S_ISSOCK(mode):
+    if transport.is_tcp():
+        if not stat.S_ISREG(mode):
+            raise EdenVirtError(f"{socket_path} existe e não é um arquivo; remova-o manualmente")
+    elif not stat.S_ISSOCK(mode):
         raise EdenVirtError(f"{socket_path} existe e não é um socket; remova-o manualmente")
     socket_path.unlink()

@@ -366,3 +366,19 @@ def test_ensure_evm_suffix():
     assert logic.ensure_evm_suffix("/a/b.evm") == ("/a/b.evm", False)
     assert logic.ensure_evm_suffix("/a/b") == ("/a/b.evm", True)
     assert logic.ensure_evm_suffix("/a/b.txt") == ("/a/b.txt.evm", True)
+
+
+def test_serial_pipe_path_of_windows_is_accepted_only_with_edenvirt_name():
+    from edenvirt.gui.logic import serial_socket_path
+
+    ok = "\\\\.\\pipe\\edenvirt-abcd1234-vm1-serial"
+    assert serial_socket_path(ok) == ok
+    for bad in (
+        "\\\\.\\pipe\\outro-abcd1234-vm1-serial",
+        "\\\\.\\pipe\\edenvirt-ABCD1234-vm1-serial",
+        "\\\\.\\pipe\\edenvirt-abcd1234-vm1-qmp",
+        "\\\\.\\pipe\\edenvirt-abcd1234-..\\x-serial",
+        "\\\\server\\pipe\\edenvirt-abcd1234-vm1-serial",
+    ):
+        with pytest.raises(EdenVirtError):
+            serial_socket_path(bad)
