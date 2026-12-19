@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +19,7 @@ from typing import Any
 
 from ..core.errors import BackendError
 from ..core.validation import validate_disk_gb, validate_path, validate_snapshot_name
+from ..platforms import current
 from .qemu import BackendSettings
 
 log = logging.getLogger("edenvirt.backend.disk")
@@ -68,7 +68,7 @@ def convert_compact(src: Path, dst: Path, settings: BackendSettings) -> None:
         ],
         timeout=_LONG_TIMEOUT,
     )
-    os.chmod(target, 0o600)
+    current().restrict_file(target)
 
 
 def inspect_foreign_image(path: Path, settings: BackendSettings) -> int:
@@ -103,7 +103,7 @@ def create_disk(path: Path, size_gb: int, settings: BackendSettings) -> bool:
         return False
     disk.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     _run([settings.qemu_img, "create", "-f", "qcow2", str(disk), f"{size_gb}G"])
-    os.chmod(disk, 0o600)
+    current().restrict_file(disk)
     log.info("disco criado: %s (%d GB)", disk.name, size_gb)
     return True
 

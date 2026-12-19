@@ -14,6 +14,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from ..platforms import current
 from . import toml_io
 from .errors import StoreError, ValidationError
 from .validation import validate_name
@@ -36,14 +37,14 @@ class NetStore:
             raise StoreError(f"a rede interna '{name}' já existe")
         for directory in (self._root, self._dir):
             directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-            os.chmod(directory, 0o700)
+            current().restrict_dir(directory)
         fd, tmp = tempfile.mkstemp(dir=self._dir, prefix=".tmp-", suffix=".toml")
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(toml_io.dumps({"name": name}))
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.chmod(tmp, 0o600)
+            current().restrict_file(tmp)
             os.replace(tmp, target)
         except BaseException:
             try:

@@ -16,6 +16,7 @@ import sys
 from typing import Any
 
 from .. import __version__
+from ..platforms import current
 
 
 def install_interrupt_handler(app: Any) -> Any:
@@ -46,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"edenvirt-gui {__version__}")
     parser.parse_args(argv)
 
-    if os.getuid() == 0:
+    if current().is_privileged():
         print("edenvirt-gui: não rode como root; use seu usuário comum.", file=sys.stderr)
         return 1
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and not (

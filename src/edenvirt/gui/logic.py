@@ -35,6 +35,7 @@ from ..core.validation import (
     validate_name,
     validate_snapshot_name,
 )
+from ..platforms import current
 
 STATE_LABELS = {
     "stopped": "parada",
@@ -138,11 +139,7 @@ def ensure_evm_suffix(path: str) -> tuple[str, bool]:
 
 def host_resources() -> tuple[int, int]:
     """(memória total em MB, CPUs) do computador. (0, 0) se não der para saber."""
-    try:
-        memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") // (1024 * 1024)
-    except (ValueError, OSError, AttributeError):
-        memory = 0
-    return int(memory), os.cpu_count() or 0
+    return current().host_resources()
 
 
 def resource_warnings(memory_mb: int, cpus: int, host_memory_mb: int, host_cpus: int) -> list[str]:

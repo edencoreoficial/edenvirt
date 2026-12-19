@@ -6,6 +6,7 @@ import sys
 
 import pytest
 
+from edenvirt import platforms
 from edenvirt.gui import app
 
 
@@ -17,13 +18,13 @@ def test_version(capsys):
 
 
 def test_refuses_root(monkeypatch, capsys):
-    monkeypatch.setattr(app.os, "getuid", lambda: 0)
+    monkeypatch.setattr(platforms.current(), "is_privileged", lambda: True)
     assert app.main([]) == 1
     assert "não rode como root" in capsys.readouterr().err
 
 
 def test_refuses_without_display(monkeypatch, capsys):
-    monkeypatch.setattr(app.os, "getuid", lambda: 1000)
+    monkeypatch.setattr(platforms.current(), "is_privileged", lambda: False)
     for var in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM"):
         monkeypatch.delenv(var, raising=False)
     assert app.main([]) == 1
@@ -31,7 +32,7 @@ def test_refuses_without_display(monkeypatch, capsys):
 
 
 def test_explains_missing_pyside(monkeypatch, capsys):
-    monkeypatch.setattr(app.os, "getuid", lambda: 1000)
+    monkeypatch.setattr(platforms.current(), "is_privileged", lambda: False)
     monkeypatch.setenv("DISPLAY", ":99")
     monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)
     assert app.main([]) == 1

@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 from ..core.errors import BackendError
+from ..platforms import current
 from .layout import switch_dir, switch_sock
 
 log = logging.getLogger("edenvirt.backend")
@@ -59,17 +60,14 @@ def ensure(net_root: Path, network: str, *, wait: float = 5.0) -> None:
     directory = switch_dir(net_root, network)
     for parent in (directory.parent, directory):
         parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(parent, 0o700)
+        current().restrict_dir(parent)
     log_file = directory / "switch.log"
     fd = os.open(log_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "wb") as handle:
-            proc = subprocess.Popen(  # noqa: S603
+            proc = current().spawn_detached(
                 [sys.executable, "-m", "edenvirt.backend.switch", "--socket", str(sock)],
-                stdin=subprocess.DEVNULL,
-                stdout=handle,
-                stderr=handle,
-                start_new_session=True,
+                output=handle,
             )
     except OSError as exc:
         raise BackendError(f"não foi possível iniciar o switch da rede '{network}': {exc}") from exc

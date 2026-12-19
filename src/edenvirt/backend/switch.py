@@ -31,6 +31,8 @@ import sys
 import time
 from pathlib import Path
 
+from ..platforms import current
+
 MAX_FRAME = 65_536
 MAX_CLIENTS = 32
 MAX_OUTBUF = 1_048_576
@@ -63,7 +65,7 @@ class Switch:
     def listen(self) -> bool:
         """Cria o socket. Retorna False se já existe outro switch vivo nele."""
         self.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(self.path.parent, 0o700)
+        current().restrict_dir(self.path.parent)
         if self.path.exists() or self.path.is_symlink():
             probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             try:
@@ -80,7 +82,7 @@ class Switch:
             listener.bind(str(self.path))
         finally:
             os.umask(old_umask)
-        os.chmod(self.path, 0o600)
+        current().restrict_file(self.path)
         listener.listen(MAX_CLIENTS)
         listener.setblocking(False)
         self.listener = listener

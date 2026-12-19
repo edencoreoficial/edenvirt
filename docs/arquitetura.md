@@ -17,6 +17,7 @@ testar e automatizar em servidor. Existem `core`, `backend`, o daemon `edenvirtd
 
 | Módulo | Responsabilidade |
 |---|---|
+| `platforms/` | Tudo o que depende do sistema operacional (pastas, trava, autenticação do cliente, processos, QEMU, permissões). `base.py` define o contrato, `linux.py` implementa. |
 | `core/validation.py` | Valida nome, caminho, MAC, interface, limites. Toda entrada passa por aqui. |
 | `core/models.py` | `VMConfig`, `DiskConfig`, `NetworkConfig`. Objeto existente é objeto válido. |
 | `core/store.py` | TOML em `~/.config/edenvirt/vms/`, gravação atômica, backup e rollback. |
@@ -66,6 +67,20 @@ A janela nunca chama o daemon na thread da interface: `Backend` roda cada chamad
 um `Client` novo e devolve o resultado por sinal. A lista é atualizada por um timer (3 s), com
 uma chamada por vez, e a seleção é mantida pelo nome da VM. As ações liberadas vêm só do estado
 informado pelo daemon (`gui/logic.py`). O daemon continua sendo quem valida e decide.
+
+## Camada de plataforma
+
+A partir da 1.1.0, o código não chama `fcntl`, `/proc`, `SO_PEERCRED`, `os.getuid`, `os.chmod`
+nem `start_new_session` diretamente: usa `edenvirt.platforms.current()`. Só `platforms/linux.py`
+pode fazer isso, e `tests/test_platforms_static.py` quebra se alguém violar a regra.
+
+O contrato (`platforms/base.py`) tem uma regra de segurança: na dúvida, recusar.
+`peer_is_self()` devolve falso quando não consegue identificar o cliente, e o servidor fecha a
+conexão. Toda plataforma nova precisa passar em `tests/test_platforms_contract.py`.
+
+Recursos que nem todo sistema tem (`sandbox`, `tap`, `hostonly`) são indicados por
+`supports(CAP_...)`; o QEMU só recebe `-sandbox` quando a plataforma o oferece. Windows e macOS
+entram nas versões 1.2.0 e 1.3.0, cada uma com a sua implementação.
 
 ## Decisões
 

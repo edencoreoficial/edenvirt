@@ -39,6 +39,7 @@ from PySide6.QtWidgets import (
 
 from .. import __version__
 from ..core.errors import EdenVirtError
+from ..platforms import current
 from .backend import Backend
 from .dialogs import DeleteDialog, EditVMDialog
 from .logic import (
@@ -66,13 +67,7 @@ SNAPSHOT_HINT = "Desligue a VM para criar, restaurar ou apagar snapshots."
 
 
 def _launch(cmd: list[str]) -> subprocess.Popen[bytes]:
-    return subprocess.Popen(  # noqa: S603
-        cmd,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
+    return current().spawn_detached(cmd)
 
 
 class MainWindow(QMainWindow):

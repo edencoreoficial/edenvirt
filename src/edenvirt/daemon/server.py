@@ -17,18 +17,16 @@ recuperado do pidfile quando o daemon volta.
 
 from __future__ import annotations
 
-import fcntl
 import logging
 import os
-import socket
 import socketserver
 import stat
-import struct
 import threading
 from pathlib import Path
 from typing import IO, Any
 
 from ..core.errors import BackendError, EdenVirtError, StoreError, ValidationError
+from ..platforms import InstanceLockedError, current
 from .protocol import (
     ERR_BACKEND,
     ERR_BAD_REQUEST,
@@ -69,15 +67,6 @@ def _error_code(exc: Exception) -> tuple[str, str]:
     return ERR_INTERNAL, "erro interno do daemon; veja o log"
 
 
-def _peer_uid(sock: socket.socket) -> int | None:
-    try:
-        creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
-    except (OSError, AttributeError):
-        return None
-    _pid, uid, _gid = struct.unpack("3i", creds)
-    return uid
-
-
 class _Handler(socketserver.StreamRequestHandler):
     server: DaemonServer
 
@@ -87,8 +76,8 @@ class _Handler(socketserver.StreamRequestHandler):
         self._slot = False
 
     def handle(self) -> None:
-        if _peer_uid(self.request) != os.getuid():
-            log.warning("conexão recusada: UID do cliente diferente do dono do daemon")
+        if not current().peer_is_self(self.request):
+            log.warning("conexão recusada: cliente não identificado ou de outro usuário")
             return
         if not self.server.slots.acquire(blocking=False):
             self.wfile.write(error_response(None, ERR_BUSY, "daemon ocupado; tente de novo"))
@@ -149,7 +138,7 @@ class DaemonServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
             super().server_bind()
         finally:
             os.umask(previous)
-        os.chmod(self.socket_path, 0o600)
+        current().restrict_file(self.socket_path)
 
     def server_close(self) -> None:
         super().server_close()
@@ -161,21 +150,17 @@ class DaemonServer(socketserver.ThreadingMixIn, socketserver.UnixStreamServer):
 
 def acquire_instance_lock(lock_path: Path) -> IO[Any]:
     """Garante uma única instância. O lock vale enquanto o arquivo ficar aberto."""
-    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
-    handle = os.fdopen(fd, "r+")
     try:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError as exc:
-        handle.close()
+        return current().acquire_instance_lock(lock_path)
+    except InstanceLockedError as exc:
         raise AlreadyRunningError("o edenvirtd já está em execução para este usuário") from exc
-    return handle
 
 
 def prepare_socket_path(socket_path: Path) -> None:
     """Cria o diretório 700 e remove socket velho. Só chamar com o lock em mãos."""
     directory = socket_path.parent
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(directory, 0o700)
+    current().restrict_dir(directory)
     try:
         mode = socket_path.lstat().st_mode
     except FileNotFoundError:

@@ -25,6 +25,7 @@ from .. import __version__
 from ..core.errors import EdenVirtError
 from ..core.validation import NETWORK_MODES, OS_TYPES
 from ..daemon.client import Client, DaemonError, ensure_daemon
+from ..platforms import current
 
 STATE_LABELS = {
     "stopped": "parada",
@@ -455,13 +456,7 @@ def cmd_console(client: Client, args: argparse.Namespace) -> int:
             "sem ambiente gráfico nesta sessão. Use 'edenvirt console NOME --serial' "
             "ou rode a CLI numa sessão com tela."
         )
-    subprocess.Popen(  # noqa: S603
-        [viewer, f"spice+unix://{info['spice']}"],
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        start_new_session=True,
-    )
+    current().spawn_detached([viewer, f"spice+unix://{info['spice']}"])
     print(f"Console da VM '{args.name}' aberto.")
     return 0
 

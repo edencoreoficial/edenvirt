@@ -40,6 +40,7 @@ from ..core.validation import (
     validate_path,
     validate_snapshot_name,
 )
+from ..platforms import current
 from .protocol import PROTOCOL_VERSION
 
 log = logging.getLogger("edenvirt.service")
@@ -227,11 +228,11 @@ class VMService:
 
     def _net_list(self, params: dict[str, Any]) -> list[dict[str, Any]]:
         _only(params, set())
-        return nettap.list_taps(os.getuid())
+        return nettap.list_taps(current().user_id())
 
     def _net_hostonly(self, params: dict[str, Any]) -> list[dict[str, Any]]:
         _only(params, set())
-        return nettap.list_hostonly(os.getuid())
+        return nettap.list_hostonly(current().user_id())
 
     def _require_network(self, name: str) -> None:
         if not self._nets.exists(name):
@@ -322,7 +323,9 @@ class VMService:
                 raise ValidationError(f"ISO não encontrada: {iso}")
         uefi = validate_bool(params.get("uefi", True), "uefi")
         if params.get("network_mode") == "hostonly":
-            nettap.check_hostonly(validate_hostonly(params.get("hostonly", "")), os.getuid())
+            nettap.check_hostonly(
+                validate_hostonly(params.get("hostonly", "")), current().user_id()
+            )
         with self._vm_lock(name):
             if self._store.exists(name):
                 raise StoreError(f"a VM '{name}' já existe")
@@ -442,12 +445,12 @@ class VMService:
             )
         new = NetworkConfig(mode=mode, mac=old.network.mac, tap=tap, hostonly=hostonly)
         if (new.mode, new.tap) != (old.network.mode, old.network.tap) and new.mode == "tap":
-            nettap.check_tap(new.tap, os.getuid())
+            nettap.check_tap(new.tap, current().user_id())
         if new.mode == "hostonly" and (new.mode, new.hostonly) != (
             old.network.mode,
             old.network.hostonly,
         ):
-            nettap.check_hostonly(new.hostonly, os.getuid())
+            nettap.check_hostonly(new.hostonly, current().user_id())
         return new
 
     def _apply_update(self, old: VMConfig, params: dict[str, Any]) -> tuple[VMConfig, list[str]]:
@@ -620,7 +623,7 @@ class VMService:
         vms_dir = self._data_root / "vms"
         vms_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
         staging = Path(tempfile.mkdtemp(prefix=".import-", dir=vms_dir))
-        os.chmod(staging, 0o700)
+        current().restrict_dir(staging)
         try:
             extracted = vmarchive.extract(path, staging, self._settings)
             with self._vm_lock(name):
@@ -666,7 +669,7 @@ class VMService:
             )
         hostonly = ""
         if mode == "hostonly":
-            if manifest.hostonly in {n["name"] for n in nettap.list_hostonly(os.getuid())}:
+            if manifest.hostonly in {n["name"] for n in nettap.list_hostonly(current().user_id())}:
                 hostonly = manifest.hostonly
             else:
                 mode = "nat"

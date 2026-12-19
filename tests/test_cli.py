@@ -11,6 +11,7 @@ import pytest
 from conftest import create_vm_with_disk
 
 import edenvirt as edenvirt_pkg
+from edenvirt import platforms
 from edenvirt.cli import main as cli
 from edenvirt.core.errors import EdenVirtError
 from edenvirt.daemon.client import (
@@ -292,7 +293,7 @@ def test_autostart_and_graceful_shutdown(tmp_path, monkeypatch):
 def test_daemon_refuses_root(monkeypatch, capsys):
     from edenvirt.daemon import __main__ as daemon_main
 
-    monkeypatch.setattr(os, "getuid", lambda: 0)
+    monkeypatch.setattr(platforms.current(), "is_privileged", lambda: True)
     assert daemon_main.main([]) == 1
     assert "não rode como root" in capsys.readouterr().err
 

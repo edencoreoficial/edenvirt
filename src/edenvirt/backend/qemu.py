@@ -18,20 +18,15 @@ o runtime sobe o QEMU em primeiro plano, numa sessão própria, e guarda o log e
 from __future__ import annotations
 
 import shlex
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..core.errors import BackendError
 from ..core.models import VMConfig
+from ..platforms import current
 from .layout import VMRuntime, switch_sock
 
 ACCELERATORS = ("kvm", "tcg")
-
-_OVMF_CANDIDATES = (
-    ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
-    ("/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/OVMF/OVMF_VARS.fd"),
-    ("/usr/share/edk2/ovmf/OVMF_CODE.fd", "/usr/share/edk2/ovmf/OVMF_VARS.fd"),
-)
 
 
 @dataclass(frozen=True)
@@ -41,7 +36,7 @@ class OVMFFiles:
 
 
 def find_ovmf() -> OVMFFiles:
-    for code, template in _OVMF_CANDIDATES:
+    for code, template in current().ovmf_candidates():
         if Path(code).is_file() and Path(template).is_file():
             return OVMFFiles(code=Path(code), vars_template=Path(template))
     raise BackendError("firmware UEFI (OVMF) não encontrado; instale o pacote 'ovmf'")
@@ -49,9 +44,9 @@ def find_ovmf() -> OVMFFiles:
 
 @dataclass(frozen=True)
 class BackendSettings:
-    qemu_binary: str = "qemu-system-x86_64"
+    qemu_binary: str = field(default_factory=lambda: current().qemu_binary())
     qemu_img: str = "qemu-img"
-    accel: str = "kvm"
+    accel: str = field(default_factory=lambda: current().default_accel())
     ovmf: OVMFFiles | None = None
 
     def __post_init__(self) -> None:
@@ -78,14 +73,14 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
             "erro interno: a rede host-only deve virar um tap antes de montar o QEMU"
         )
 
-    sandbox = "on,obsolete=deny,elevateprivileges=deny,resourcecontrol=deny,spawn=deny"
+    sandbox = current().sandbox_option()
 
     cmd: list[str] = [
         settings.qemu_binary,
         "-name", vm.name,
         "-nodefaults",
         "-no-user-config",
-        "-sandbox", sandbox,
+        *(["-sandbox", sandbox] if sandbox is not None else []),
         "-machine", f"q35,accel={settings.accel}",
         "-cpu", cpu,
         "-smp", str(vm.cpus),

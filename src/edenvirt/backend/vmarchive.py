@@ -46,6 +46,7 @@ from ..core.validation import (
     validate_memory_mb,
     validate_name,
 )
+from ..platforms import current
 from . import disk
 from .qemu import BackendSettings
 
@@ -281,7 +282,7 @@ def export_vm(
             f"{target} já existe; escolha outro nome (na CLI, --force sobrescreve)"
         )
     work = Path(tempfile.mkdtemp(prefix=".evm-export-", dir=parent))
-    os.chmod(work, 0o700)
+    current().restrict_dir(work)
     tmp_tar = work / "out.evm"
     try:
         snapshots = 0

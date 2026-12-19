@@ -15,7 +15,6 @@ from __future__ import annotations
 import json
 import os
 import socket
-import subprocess
 import sys
 import time
 from pathlib import Path
@@ -23,6 +22,7 @@ from typing import Any
 
 from ..core import paths
 from ..core.errors import EdenVirtError
+from ..platforms import current
 from .protocol import MAX_LINE_BYTES, ProtocolError, encode
 
 DEFAULT_TIMEOUT = 120.0
@@ -80,10 +80,10 @@ class Client:
 
     def _check_socket_owner(self) -> None:
         try:
-            owner = self._path.lstat().st_uid
+            mine = current().owned_by_self(self._path)
         except FileNotFoundError:
             return  # a conexão vai falhar com a mensagem apropriada
-        if owner != os.getuid():
+        if not mine:
             raise DaemonUnavailableError(f"{self._path} não pertence ao seu usuário; recusando")
 
     @staticmethod
@@ -105,7 +105,7 @@ class Client:
 def _startup_log() -> int:
     state = paths.state_dir()
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(state, 0o700)
+    current().restrict_dir(state)
     return os.open(state / "edenvirtd.out", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
 
 
@@ -126,13 +126,7 @@ def ensure_daemon(*, wait: float = AUTOSTART_WAIT) -> Client:
     cmd = [sys.executable, "-m", "edenvirt.daemon"]
     out_fd = _startup_log()
     try:
-        proc = subprocess.Popen(  # noqa: S603
-            cmd,
-            stdin=subprocess.DEVNULL,
-            stdout=out_fd,
-            stderr=out_fd,
-            start_new_session=True,
-        )
+        proc = current().spawn_detached(cmd, output=out_fd)
     finally:
         os.close(out_fd)
 

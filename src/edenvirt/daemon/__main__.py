@@ -22,6 +22,7 @@ from ..backend.qemu import ACCELERATORS, BackendSettings, find_ovmf
 from ..core import paths
 from ..core.errors import BackendError, EdenVirtError
 from ..core.log import setup_logging
+from ..platforms import current
 from .server import DaemonServer, acquire_instance_lock, prepare_socket_path
 from .service import VMService
 
@@ -46,14 +47,14 @@ def _parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
-    if os.getuid() == 0:
+    if current().is_privileged():
         print("edenvirtd: não rode como root. Use um usuário comum.", file=sys.stderr)
         return 1
     try:
         setup_logging(paths.state_dir())
         socket_path = paths.daemon_socket()
         paths.runtime_dir().mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(paths.runtime_dir(), 0o700)
+        current().restrict_dir(paths.runtime_dir())
         lock = acquire_instance_lock(paths.daemon_lock())
         prepare_socket_path(socket_path)
         try:

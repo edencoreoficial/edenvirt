@@ -3,6 +3,32 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Camada de plataforma (1.1.0): refatoração interna, **sem mudança de comportamento no Linux**.
+Prepara o caminho para as versões de Windows 10 e 11 (1.2.0) e macOS (1.3.0).
+
+### Adicionado
+- Pacote `edenvirt/platforms/` com a interface `Platform` e a implementação de Linux. Tudo o que
+  depende do sistema (pastas, trava de instância única, identificação do cliente do daemon,
+  detecção de processo da VM, início de processo separado, aceleração, caminho do QEMU,
+  firmware UEFI, recursos do computador, permissões 600/700) passa por ela.
+- Indicadores de recurso por plataforma (`sandbox`, `tap`, `hostonly`).
+- Testes: comandos do QEMU congelados em 98 casos (`tests/test_qemu_golden.py`) para provar que
+  a linha de comando não mudou; contrato da plataforma (`tests/test_platforms_contract.py`);
+  trava arquitetural que proíbe `fcntl`, `SO_PEERCRED`, `/proc`, `/dev/kvm`, `os.getuid`,
+  `os.chmod` e `start_new_session` fora de `platforms/` (`tests/test_platforms_static.py`).
+
+### Alterado
+- Em sistema sem implementação (Windows e macOS ainda), o programa recusa com mensagem clara em
+  vez de falhar adiante.
+- Nenhuma mudança no protocolo do daemon, nos formatos de arquivo, na linha de comando do QEMU
+  nem no layout do `.deb`. Uma VM ligada pela 1.0.0 continua reconhecida após a atualização.
+
+### Segurança
+- A identificação do cliente do daemon continua recusando na dúvida: se a plataforma não
+  consegue identificar quem conectou, a conexão é negada (coberto pelo teste de contrato).
+
 ## [1.0.0] - 2026-12-18
 
 Primeira versão estável, para Linux desktop (Debian e derivados): pacote `.deb` e documentação de

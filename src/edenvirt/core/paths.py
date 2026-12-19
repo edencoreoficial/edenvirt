@@ -4,45 +4,34 @@ Segurança por Design
 - Privilégios: nenhum. Tudo fica no diretório do usuário.
 - Arquivos sensíveis: nenhum é lido ou criado aqui, só caminhos são calculados.
 - Mitigação: sockets ficam em XDG_RUNTIME_DIR (tmpfs, modo 700 pelo sistema);
-  sem essa variável o programa recusa subir, em vez de usar /tmp.
+  sem essa variável o programa recusa subir, em vez de usar /tmp. A escolha das pastas
+  é da plataforma (edenvirt/platforms), este módulo só repassa.
 """
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 
+from ..platforms import current
 from .errors import EdenVirtError
 
 APP_NAME = "edenvirt"
 
 
-def _xdg(var: str, default: Path) -> Path:
-    value = os.environ.get(var, "")
-    base = Path(value) if value and Path(value).is_absolute() else default
-    return base / APP_NAME
-
-
 def config_dir() -> Path:
-    return _xdg("XDG_CONFIG_HOME", Path.home() / ".config")
+    return current().config_dir()
 
 
 def data_dir() -> Path:
-    return _xdg("XDG_DATA_HOME", Path.home() / ".local" / "share")
+    return current().data_dir()
 
 
 def state_dir() -> Path:
-    return _xdg("XDG_STATE_HOME", Path.home() / ".local" / "state")
+    return current().state_dir()
 
 
 def runtime_dir() -> Path:
-    value = os.environ.get("XDG_RUNTIME_DIR", "")
-    if not value or not Path(value).is_absolute():
-        raise EdenVirtError(
-            "XDG_RUNTIME_DIR não definido. Faça login numa sessão normal "
-            "(systemd-logind) ou defina a variável com um diretório modo 700."
-        )
-    return Path(value) / APP_NAME
+    return current().runtime_dir()
 
 
 _MAX_SOCKET_PATH = 100

@@ -23,6 +23,7 @@ from pathlib import Path
 
 from ..core.errors import BackendError, QMPError
 from ..core.models import NetworkConfig, VMConfig
+from ..platforms import current
 from . import disk, netswitch, nettap
 from .layout import VMRuntime
 from .qemu import BackendSettings, build_command
@@ -59,11 +60,7 @@ def is_running(rt: VMRuntime) -> bool:
     pid = _read_pid(rt.pidfile)
     if pid is None:
         return False
-    try:
-        cmdline = Path(f"/proc/{pid}/cmdline").read_bytes()
-    except OSError:
-        return False
-    return str(rt.pidfile).encode() in cmdline
+    return current().process_matches(pid, str(rt.pidfile))
 
 
 def _cleanup_stale(rt: VMRuntime) -> None:
@@ -85,7 +82,7 @@ def _log_tail(rt: VMRuntime) -> str:
 def prepare(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> None:
     for directory in (rt.run_dir.parent, rt.run_dir):
         directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-        os.chmod(directory, 0o700)
+        current().restrict_dir(directory)
     vm.disk.path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
 
     if vm.iso is not None and not vm.iso.is_file():
@@ -96,7 +93,7 @@ def prepare(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> None:
             raise BackendError("a VM usa UEFI, mas o firmware OVMF não foi informado")
         if not rt.vars_path.exists():
             shutil.copyfile(settings.ovmf.vars_template, rt.vars_path)
-            os.chmod(rt.vars_path, 0o600)
+            current().restrict_file(rt.vars_path)
 
     disk.create_disk(vm.disk.path, vm.disk.size_gb, settings)
 
@@ -147,7 +144,7 @@ def start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: float
     # Rede host-only: a configuração guarda só o nome da rede. O tap livre é escolhido agora
     # e a VM sobe como no modo tap, com o mesmo sandbox.
     with _HOSTONLY_LOCK:
-        tap = nettap.pick_hostonly_tap(vm.network.hostonly, os.getuid())
+        tap = nettap.pick_hostonly_tap(vm.network.hostonly, current().user_id())
         log.info("VM %s usa o tap %s da rede host-only %s", vm.name, tap, vm.network.hostonly)
         launch = dataclasses.replace(
             vm, network=NetworkConfig(mode="tap", mac=vm.network.mac, tap=tap)
@@ -161,15 +158,11 @@ def _start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: floa
         return False
     _cleanup_stale(rt)
 
-    if settings.accel == "kvm" and not os.access("/dev/kvm", os.R_OK | os.W_OK):
-        raise BackendError(
-            "sem acesso a /dev/kvm: confirme que a virtualização está ativa na BIOS "
-            "e que seu usuário está no grupo 'kvm' (depois, saia e entre na sessão)"
-        )
+    current().check_accel(settings.accel)
 
     cmd = build_command(vm, rt, settings)
     if vm.network.mode == "tap":
-        nettap.check_tap(vm.network.tap, os.getuid())
+        nettap.check_tap(vm.network.tap, current().user_id())
     if vm.internal is not None:
         netswitch.ensure(rt.net_root, vm.internal.network)
     prepare(vm, rt, settings)
@@ -178,13 +171,7 @@ def _start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: floa
     fd = os.open(rt.log_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "wb") as log_handle:
-            proc = subprocess.Popen(  # noqa: S603
-                cmd,
-                stdin=subprocess.DEVNULL,
-                stdout=log_handle,
-                stderr=log_handle,
-                start_new_session=True,
-            )
+            proc = current().spawn_detached(cmd, output=log_handle)
     except FileNotFoundError as exc:
         raise BackendError(
             f"'{settings.qemu_binary}' não encontrado; instale o pacote qemu-system-x86"

@@ -13,6 +13,8 @@ import logging
 import os
 from pathlib import Path
 
+from ..platforms import current
+
 LOGGER_NAME = "edenvirt"
 LOG_FILE = "edenvirt.log"
 
@@ -25,7 +27,7 @@ def setup_logging(state_root: Path, level: int = logging.INFO) -> logging.Logger
         return logger
 
     state_root.mkdir(parents=True, exist_ok=True, mode=0o700)
-    os.chmod(state_root, 0o700)
+    current().restrict_dir(state_root)
     log_path = state_root / LOG_FILE
     fd = os.open(log_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
     os.close(fd)

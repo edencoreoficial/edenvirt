@@ -19,6 +19,7 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from ..platforms import current
 from . import toml_io
 from .errors import StoreError, ValidationError
 from .models import VMConfig
@@ -102,7 +103,7 @@ class VMStore:
     def _ensure_dirs(self) -> None:
         for directory in (self._root, self._dir):
             directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-            os.chmod(directory, 0o700)
+            current().restrict_dir(directory)
 
     @staticmethod
     def _parse(text: str, name: str) -> VMConfig:
@@ -129,7 +130,7 @@ class VMStore:
                 handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.chmod(tmp_name, 0o600)
+            current().restrict_file(tmp_name)
             os.replace(tmp_name, path)
         except BaseException:
             try:

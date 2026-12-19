@@ -1,5 +1,4 @@
 import json
-import os
 import socket
 import stat
 import threading
@@ -8,8 +7,8 @@ from pathlib import Path
 import pytest
 from conftest import create_vm_with_disk
 
+from edenvirt import platforms
 from edenvirt.core.errors import EdenVirtError
-from edenvirt.daemon import server as server_mod
 from edenvirt.daemon.client import Client, DaemonError, DaemonUnavailableError
 from edenvirt.daemon.protocol import MAX_LINE_BYTES
 from edenvirt.daemon.server import (
@@ -110,14 +109,14 @@ def test_oversized_request_is_rejected_and_closed(daemon):
 
 def test_peer_with_other_uid_is_refused(daemon, monkeypatch):
     srv, client = daemon
-    monkeypatch.setattr(server_mod, "_peer_uid", lambda _sock: os.getuid() + 1)
+    monkeypatch.setattr(platforms.current(), "peer_is_self", lambda _sock: False)
     with pytest.raises(DaemonUnavailableError):
         client.call("hello")
 
 
 def test_unknown_peer_credentials_fail_closed(daemon, monkeypatch):
     _, client = daemon
-    monkeypatch.setattr(server_mod, "_peer_uid", lambda _sock: None)
+    monkeypatch.setattr(platforms.current(), "peer_is_self", lambda _sock: False)
     with pytest.raises(DaemonUnavailableError):
         client.call("hello")
 
@@ -133,7 +132,7 @@ def test_busy_when_no_free_slot(daemon):
 
 def test_client_refuses_socket_of_other_user(daemon, monkeypatch):
     _, client = daemon
-    monkeypatch.setattr(os, "getuid", lambda: 4242)
+    monkeypatch.setattr(platforms.current(), "owned_by_self", lambda _path: False)
     with pytest.raises(DaemonUnavailableError, match="não pertence"):
         client.call("hello")
 
