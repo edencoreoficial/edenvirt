@@ -587,6 +587,8 @@ def _serial_console(serial_path: str, escape_code: int) -> int:
             sys.stdout.buffer.write(data)
             sys.stdout.buffer.flush()
 
+    while msvcrt.kbhit():  # type: ignore[attr-defined,unused-ignore]
+        msvcrt.getwch()  # type: ignore[attr-defined,unused-ignore]  # descarta teclas do comando
     threading.Thread(target=show, daemon=True).start()
     try:
         while not stop.is_set():
@@ -597,7 +599,7 @@ def _serial_console(serial_path: str, escape_code: int) -> int:
             if char in ("\x00", "\xe0"):
                 char = _ESC_TO_ANSI.get(msvcrt.getwch(), "")  # type: ignore[attr-defined,unused-ignore]
             elif ord(char) == escape_code:
-                finish("tecla de saída")
+                finish(f"tecla de saída (código {ord(char)})")
                 break
             elif char == "\r":
                 char = "\r"
