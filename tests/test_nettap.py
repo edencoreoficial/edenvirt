@@ -150,3 +150,11 @@ def test_start_hostonly_without_network_fails_before_launching(env, sysfs):
     with pytest.raises(BackendError, match="não existe"):
         runtime.start(vm, env.rt, env.settings)
     assert not env.rt.pidfile.exists()
+
+
+def test_check_hostonly_ignores_busy_taps(sysfs):
+    """Criar ou editar uma VM não exige tap livre: só ligar exige."""
+    make_hostonly(sysfs, "lab", ["ht-lab-01", "ht-lab-02"], busy={"ht-lab-01", "ht-lab-02"})
+    assert len(nettap.check_hostonly("lab", UID)) == 2
+    with pytest.raises(BackendError, match="todos os 2 taps.*em uso"):
+        nettap.pick_hostonly_tap("lab", UID)

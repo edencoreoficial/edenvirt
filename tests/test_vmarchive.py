@@ -429,7 +429,7 @@ def test_hostonly_roundtrip_keeps_the_network_name_in_a_version_2_manifest(
 ):
     from edenvirt.backend import nettap
 
-    monkeypatch.setattr(nettap, "pick_hostonly_tap", lambda *_a, **_k: "ht-lab-01")
+    monkeypatch.setattr(nettap, "check_hostonly", lambda *_a, **_k: [])
     monkeypatch.setattr(nettap, "list_hostonly", lambda _uid: [{"name": "lab"}])
     make_vm(svc, "vm1")
     svc.service.handle("vm.update", {"name": "vm1", "network_mode": "hostonly", "hostonly": "lab"})
@@ -447,7 +447,7 @@ def test_hostonly_roundtrip_keeps_the_network_name_in_a_version_2_manifest(
 def test_hostonly_import_without_the_network_falls_back_to_nat(svc, tmp_path, monkeypatch):
     from edenvirt.backend import nettap
 
-    monkeypatch.setattr(nettap, "pick_hostonly_tap", lambda *_a, **_k: "ht-lab-01")
+    monkeypatch.setattr(nettap, "check_hostonly", lambda *_a, **_k: [])
     monkeypatch.setattr(nettap, "list_hostonly", lambda _uid: [{"name": "lab"}])
     make_vm(svc, "vm1")
     svc.service.handle("vm.update", {"name": "vm1", "network_mode": "hostonly", "hostonly": "lab"})

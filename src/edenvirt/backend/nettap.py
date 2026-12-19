@@ -133,8 +133,11 @@ def list_hostonly(uid: int) -> list[dict[str, Any]]:
     return items
 
 
-def pick_hostonly_tap(network: str, uid: int) -> str:
-    """Escolhe um tap livre da rede host-only, ou levanta BackendError com a ação corretiva."""
+def check_hostonly(network: str, uid: int) -> list[dict[str, object]]:
+    """Confere que a rede host-only existe e tem taps do usuário (livres ou não).
+
+    Serve para criar ou editar uma VM: a falta de tap livre só importa ao ligar.
+    """
     validate_hostonly(network)
     bridge = HOSTONLY_PREFIX + network
     if not (SYSFS_NET / bridge).exists():
@@ -144,6 +147,12 @@ def pick_hostonly_tap(network: str, uid: int) -> str:
         raise BackendError(
             f"a rede host-only '{network}' não tem taps do seu usuário; {_HOSTONLY_HINT}"
         )
+    return taps
+
+
+def pick_hostonly_tap(network: str, uid: int) -> str:
+    """Escolhe um tap livre da rede host-only, ou levanta BackendError com a ação corretiva."""
+    taps = check_hostonly(network, uid)
     for tap in taps:
         if not tap["busy"]:
             return str(tap["name"])

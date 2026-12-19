@@ -322,7 +322,7 @@ class VMService:
                 raise ValidationError(f"ISO não encontrada: {iso}")
         uefi = validate_bool(params.get("uefi", True), "uefi")
         if params.get("network_mode") == "hostonly":
-            nettap.pick_hostonly_tap(validate_hostonly(params.get("hostonly", "")), os.getuid())
+            nettap.check_hostonly(validate_hostonly(params.get("hostonly", "")), os.getuid())
         with self._vm_lock(name):
             if self._store.exists(name):
                 raise StoreError(f"a VM '{name}' já existe")
@@ -447,7 +447,7 @@ class VMService:
             old.network.mode,
             old.network.hostonly,
         ):
-            nettap.pick_hostonly_tap(new.hostonly, os.getuid())
+            nettap.check_hostonly(new.hostonly, os.getuid())
         return new
 
     def _apply_update(self, old: VMConfig, params: dict[str, Any]) -> tuple[VMConfig, list[str]]:

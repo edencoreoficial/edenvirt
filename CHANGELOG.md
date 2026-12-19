@@ -19,6 +19,8 @@ Rede host-only: uma rede só entre o computador e as VMs, com o tap escolhido so
 - Exportar e importar: o `.evm` leva o nome da rede host-only (formato versão 2, só quando a VM a
   usa); sem a rede no destino, a VM volta para NAT com o aviso do comando para criá-la.
 - `docs/rede-hostonly.md` e `docs/roteiro-teste-lab-0.11.md`.
+- Criar ou editar uma VM host-only só exige que a rede exista e tenha taps; a falta de tap livre
+  só é recusada ao ligar (achado do lab: antes, `create` recusava com todos os taps em uso).
 
 ### Segurança
 - Root só no `edenvirt-net`, com nome, CIDR e usuário validados, sem tocar em firewall,
