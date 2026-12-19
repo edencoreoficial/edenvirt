@@ -888,3 +888,13 @@ def test_new_vm_dialog_hostonly_params(qapp):
     dialog.network.setCurrentIndex(dialog.network.findData("hostonly"))
     params = dialog.params()
     assert params["network_mode"] == "hostonly" and params["hostonly"] == "lab"
+
+
+def test_edit_dialog_marks_a_host_only_network_that_no_longer_exists(qapp, svc):
+    create_vm_with_disk(svc, "vm1")
+    info = vm_info(svc)
+    info["network"] = {**info["network"], "mode": "hostonly", "hostonly": "gone"}
+    dialog = EditVMDialog(info, None, [], [], [])
+    assert dialog.network.currentData() == "hostonly"
+    assert dialog.hostonly.currentData() == "gone"
+    assert "não existe mais" in dialog.hostonly.currentText()

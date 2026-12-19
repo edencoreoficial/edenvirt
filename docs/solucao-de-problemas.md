@@ -187,6 +187,17 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
   `pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'`.
 - **Prevenção:** se usa systemd, defina `EDENVIRT_NO_AUTOSTART=1` para a CLI não iniciar outro.
 
+## Depois de atualizar, o comportamento antigo continua
+
+- **Sintoma:** depois de `git pull`, o erro ou a tela são os da versão anterior.
+- **Causa raiz:** o `edenvirt`, o daemon e a GUI rodam da cópia instalada pelo `install.sh`, não
+  da pasta do repositório. Um daemon ou uma GUI já abertos também seguem com o código antigo.
+- **Ação corretiva:** `./install.sh --gui --net`, depois
+  `pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'` e `pkill -f edenvirt-gui`. As VMs
+  ligadas não são afetadas. Use o padrão com os dois nomes: `pkill -f edenvirtd` não encontra o
+  daemon que a CLI inicia sozinha (`python3 -m edenvirt.daemon`).
+- **Prevenção:** rode essa sequência a cada atualização.
+
 ## A VM não desliga com o stop
 
 - **Sintoma:** `a VM 'x' não desligou em 60s; ... Para forçar agora: edenvirt stop x --force`.

@@ -197,7 +197,9 @@ class NewVMDialog(QDialog):
         chosen = net.get("hostonly", "")
         if chosen:
             if self.hostonly.findData(chosen) < 0:
-                self.hostonly.addItem(chosen, chosen)
+                # a rede da VM sumiu (apagada com 'edenvirt-net hostonly delete'): mantém o nome
+                # na lista, marcado, para a VM não parecer sem rede
+                self.hostonly.addItem(f"{chosen} (não existe mais neste computador)", chosen)
             self.hostonly.setCurrentIndex(self.hostonly.findData(chosen))
         self.hostonly.setEnabled(net["mode"] == "hostonly")
         wanted = (current.get("internal") or {}).get("network", "")

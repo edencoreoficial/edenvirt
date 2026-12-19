@@ -3,7 +3,7 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [0.11.0] - 2026-12-18
 
 Rede host-only: uma rede só entre o computador e as VMs, com o tap escolhido sozinho.
 
@@ -22,6 +22,7 @@ Rede host-only: uma rede só entre o computador e as VMs, com o tap escolhido so
 - Criar ou editar uma VM host-only só exige que a rede exista e tenha taps; a falta de tap livre
   só é recusada ao ligar (achado do lab: antes, `create` recusava com todos os taps em uso).
 - O modo tap (lista de taps da CLI e da GUI) não oferece mais os taps da reserva host-only.
+- Editar na GUI: uma rede host-only apagada continua na lista, marcada como "não existe mais neste computador".
 
 ### Segurança
 - Root só no `edenvirt-net`, com nome, CIDR e usuário validados, sem tocar em firewall,

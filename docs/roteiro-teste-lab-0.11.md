@@ -19,7 +19,7 @@ cole texto no console. Para sair do console, `Ctrl+]` não chega no teclado ABNT
 cd ~/edenvirt
 git pull
 ./install.sh --gui --net
-systemctl --user restart edenvirtd
+pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'
 edenvirt --version
 .venv/bin/pip install -e ".[gui,dev]"
 .venv/bin/python -m pytest -q
@@ -27,7 +27,7 @@ edenvirt --version
 shellcheck install.sh scripts/*.sh scripts/edenvirt-net
 ```
 
-Esperado: `edenvirt 0.11.0.dev0`, testes verdes, ruff e shellcheck sem saída.
+Esperado: `edenvirt 0.11.0`, testes verdes, ruff e shellcheck sem saída.
 
 ## 2. Estado inicial do computador (para comparar depois)
 
@@ -306,8 +306,9 @@ cat /etc/edenvirt/net.conf
 ```
 
 Esperado: nenhuma interface `ho-lab` ou `ht-lab-*`, e o `net.conf` sem as linhas da rede. Na GUI
-(feche e abra de novo), **Editar** a `ho-g` com o campo Rede em host-only mostra "nenhuma: rode
-'sudo edenvirt-net hostonly create NOME'" e o **Salvar** fica desligado. Importar
+(feche e abra de novo), **Editar** a `ho-g` mostra o campo host-only com `lab (não existe mais neste computador)`
+e o **Salvar** desligado (sem alteração). Trocar a rede para outra lista o aviso "nenhuma: rode
+'sudo edenvirt-net hostonly create NOME'". Importar
 de novo sem a rede deve voltar para NAT com aviso:
 
 ```bash
