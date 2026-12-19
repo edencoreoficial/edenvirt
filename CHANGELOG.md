@@ -27,6 +27,11 @@ continuam idênticos.
 - Aceleradores aceitos vêm da plataforma (`kvm` e `tcg` no Linux; `whpx` e `tcg` no Windows).
 - Mensagens de "QEMU não encontrado" e "firmware não encontrado" orientam conforme o sistema.
 
+### Corrigido (achado no primeiro teste no Windows 11)
+- `OverflowError: int too long to convert` ao identificar o usuário: as chamadas ao Windows via
+  `ctypes` não declaravam tipos, então handles de 64 bits estouravam. Todas as funções usadas
+  passam a ser declaradas em um só lugar (`_winapi()`), com teste que exige tipos em todas.
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);

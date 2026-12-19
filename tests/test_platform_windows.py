@@ -285,3 +285,58 @@ def test_cli_graphic_console_explains_qemu_window_on_windows(win, monkeypatch):
     args = argparse.Namespace(name="vm1", serial=False, escape="ctrl-q")
     with platforms.use(win), pytest.raises(EdenVirtError, match="janela do próprio QEMU"):
         cmd_console(FakeClient(), args)
+
+
+class _FakeFunc:
+    argtypes = None
+    restype = None
+
+
+class _FakeDLL:
+    def __init__(self, *_a, **_k) -> None:
+        self._funcs: dict[str, _FakeFunc] = {}
+
+    def __getattr__(self, name: str) -> _FakeFunc:
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return self._funcs.setdefault(name, _FakeFunc())
+
+
+def test_every_windows_api_function_has_declared_types(monkeypatch):
+    """Sem argtypes, handle de 64 bits estoura no ctypes (OverflowError visto no Windows 11)."""
+    import ctypes
+    from ctypes import wintypes
+
+    monkeypatch.setattr(ctypes, "WinDLL", _FakeDLL, raising=False)
+    api = win_mod._winapi.__wrapped__()
+    used = {
+        "kernel32": [
+            "GetCurrentProcess",
+            "CloseHandle",
+            "LocalFree",
+            "OpenProcess",
+            "WaitNamedPipeW",
+            "CancelIoEx",
+            "GetStdHandle",
+            "GetConsoleMode",
+            "SetConsoleMode",
+            "GlobalMemoryStatusEx",
+        ],
+        "advapi32": [
+            "OpenProcessToken",
+            "GetTokenInformation",
+            "ConvertSidToStringSidW",
+            "GetNamedSecurityInfoW",
+        ],
+        "ntdll": ["NtQueryInformationProcess"],
+    }
+    for dll, names in used.items():
+        for name in names:
+            func = getattr(getattr(api, dll), name)
+            assert func.argtypes is not None, f"{dll}.{name} sem argtypes"
+            assert func.restype is not None or name == "GetCurrentProcess", name
+    assert api.advapi32.OpenProcessToken.argtypes[0] is wintypes.HANDLE
+    assert api.kernel32.GetCurrentProcess.restype is wintypes.HANDLE
+    # todo handle passado ao Windows é declarado como HANDLE, nunca como int de 32 bits
+    assert api.kernel32.CloseHandle.argtypes == [wintypes.HANDLE]
+    assert api.ntdll.NtQueryInformationProcess.argtypes[0] is wintypes.HANDLE

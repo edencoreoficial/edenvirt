@@ -18,6 +18,7 @@ importado e testado em outros sistemas; só rodam de verdade no Windows. Este é
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import os
 import queue
@@ -28,6 +29,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import IO, Any
 
 from ..core.errors import BackendError, EdenVirtError
@@ -44,6 +46,11 @@ _ERROR_SEM_TIMEOUT = 121
 _PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
 _PROCESS_COMMAND_LINE_INFORMATION = 60
 _STATUS_INFO_LENGTH_MISMATCH = 0xC0000004
+_TOKEN_QUERY = 0x0008
+_TOKEN_USER = 1
+_SE_FILE_OBJECT = 1
+_OWNER_SECURITY_INFORMATION = 0x1
+_STD_OUTPUT_HANDLE = 0xFFFFFFF5  # -11 como DWORD
 
 _QEMU_NAMES = ("qemu-system-x86_64.exe",)
 _FIRMWARE_CODE = "OVMF_CODE_4M.fd"
@@ -62,33 +69,100 @@ def _local_root() -> Path:
     return Path(base) / APP_NAME
 
 
+@functools.lru_cache(maxsize=1)
+def _winapi() -> SimpleNamespace:
+    """DLLs do Windows com tipos declarados.
+
+    Sem `argtypes` o ctypes passa todo inteiro como `int` de 32 bits, e handles e ponteiros de
+    64 bits estouram (OverflowError). Por isso toda função usada fica declarada aqui, num lugar só.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    void_p = ctypes.c_void_p
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
+    ntdll = ctypes.WinDLL("ntdll")
+
+    def declare(func: Any, argtypes: list[Any], restype: Any) -> None:
+        func.argtypes = argtypes
+        func.restype = restype
+
+    declare(kernel32.GetCurrentProcess, [], wintypes.HANDLE)
+    declare(kernel32.CloseHandle, [wintypes.HANDLE], wintypes.BOOL)
+    declare(kernel32.LocalFree, [void_p], void_p)
+    declare(kernel32.OpenProcess, [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD], wintypes.HANDLE)
+    declare(kernel32.WaitNamedPipeW, [wintypes.LPCWSTR, wintypes.DWORD], wintypes.BOOL)
+    declare(kernel32.CancelIoEx, [wintypes.HANDLE, void_p], wintypes.BOOL)
+    declare(kernel32.GetStdHandle, [wintypes.DWORD], wintypes.HANDLE)
+    declare(
+        kernel32.GetConsoleMode, [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)], wintypes.BOOL
+    )
+    declare(kernel32.SetConsoleMode, [wintypes.HANDLE, wintypes.DWORD], wintypes.BOOL)
+    declare(kernel32.GlobalMemoryStatusEx, [void_p], wintypes.BOOL)
+    declare(
+        advapi32.OpenProcessToken,
+        [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)],
+        wintypes.BOOL,
+    )
+    declare(
+        advapi32.GetTokenInformation,
+        [wintypes.HANDLE, ctypes.c_int, void_p, wintypes.DWORD, ctypes.POINTER(wintypes.DWORD)],
+        wintypes.BOOL,
+    )
+    declare(
+        advapi32.ConvertSidToStringSidW, [void_p, ctypes.POINTER(wintypes.LPWSTR)], wintypes.BOOL
+    )
+    declare(
+        advapi32.GetNamedSecurityInfoW,
+        [
+            wintypes.LPCWSTR,
+            ctypes.c_int,
+            wintypes.DWORD,
+            ctypes.POINTER(void_p),
+            void_p,
+            void_p,
+            void_p,
+            ctypes.POINTER(void_p),
+        ],
+        wintypes.DWORD,
+    )
+    declare(
+        ntdll.NtQueryInformationProcess,
+        [wintypes.HANDLE, ctypes.c_int, void_p, wintypes.ULONG, ctypes.POINTER(wintypes.ULONG)],
+        ctypes.c_long,
+    )
+    return SimpleNamespace(kernel32=kernel32, advapi32=advapi32, ntdll=ntdll)
+
+
 def _current_sid() -> str:
     """SID (texto) do usuário atual. Levanta EdenVirtError se não conseguir."""
     import ctypes
     from ctypes import wintypes
 
-    advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    api = _winapi()
+    fail = "não foi possível identificar o usuário do Windows"
     token = wintypes.HANDLE()
-    if not advapi32.OpenProcessToken(kernel32.GetCurrentProcess(), 0x0008, ctypes.byref(token)):
-        raise EdenVirtError("não foi possível identificar o usuário do Windows")
+    if not api.advapi32.OpenProcessToken(
+        api.kernel32.GetCurrentProcess(), _TOKEN_QUERY, ctypes.byref(token)
+    ):
+        raise EdenVirtError(fail)
     try:
         size = wintypes.DWORD()
-        advapi32.GetTokenInformation(token, 1, None, 0, ctypes.byref(size))
+        api.advapi32.GetTokenInformation(token, _TOKEN_USER, None, 0, ctypes.byref(size))
         buf = ctypes.create_string_buffer(size.value)
-        if not advapi32.GetTokenInformation(token, 1, buf, size, ctypes.byref(size)):
-            raise EdenVirtError("não foi possível identificar o usuário do Windows")
+        if not api.advapi32.GetTokenInformation(token, _TOKEN_USER, buf, size, ctypes.byref(size)):
+            raise EdenVirtError(fail)
         psid = ctypes.c_void_p.from_buffer_copy(buf, 0)
         text = wintypes.LPWSTR()
-        if not advapi32.ConvertSidToStringSidW(psid, ctypes.byref(text)):
-            raise EdenVirtError("não foi possível identificar o usuário do Windows")
+        if not api.advapi32.ConvertSidToStringSidW(psid, ctypes.byref(text)):
+            raise EdenVirtError(fail)
         try:
             return str(text.value)
         finally:
-            kernel32.LocalFree(text)
+            api.kernel32.LocalFree(ctypes.cast(text, ctypes.c_void_p))
     finally:
-        kernel32.CloseHandle(token)
+        api.kernel32.CloseHandle(token)
 
 
 def _user_tag() -> str:
@@ -173,11 +247,10 @@ class _PipeChannel:
 def _cancel_io(handle: IO[bytes]) -> None:
     """Cancela a leitura pendente, senão fechar o pipe pode travar a thread leitora."""
     try:
-        import ctypes
         import msvcrt  # type: ignore[import-not-found,unused-ignore]
 
         os_handle = msvcrt.get_osfhandle(handle.fileno())  # type: ignore[attr-defined,unused-ignore]
-        ctypes.WinDLL("kernel32").CancelIoEx(os_handle, None)
+        _winapi().kernel32.CancelIoEx(os_handle, None)
     except (ImportError, AttributeError, OSError, ValueError):
         pass
 
@@ -227,25 +300,31 @@ class WindowsPlatform:
         from ctypes import wintypes
 
         Path(path).lstat()  # FileNotFoundError se não existir
-        advapi32 = ctypes.WinDLL("advapi32", use_last_error=True)
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        api = _winapi()
         owner = ctypes.c_void_p()
         descriptor = ctypes.c_void_p()
-        status = advapi32.GetNamedSecurityInfoW(
-            str(path), 1, 0x1, ctypes.byref(owner), None, None, None, ctypes.byref(descriptor)
+        status = api.advapi32.GetNamedSecurityInfoW(
+            str(path),
+            _SE_FILE_OBJECT,
+            _OWNER_SECURITY_INFORMATION,
+            ctypes.byref(owner),
+            None,
+            None,
+            None,
+            ctypes.byref(descriptor),
         )
         if status != 0:
             return False
         try:
             text = wintypes.LPWSTR()
-            if not advapi32.ConvertSidToStringSidW(owner, ctypes.byref(text)):
+            if not api.advapi32.ConvertSidToStringSidW(owner, ctypes.byref(text)):
                 return False
             try:
                 return str(text.value) == _current_sid()
             finally:
-                kernel32.LocalFree(text)
+                api.kernel32.LocalFree(ctypes.cast(text, ctypes.c_void_p))
         finally:
-            kernel32.LocalFree(descriptor)
+            api.kernel32.LocalFree(descriptor)
 
     def acquire_instance_lock(self, path: Path) -> IO[str]:
         import msvcrt  # type: ignore[import-not-found,unused-ignore]
@@ -314,7 +393,7 @@ class WindowsPlatform:
         status = _MemoryStatus()
         status.dwLength = ctypes.sizeof(_MemoryStatus)
         try:
-            ok = ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))  # type: ignore[attr-defined,unused-ignore]
+            ok = _winapi().kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
         except (AttributeError, OSError):
             ok = 0
         memory = int(status.ullTotalPhys // (1024 * 1024)) if ok else 0
@@ -421,8 +500,7 @@ class WindowsPlatform:
     def channel_exists(self, path: Path) -> bool:
         import ctypes
 
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        if kernel32.WaitNamedPipeW(str(path), 0):
+        if _winapi().kernel32.WaitNamedPipeW(str(path), 0):
             return True
         return ctypes.get_last_error() != _ERROR_FILE_NOT_FOUND
 
@@ -473,6 +551,13 @@ def _whp_present() -> bool:
         dll = ctypes.WinDLL("WinHvPlatform")
     except (OSError, AttributeError):
         return False
+    dll.WHvGetCapability.argtypes = [
+        ctypes.c_int,
+        ctypes.c_void_p,
+        ctypes.c_uint32,
+        ctypes.POINTER(ctypes.c_uint32),
+    ]
+    dll.WHvGetCapability.restype = ctypes.c_long
     present = ctypes.c_int(0)
     written = ctypes.c_uint32(0)
     result = dll.WHvGetCapability(
@@ -487,11 +572,10 @@ def _process_command_line(pid: int) -> str:
     from ctypes import wintypes
 
     try:
-        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-        ntdll = ctypes.WinDLL("ntdll")
+        api = _winapi()
     except (OSError, AttributeError):
         return ""
-    kernel32.OpenProcess.restype = wintypes.HANDLE
+    kernel32, ntdll = api.kernel32, api.ntdll
     handle = kernel32.OpenProcess(_PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not handle:
         return ""
@@ -572,11 +656,12 @@ def _serial_console(serial_path: str, escape_code: int) -> int:
 
 def _enable_vt_output() -> None:
     import ctypes
+    from ctypes import wintypes
 
     try:
-        kernel32 = ctypes.WinDLL("kernel32")
-        handle = kernel32.GetStdHandle(-11)
-        mode = ctypes.c_ulong()
+        kernel32 = _winapi().kernel32
+        handle = kernel32.GetStdHandle(_STD_OUTPUT_HANDLE)
+        mode = wintypes.DWORD()
         if kernel32.GetConsoleMode(handle, ctypes.byref(mode)):
             kernel32.SetConsoleMode(handle, mode.value | 0x0004)
     except (OSError, AttributeError):
