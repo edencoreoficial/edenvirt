@@ -26,6 +26,9 @@ Primeira versão estável para Linux desktop: pacote `.deb` e documentação de 
   bytecode e recarrega o systemd. O `edenvirt-net` continua sendo rodado por você com `sudo`.
   Remover o pacote (`apt remove`) não deixa arquivo do programa; `/etc/edenvirt/net.conf` e as
   suas VMs não são apagados.
+- Na remoção, o `prerm` desativa a `edenvirt-net.service` (só em `remove`, nunca em atualização),
+  para não sobrar um link quebrado em `/etc/systemd/system/multi-user.target.wants`. Foi o que o
+  teste em lab mostrou: o primeiro uso do `edenvirt-net` cria esse link fora do pacote.
 
 ## [0.11.0] - 2026-12-18
 

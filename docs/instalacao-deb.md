@@ -34,6 +34,9 @@ Depois, coloque o seu usuário no grupo `kvm` (uma vez) e abra uma sessão nova:
 sudo usermod -aG kvm "$USER"
 ```
 
+Se você vem do `install.sh` (cópia em `~/.local`), veja a seção
+[Migrar do install.sh](#migrar-do-installsh) antes de instalar.
+
 ## Primeiros passos
 
 ```bash
@@ -60,7 +63,8 @@ uma vez:
 sudo edenvirt-net hostonly create lab
 ```
 
-Detalhes em [rede-hostonly.md](rede-hostonly.md) e [rede-tap.md](rede-tap.md). A unidade
+O `edenvirt-net` fica em `/usr/sbin`, que não está no PATH de usuário comum no Debian 13, e por
+isso se roda sempre com `sudo` (o `sudo` encontra o programa). Detalhes em [rede-hostonly.md](rede-hostonly.md) e [rede-tap.md](rede-tap.md). A unidade
 `edenvirt-net.service` recria o que você criou a cada boot; ela só é ativada pelo primeiro uso do
 `edenvirt-net`.
 
@@ -86,7 +90,41 @@ sudo apt remove edenvirt
 Isso tira o programa e não apaga nada seu: as VMs (`~/.local/share/edenvirt`), as configurações
 (`~/.config/edenvirt`) e o registro de redes (`/etc/edenvirt/net.conf`) ficam. As bridges e taps
 criados pelo `edenvirt-net` continuam até você removê-los com `sudo edenvirt-net hostonly delete
-NOME` (antes de remover o pacote) ou reiniciar o computador, se a unidade nunca foi ativada.
+NOME` (antes de remover o pacote) ou reiniciar o computador, se a unidade nunca foi ativada. A
+remoção desativa a `edenvirt-net.service`; se instalar de novo, o primeiro uso do `edenvirt-net`
+ativa de novo.
+
+## Migrar do install.sh
+
+Pare o daemon, remova só o programa antigo e depois instale o pacote. As VMs e o `net.conf` não
+são tocados:
+
+```bash
+pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'
+```
+
+```bash
+sudo systemctl disable edenvirt-net.service
+```
+
+```bash
+rm -f ~/.local/bin/edenvirt ~/.local/bin/edenvirtd ~/.local/bin/edenvirt-gui
+```
+
+```bash
+rm -rf ~/.local/share/edenvirt/venv
+```
+
+```bash
+sudo rm -f /usr/local/sbin/edenvirt-net /etc/systemd/system/edenvirt-net.service
+```
+
+```bash
+sudo systemctl daemon-reload
+```
+
+Terminais que já estavam abertos guardam o caminho antigo e respondem `No such file or
+directory`; rode `hash -r` neles (ou abra um terminal novo).
 
 ## Gerar o pacote a partir do código
 

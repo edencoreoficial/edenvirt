@@ -50,6 +50,10 @@ pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'
 ```
 
 ```bash
+sudo systemctl disable edenvirt-net.service
+```
+
+```bash
 rm -f ~/.local/bin/edenvirt ~/.local/bin/edenvirtd ~/.local/bin/edenvirt-gui
 ```
 
@@ -267,7 +271,12 @@ ls ~/.local/share/edenvirt/vms
 cat /etc/edenvirt/net.conf
 ```
 
-Esperado: as VMs `pkg-*` e o `net.conf` com os registros que existiam. Instale de novo para a
+```bash
+ls -l /etc/systemd/system/multi-user.target.wants/ | grep edenvirt
+```
+
+Esperado: as VMs `pkg-*` que já foram ligadas (a pasta de uma VM só nasce no primeiro `start`), o
+`net.conf` com os registros que existiam e o último comando sem saída (nenhum link quebrado). Instale de novo para a
 limpeza:
 
 ```bash
@@ -292,6 +301,8 @@ Esperado: lista vazia. Para voltar à instalação de desenvolvimento no lab:
 `sudo apt remove edenvirt` e `./install.sh --gui --net`.
 
 ## Checklist de segurança da 1.0.0
+
+- [ ] `apt remove` não deixou link quebrado da unidade em `multi-user.target.wants`
 
 - [ ] O pacote instalou sem criar rede, sem ativar serviço e sem mexer em firewall
 - [ ] `systemctl is-enabled edenvirt-net.service` deu `disabled` antes do primeiro uso do

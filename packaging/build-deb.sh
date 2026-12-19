@@ -207,6 +207,15 @@ set -e
 if command -v py3clean >/dev/null 2>&1; then
     py3clean -p edenvirt || true
 fi
+# Na remoção, desfaz a ativação que o primeiro uso do edenvirt-net criou em /etc,
+# para não sobrar um link quebrado. Na atualização a unidade continua ativa.
+case "$1" in
+    remove|deconfigure)
+        if [ -d /run/systemd/system ]; then
+            systemctl disable edenvirt-net.service >/dev/null 2>&1 || true
+        fi
+        ;;
+esac
 exit 0
 EOF
   cat >"${STAGE}/DEBIAN/postrm" <<'EOF'

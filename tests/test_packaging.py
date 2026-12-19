@@ -101,6 +101,14 @@ def test_maintainer_scripts_do_not_touch_network_or_services(deb, tmp_path):
             assert forbidden not in text, f"{name}: {forbidden}"
 
 
+def test_prerm_disables_unit_only_on_remove(deb, tmp_path):
+    subprocess.run(["dpkg-deb", "-e", str(deb), str(tmp_path)], check=True)  # noqa: S603
+    text = (tmp_path / "prerm").read_text()
+    assert "systemctl disable edenvirt-net.service" in text
+    assert "remove|deconfigure" in text
+    assert "upgrade" not in text
+
+
 def test_build_is_reproducible(deb, tmp_path):
     again = build(tmp_path / "again")
     assert deb.read_bytes() == again.read_bytes()
