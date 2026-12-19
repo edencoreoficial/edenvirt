@@ -45,6 +45,9 @@ def _valid_name(name: str) -> bool:
     return True
 
 
+HOSTONLY_PREFIX = "ho-"
+
+
 def _tap_info(name: str) -> dict[str, Any] | None:
     """Dados de um tap, ou None se a interface não existir ou não for tap."""
     base = SYSFS_NET / name
@@ -70,7 +73,11 @@ def _tap_info(name: str) -> dict[str, Any] | None:
 
 
 def list_taps(uid: int) -> list[dict[str, Any]]:
-    """Taps que pertencem ao usuário `uid`, em ordem de nome."""
+    """Taps do usuário `uid`, em ordem de nome, sem os da reserva de redes host-only.
+
+    Os taps `ht-*` pertencem ao modo host-only, que escolhe o tap livre sozinho; oferecê-los
+    no modo tap deixaria duas VMs disputarem o mesmo.
+    """
     items: list[dict[str, Any]] = []
     try:
         names = sorted(p.name for p in SYSFS_NET.iterdir())
@@ -80,12 +87,12 @@ def list_taps(uid: int) -> list[dict[str, Any]]:
         if not _valid_name(name):
             continue
         info = _tap_info(name)
-        if info is not None and info["owner"] == uid:
-            items.append({"name": info["name"], "bridge": info["bridge"]})
+        if info is None or info["owner"] != uid or info["bridge"].startswith(HOSTONLY_PREFIX):
+            continue
+        items.append({"name": info["name"], "bridge": info["bridge"]})
     return items
 
 
-HOSTONLY_PREFIX = "ho-"
 _HOSTONLY_HINT = "crie-a com 'sudo edenvirt-net hostonly create NOME' (veja docs/rede-hostonly.md)"
 
 

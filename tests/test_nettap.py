@@ -158,3 +158,10 @@ def test_check_hostonly_ignores_busy_taps(sysfs):
     assert len(nettap.check_hostonly("lab", UID)) == 2
     with pytest.raises(BackendError, match="todos os 2 taps.*em uso"):
         nettap.pick_hostonly_tap("lab", UID)
+
+
+def test_list_taps_hides_the_host_only_pool(sysfs):
+    """O modo tap não oferece os taps da reserva host-only (ela escolhe o tap sozinha)."""
+    make_hostonly(sysfs, "lab", ["ht-lab-01"])
+    make_iface(sysfs, "tap-eden", flags="0x1002", owner=UID, master="br-eden")
+    assert [t["name"] for t in nettap.list_taps(UID)] == ["tap-eden"]
