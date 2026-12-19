@@ -46,6 +46,9 @@ continuam idênticos.
   (`-chardev socket,server=on,wait=off`), que aceita reconexão; medido com duas conexões
   seguidas no mesmo socket. Os testes cobrem a reconexão repetida e a falha com handle fechado.
 
+- O console serial no terminal saía sem dizer o motivo. Agora termina com uma linha
+  `[console serial encerrado: ...]` (tecla de saída, conexão fechada pelo QEMU ou erro).
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);

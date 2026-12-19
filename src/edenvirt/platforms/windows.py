@@ -565,6 +565,12 @@ def _serial_console(serial_path: str, escape_code: int) -> int:
     link.settimeout(0.5)  # a leitura acorda de tempos em tempos para ver se é hora de sair
     _enable_vt_output()
     stop = threading.Event()
+    reason: list[str] = []  # por que o console encerrou; sempre dito ao usuário
+
+    def finish(text: str) -> None:
+        if not reason:
+            reason.append(text)
+        stop.set()
 
     def show() -> None:
         while not stop.is_set():
@@ -572,13 +578,14 @@ def _serial_console(serial_path: str, escape_code: int) -> int:
                 data = link.recv(4096)
             except TimeoutError:
                 continue
-            except OSError:
-                break
+            except OSError as exc:
+                finish(f"erro ao ler do console serial: {exc}")
+                return
             if not data:
-                break
+                finish("o QEMU fechou a conexão do console serial")
+                return
             sys.stdout.buffer.write(data)
             sys.stdout.buffer.flush()
-        stop.set()
 
     threading.Thread(target=show, daemon=True).start()
     try:
@@ -590,16 +597,18 @@ def _serial_console(serial_path: str, escape_code: int) -> int:
             if char in ("\x00", "\xe0"):
                 char = _ESC_TO_ANSI.get(msvcrt.getwch(), "")  # type: ignore[attr-defined,unused-ignore]
             elif ord(char) == escape_code:
+                finish("tecla de saída")
                 break
             elif char == "\r":
                 char = "\r"
             if char:
                 link.sendall(char.encode("utf-8"))
-    except OSError:
-        pass
+    except OSError as exc:
+        finish(f"erro ao escrever no console serial: {exc}")
     finally:
         stop.set()
         link.close()
+    print(f"\n[console serial encerrado: {reason[0] if reason else 'desconhecido'}]")
     return 0
 
 
