@@ -590,22 +590,16 @@ def _serial_console(serial_path: str, escape_code: int) -> int:
     while msvcrt.kbhit():  # type: ignore[attr-defined,unused-ignore]
         msvcrt.getwch()  # type: ignore[attr-defined,unused-ignore]  # descarta teclas do comando
     threading.Thread(target=show, daemon=True).start()
-    opened = time.monotonic()
-    seen: list[int] = []  # últimas teclas lidas, para explicar uma saída inesperada
     try:
         while not stop.is_set():
             if not msvcrt.kbhit():  # type: ignore[attr-defined,unused-ignore]
                 time.sleep(0.01)
                 continue
             char = msvcrt.getwch()  # type: ignore[attr-defined,unused-ignore]
-            seen = [*seen, ord(char)][-8:]
             if char in ("\x00", "\xe0"):
                 char = _ESC_TO_ANSI.get(msvcrt.getwch(), "")  # type: ignore[attr-defined,unused-ignore]
             elif ord(char) == escape_code:
-                finish(
-                    f"tecla de saída (código {ord(char)}, {time.monotonic() - opened:.2f}s "
-                    f"após abrir, teclas lidas: {seen})"
-                )
+                finish("tecla de saída")
                 break
             elif char == "\r":
                 char = "\r"
