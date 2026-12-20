@@ -72,6 +72,11 @@ continuam idênticos.
 - Ao terminar a desinstalação, uma mensagem informa que as VMs e os discos foram mantidos e onde
   estão.
 
+- Atualizar por cima com o daemon rodando falhava com "O instalador foi incapaz de fechar
+  automaticamente todos os aplicativos": o `edenvirtd` não tem janela e o Gerenciador de
+  Reinicialização do Windows não o fecha. O instalador (ao sair da tela "Pronto para instalar") e
+  o desinstalador agora encerram a GUI e o daemon do próprio usuário. As VMs seguem ligadas.
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);

@@ -23,3 +23,11 @@ def test_uninstall_keeps_user_data():
     # as VMs ficam em %LOCALAPPDATA%\\edenvirt e não podem entrar em nenhuma regra de remoção
     assert "[UninstallDelete]" not in ISS
     assert "{localappdata}\\edenvirt" in ISS
+
+
+def test_daemon_is_stopped_on_upgrade_and_uninstall():
+    # o daemon não tem janela: sem isso o Restart Manager falha ao atualizar por cima
+    assert "procedure StopEdenVirt" in ISS
+    assert "/IM edenvirtd.exe" in ISS
+    assert "CurPageID = wpReady" in ISS
+    assert "CurUninstallStep = usUninstall" in ISS

@@ -107,8 +107,30 @@ begin
     RegWriteExpandStringValue(HKCU, 'Environment', 'Path', NewPath);
 end;
 
+{ O daemon e a GUI podem estar abertos numa atualização ou desinstalação. O daemon não tem
+  janela, então o Gerenciador de Reinicialização do Windows não consegue fechá-lo. Encerra os
+  dois, só os do próprio usuário (sem administrador). As VMs continuam: o QEMU é independente. }
+procedure StopEdenVirt();
+var
+  ResultCode: Integer;
+begin
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM edenvirt-gui.exe', '', SW_HIDE,
+       ewWaitUntilTerminated, ResultCode);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM edenvirtd.exe', '', SW_HIDE,
+       ewWaitUntilTerminated, ResultCode);
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  if CurPageID = wpReady then
+    StopEdenVirt();
+  Result := True;
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
+  if CurUninstallStep = usUninstall then
+    StopEdenVirt();
   if CurUninstallStep = usPostUninstall then
   begin
     RemoveFromPath(RemoveBackslash(ExpandConstant('{app}')));
