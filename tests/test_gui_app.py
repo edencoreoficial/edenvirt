@@ -38,3 +38,13 @@ def test_explains_missing_pyside(monkeypatch, capsys):
     assert app.main([]) == 1
     err = capsys.readouterr().err
     assert "PySide6 não está instalado" in err and "./install.sh --gui" in err
+
+
+def test_screen_check_comes_from_the_platform_not_from_linux_variables(monkeypatch, capsys):
+    monkeypatch.setattr(platforms.current(), "is_privileged", lambda: False)
+    monkeypatch.setattr(platforms.current(), "has_graphical_session", lambda: True)
+    for var in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setitem(sys.modules, "PySide6.QtWidgets", None)
+    assert app.main([]) == 1
+    assert "PySide6 não está instalado" in capsys.readouterr().err

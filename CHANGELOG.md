@@ -52,6 +52,10 @@ continuam idênticos.
 - A recusa a rodar com privilégio dizia "root" também no Windows. Agora cada plataforma diz o
   seu termo (`root` ou `administrador`) no daemon e na GUI.
 
+- A GUI se recusava a abrir no Windows ("sem ambiente gráfico"), porque olhava `DISPLAY` e
+  `WAYLAND_DISPLAY`, que só existem no Linux. A checagem passou para a plataforma
+  (`has_graphical_session`).
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);

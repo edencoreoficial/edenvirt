@@ -53,9 +53,7 @@ def main(argv: list[str] | None = None) -> int:
             file=sys.stderr,
         )
         return 1
-    if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and not (
-        os.environ.get("QT_QPA_PLATFORM")
-    ):
+    if not current().has_graphical_session():
         print(
             "edenvirt-gui: sem ambiente gráfico nesta sessão. Use a CLI (edenvirt) "
             "ou abra uma sessão com tela.",

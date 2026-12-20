@@ -92,6 +92,12 @@ def test_privilege_is_called_administrator_in_messages(win):
     assert win.privileged_name() == "administrador"
 
 
+def test_gui_has_a_screen_without_linux_display_variables(win, monkeypatch):
+    for var in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM"):
+        monkeypatch.delenv(var, raising=False)
+    assert win.has_graphical_session() is True
+
+
 def test_cpu_model(win):
     assert win.cpu_model("whpx") == "host"
     assert win.cpu_model("tcg") == "max"

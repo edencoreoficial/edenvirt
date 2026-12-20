@@ -59,6 +59,15 @@ def test_daemon_refusal_names_the_platform_privilege(plat, monkeypatch, capsys):
     assert f"não rode como {plat.privileged_name()}" in capsys.readouterr().err
 
 
+def test_graphical_session_follows_the_platform(plat, monkeypatch):
+    for var in ("DISPLAY", "WAYLAND_DISPLAY", "QT_QPA_PLATFORM"):
+        monkeypatch.delenv(var, raising=False)
+    assert plat.has_graphical_session() is (plat.name == "windows")
+    if plat.name == "linux":
+        monkeypatch.setenv("WAYLAND_DISPLAY", "wayland-0")
+        assert plat.has_graphical_session() is True
+
+
 def test_peer_is_self_true_for_same_user(plat):
     a, b = socket.socketpair()
     try:

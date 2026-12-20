@@ -480,6 +480,9 @@ class WindowsPlatform:
     def display_args(self, spice_path: Path) -> list[str]:
         return []
 
+    def has_graphical_session(self) -> bool:
+        return True  # o Windows interativo sempre tem tela; sem tela não há usuário para a GUI
+
     def display_mode(self) -> str:
         return "gtk,window-close=off"  # fechar a janela não pode derrubar a VM
 

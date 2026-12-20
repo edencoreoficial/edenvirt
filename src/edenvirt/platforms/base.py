@@ -192,6 +192,10 @@ class Platform(Protocol):
         """Argumentos do QEMU para o vídeo: SPICE em `spice_path` ou janela própria."""
         ...
 
+    def has_graphical_session(self) -> bool:
+        """True se esta sessão tem tela para abrir a GUI (no Linux depende do ambiente)."""
+        ...
+
     def display_mode(self) -> str:
         """Valor do `-display` do QEMU ("none" quando o vídeo vai por SPICE)."""
         ...

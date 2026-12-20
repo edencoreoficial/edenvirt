@@ -224,6 +224,10 @@ class LinuxPlatform:
     def display_args(self, spice_path: Path) -> list[str]:
         return ["-spice", f"unix=on,addr={_esc(spice_path)},disable-ticketing=on"]
 
+    def has_graphical_session(self) -> bool:
+        env = os.environ
+        return bool(env.get("DISPLAY") or env.get("WAYLAND_DISPLAY") or env.get("QT_QPA_PLATFORM"))
+
     def display_mode(self) -> str:
         return "none"
 
