@@ -173,21 +173,72 @@ Esperado: `1`. Depois:
 Esperado: volta na hora com `edenvirtd: não rode como administrador. Use um usuário comum.` e sem
 subir. Feche esse terminal.
 
-## 9. Outro usuário não entra (opcional, mas importante)
+## 9. Outro usuário não entra (importante para a segurança)
 
-Crie um usuário comum de teste (`net user teste Senha-Teste-1 /add`, em terminal de administrador) e, com ele
-(`runas /user:teste powershell`), tente entrar na pasta de runtime e abrir o socket do QMP de uma VM ligada:
+Com uma VM ligada (`create t3 --bios --disk 2 --iso ...` e `start t3`), crie um usuário comum de
+teste em um terminal **de administrador**. O `*` faz o Windows pedir a senha no terminal, sem
+deixá-la no histórico:
 
 ```powershell
-Get-ChildItem "C:\Users\SEU_USUARIO\AppData\Local\edenvirt\run"
+net user teste1 * /add
+```
+
+Grave o script de teste. Ele conecta de verdade no socket do QMP por Winsock (AF_UNIX) e tenta
+listar a pasta `run`; o resultado diz qual usuário executou. Troque `SEU_USUARIO` pelo dono das VMs:
+
+```powershell
+@'
+Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class U {
+  [DllImport("ws2_32.dll")] static extern int WSAStartup(ushort v, byte[] d);
+  [DllImport("ws2_32.dll")] static extern UIntPtr socket(int af, int type, int proto);
+  [DllImport("ws2_32.dll")] static extern int connect(UIntPtr s, byte[] addr, int len);
+  [DllImport("ws2_32.dll")] static extern int WSAGetLastError();
+  [DllImport("ws2_32.dll")] static extern int closesocket(UIntPtr s);
+  public static string Try(string path) {
+    WSAStartup(0x0202, new byte[512]);
+    UIntPtr s = socket(1, 1, 0);
+    byte[] a = new byte[110];
+    a[0] = 1;
+    byte[] p = System.Text.Encoding.ASCII.GetBytes(path);
+    Array.Copy(p, 0, a, 2, p.Length);
+    int rc = connect(s, a, 110);
+    int e = WSAGetLastError();
+    closesocket(s);
+    return rc == 0 ? "CONECTOU" : "recusado, erro winsock " + e;
+  }
+}
+"@
+$r = @("usuario: " + (whoami))
+$r += "socket qmp: " + [U]::Try("C:\Users\SEU_USUARIO\AppData\Local\edenvirt\run\t3\qmp.sock")
+try { Get-ChildItem "C:\Users\SEU_USUARIO\AppData\Local\edenvirt\run" -ErrorAction Stop | Out-Null; $r += "listar run: ABRIU" }
+catch { $r += "listar run: " + $_.Exception.GetBaseException().Message }
+$r | Out-File $args[0]
+'@ | Set-Content "C:\Users\Public\Documents\t10.ps1"
+```
+
+Rode primeiro como o próprio dono (controle, deve dar `CONECTOU` e `ABRIU`) e depois como o usuário
+de teste (a janela pede a senha dele; `Start-Process` pode mostrar "Acesso negado" no fim, mas o
+script roda). Confira a primeira linha do resultado: ela tem de ser o usuário certo.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File "C:\Users\Public\Documents\t10.ps1" "C:\Users\Public\Documents\r10a.txt"
 ```
 
 ```powershell
-[System.IO.File]::Open("C:\Users\SEU_USUARIO\AppData\Local\edenvirt\run\t1\qmp.sock", "Open", "ReadWrite")
+Start-Process powershell -Credential (Get-Credential -UserName "$env:COMPUTERNAME\teste1" -Message "teste1") -WorkingDirectory "C:\Windows\System32" -WindowStyle Hidden -Wait -ArgumentList "-NoProfile","-ExecutionPolicy","Bypass","-File","C:\Users\Public\Documents\t10.ps1","C:\Users\Public\Documents\r10b.txt"
 ```
 
-Esperado: acesso negado. Se abrir, é falha de segurança: não publique a 1.2.0; avise. Depois
-remova o usuário (`net user teste /delete`, administrador).
+Esperado como `teste1`: `socket qmp: recusado, erro winsock 10013` e `listar run: Acesso negado`.
+Se aparecer `CONECTOU` ou `ABRIU`, é falha de segurança: não publique a 1.2.0.
+
+Não imprima o conteúdo do `edenvirtd.endpoint` (tem o token). Para provar a permissão do arquivo,
+abra e feche sem ler, como o usuário de teste:
+`[System.IO.File]::OpenRead("...\run\edenvirtd.endpoint").Close()` deve dar
+`UnauthorizedAccessException`. Ao terminar, apague o script, os resultados e a conta
+(`net user teste1 /delete`, administrador).
 
 ## 10. GUI
 
