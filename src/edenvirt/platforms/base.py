@@ -72,6 +72,10 @@ class Platform(Protocol):
         """True se o processo roda com privilégio de administrador (root)."""
         ...
 
+    def privileged_name(self) -> str:
+        """Como o sistema chama o privilégio recusado ("root", "administrador"), para mensagens."""
+        ...
+
     def peer_is_self(self, conn: socket.socket) -> bool:
         """True só se o outro lado da conexão é o mesmo usuário. False se não souber."""
         ...

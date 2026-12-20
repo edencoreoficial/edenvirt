@@ -49,6 +49,9 @@ continuam idênticos.
 - O console serial no terminal saía sem dizer o motivo. Agora termina com uma linha
   `[console serial encerrado: ...]` (tecla de saída, conexão fechada pelo QEMU ou erro).
 
+- A recusa a rodar com privilégio dizia "root" também no Windows. Agora cada plataforma diz o
+  seu termo (`root` ou `administrador`) no daemon e na GUI.
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);

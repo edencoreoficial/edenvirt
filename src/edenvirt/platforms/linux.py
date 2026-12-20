@@ -91,6 +91,9 @@ class LinuxPlatform:
     def is_privileged(self) -> bool:
         return os.getuid() == 0
 
+    def privileged_name(self) -> str:
+        return "root"
+
     def peer_is_self(self, conn: socket.socket) -> bool:
         try:
             creds = conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))

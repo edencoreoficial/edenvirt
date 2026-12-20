@@ -48,7 +48,10 @@ def _parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     if current().is_privileged():
-        print("edenvirtd: não rode como root. Use um usuário comum.", file=sys.stderr)
+        print(
+            f"edenvirtd: não rode como {current().privileged_name()}. Use um usuário comum.",
+            file=sys.stderr,
+        )
         return 1
     try:
         setup_logging(paths.state_dir())

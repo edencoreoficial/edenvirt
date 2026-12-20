@@ -44,6 +44,21 @@ def test_sandbox_option_follows_capability(plat):
     assert (plat.sandbox_option() is not None) is plat.supports(CAP_SANDBOX)
 
 
+def test_privileged_name_is_what_the_refusal_message_shows(plat):
+    expected = {"linux": "root", "windows": "administrador"}[plat.name]
+    assert plat.privileged_name() == expected
+
+
+def test_daemon_refusal_names_the_platform_privilege(plat, monkeypatch, capsys):
+    from edenvirt import platforms
+    from edenvirt.daemon import __main__ as daemon_main
+
+    with platforms.use(plat):
+        monkeypatch.setattr(plat, "is_privileged", lambda: True)
+        assert daemon_main.main([]) == 1
+    assert f"não rode como {plat.privileged_name()}" in capsys.readouterr().err
+
+
 def test_peer_is_self_true_for_same_user(plat):
     a, b = socket.socketpair()
     try:

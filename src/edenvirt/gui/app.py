@@ -48,7 +48,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.parse_args(argv)
 
     if current().is_privileged():
-        print("edenvirt-gui: não rode como root; use seu usuário comum.", file=sys.stderr)
+        print(
+            f"edenvirt-gui: não rode como {current().privileged_name()}; use seu usuário comum.",
+            file=sys.stderr,
+        )
         return 1
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and not (
         os.environ.get("QT_QPA_PLATFORM")

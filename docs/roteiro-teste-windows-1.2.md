@@ -157,14 +157,21 @@ Esperado: boot pela BIOS. Pare e apague (`stop t2 --force`, `delete t2 --disk`).
 
 ## 8. Recusa como administrador
 
-Abra um PowerShell **de administrador** e rode:
+A recusa fica no daemon e na GUI. A CLI, como no Linux, fala com um daemon que já esteja rodando.
+Por isso o teste usa o daemon direto. Abra um PowerShell **de administrador** e rode:
 
 ```powershell
-& "C:\Users\danielsf\Documents\EdenCore\Projetos Open-Source\edenvirt\.venv\Scripts\edenvirt.exe" list
+.venv\Scripts\python -c "import ctypes; print(ctypes.windll.shell32.IsUserAnAdmin())"
 ```
 
-Esperado: falha com a mensagem de que não deve rodar como administrador (veja também
-`edenvirtd.out`). Feche esse terminal.
+Esperado: `1`. Depois:
+
+```powershell
+.venv\Scripts\edenvirtd
+```
+
+Esperado: volta na hora com `edenvirtd: não rode como administrador. Use um usuário comum.` e sem
+subir. Feche esse terminal.
 
 ## 9. Outro usuário não entra (opcional, mas importante)
 

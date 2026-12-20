@@ -237,6 +237,9 @@ class WindowsPlatform:
         except (AttributeError, OSError):
             return True  # na dúvida, recusa
 
+    def privileged_name(self) -> str:
+        return "administrador"
+
     def peer_is_self(self, conn: socket.socket) -> bool:
         """Só conexões vindas do próprio computador (127.0.0.1). A identidade vem do token."""
         try:

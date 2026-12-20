@@ -88,6 +88,10 @@ def test_qemu_channel_args_double_commas_in_path(win):
     assert "path=C:/Users/a,,b/run/vm1/qmp.sock," in win.qmp_args(path)[1]
 
 
+def test_privilege_is_called_administrator_in_messages(win):
+    assert win.privileged_name() == "administrador"
+
+
 def test_cpu_model(win):
     assert win.cpu_model("whpx") == "host"
     assert win.cpu_model("tcg") == "max"
