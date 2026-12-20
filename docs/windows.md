@@ -97,6 +97,8 @@ Risco restante: um processo seu (mesmo usuário) pode controlar suas VMs, igual 
 **Causa raiz:** o WHPX expõe a CPU ao guest de forma inconsistente em alguns processadores e builds
 do Windows (visto em Ryzen, com o Windows aninhado em outra virtualização). O padrão do EdenVirt
 com WHPX é `-cpu host`.
+**Medido (Ryzen, Windows 11 build 26300 aninhado no KVM, Alpine 3.25 em BIOS):** `host` e `max`
+dão pânico; `qemu64` e `host,-xsave` sobem até o `login:`.
 **Ação corretiva:** trocar o modelo de CPU antes de o daemon subir, por exemplo
 `$env:EDENVIRT_CPU = "host,-xsave"` ou `"max"` ou `"qemu64"`, e reiniciar o daemon. A variável só
 aceita um modelo do QEMU com opções (letras, números e `, = + - . _`, até 64 caracteres).

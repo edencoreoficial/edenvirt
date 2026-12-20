@@ -642,7 +642,8 @@ class MainWindow(QMainWindow):
         if current().display_mode().startswith("gtk"):
             self._warn(
                 "Neste sistema o console gráfico é a janela do próprio QEMU, aberta quando a "
-                "VM inicia. Para desligar a VM use 'Parar'; fechar essa janela não faz nada."
+                "VM inicia. Para desligar a VM use o botão Desligar; "
+                "fechar essa janela não faz nada."
             )
             return
 

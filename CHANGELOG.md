@@ -59,6 +59,8 @@ continuam idênticos.
 - Variável `EDENVIRT_CPU` (só Windows) para trocar o modelo de CPU do QEMU em diagnóstico, porque
   `-cpu host` com WHPX causou pânico do kernel do guest num Ryzen com o Windows aninhado.
 
+- A mensagem do botão Mostrar no Windows citava um botão "Parar" que não existe; agora diz Desligar.
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);
