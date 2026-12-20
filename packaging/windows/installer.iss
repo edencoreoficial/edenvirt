@@ -24,6 +24,7 @@ WizardStyle=modern
 LicenseFile=..\..\LICENSE
 UninstallDisplayName={#AppName}
 MinVersion=10.0.17763
+ChangesEnvironment=yes
 
 [Languages]
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
@@ -39,9 +40,12 @@ Name: "{group}\Desinstalar EdenVirt"; Filename: "{uninstallexe}"
 Name: "addpath"; Description: "Adicionar o comando edenvirt ao PATH do usuário"; Flags: checkedonce
 
 [Registry]
-Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{olddata};{app}"; Tasks: addpath; Check: NeedsPath(ExpandConstant('{app}'))
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithApp|}"; Tasks: addpath; Check: NeedsPath(ExpandConstant('{app}'))
 
 [Code]
+{ Segurança por Design: só a chave HKCU\Environment do próprio usuário é tocada, e só a
+  entrada que este instalador adicionou. Nada de administrador, nada na parte da máquina do registro. }
+
 function NeedsPath(Param: string): Boolean;
 var
   Current: string;
@@ -52,6 +56,68 @@ begin
     exit;
   end;
   Result := Pos(';' + Lowercase(Param) + ';', ';' + Lowercase(Current) + ';') = 0;
+end;
+
+{ Valor novo do PATH: o antigo sem ';' sobrando no fim, mais a pasta do programa. }
+function PathWithApp(Param: string): string;
+var
+  Current: string;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Current) then
+    Current := '';
+  while (Length(Current) > 0) and (Current[Length(Current)] = ';') do
+    Delete(Current, Length(Current), 1);
+  if Current = '' then
+    Result := ExpandConstant('{app}')
+  else
+    Result := Current + ';' + ExpandConstant('{app}');
+end;
+
+{ Tira a pasta do programa do PATH do usuário e aproveita para descartar segmentos vazios. }
+procedure RemoveFromPath(Dir: string);
+var
+  Current, Rest, Item, NewPath: string;
+  P: Integer;
+begin
+  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Current) then
+    exit;
+  Rest := Current;
+  NewPath := '';
+  while Rest <> '' do
+  begin
+    P := Pos(';', Rest);
+    if P = 0 then
+    begin
+      Item := Rest;
+      Rest := '';
+    end
+    else
+    begin
+      Item := Copy(Rest, 1, P - 1);
+      Delete(Rest, 1, P);
+    end;
+    if (Item <> '') and (CompareText(RemoveBackslash(Item), Dir) <> 0) then
+    begin
+      if NewPath <> '' then
+        NewPath := NewPath + ';';
+      NewPath := NewPath + Item;
+    end;
+  end;
+  if NewPath <> Current then
+    RegWriteExpandStringValue(HKCU, 'Environment', 'Path', NewPath);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usPostUninstall then
+  begin
+    RemoveFromPath(RemoveBackslash(ExpandConstant('{app}')));
+    if not UninstallSilent then
+      MsgBox('O EdenVirt foi removido.' + #13#10 + #13#10 +
+             'Suas VMs e discos foram mantidos em:' + #13#10 +
+             ExpandConstant('{localappdata}\edenvirt') + #13#10 + #13#10 +
+             'Apague essa pasta só se não precisar mais deles.', mbInformation, MB_OK);
+  end;
 end;
 
 function QemuInstalled(): Boolean;

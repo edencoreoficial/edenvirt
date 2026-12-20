@@ -25,10 +25,10 @@ python -m venv .venv
 .venv\Scripts\pip install -e ".[gui]"
 ```
 
-O firmware que você já testou (pasta `C:\evtest` com `OVMF_CODE_4M.fd` e `OVMF_VARS_4M.fd`):
+O firmware que você já testou (pasta `$HOME\evtest` com `OVMF_CODE_4M.fd` e `OVMF_VARS_4M.fd`):
 
 ```powershell
-$env:EDENVIRT_FIRMWARE_DIR = "C:\evtest"
+$env:EDENVIRT_FIRMWARE_DIR = "$HOME\evtest"
 ```
 
 ```powershell
@@ -256,7 +256,7 @@ explicação.
 Prepare o firmware (o par testado) e as somas:
 
 ```powershell
-Copy-Item C:\evtest\OVMF_CODE_4M.fd, C:\evtest\OVMF_VARS_4M.fd packaging\windows\firmware\
+Copy-Item $HOME\evtest\OVMF_CODE_4M.fd, $HOME\evtest\OVMF_VARS_4M.fd packaging\windows\firmware\
 ```
 
 ```powershell
@@ -279,10 +279,39 @@ winget install --id JRSoftware.InnoSetup -e
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1
 ```
 
-Esperado: `dist\EdenVirt-1.2.0.dev0-setup.exe` e a soma. Instale (sem administrador), abra um
-terminal novo e repita as seções 2, 3, 5 e 10 com o `edenvirt` instalado (nesta vez sem
-`EDENVIRT_FIRMWARE_DIR`: feche o PowerShell e abra outro). Desinstale pelo Windows e confirme que
-`%LOCALAPPDATA%\edenvirt` (suas VMs) **permanece**.
+Esperado: `dist\EdenVirt-1.2.0.dev0-setup.exe` e a soma. Instale (sem administrador).
+
+Cuidados antes de testar o instalado, aprendidos na primeira rodada:
+
+- Um terminal já aberto, inclusive uma aba nova do Windows Terminal, não enxerga o `PATH` novo.
+  Feche o Windows Terminal inteiro ou atualize a sessão:
+
+```powershell
+$env:Path = [Environment]::GetEnvironmentVariable("Path","User") + ";" + [Environment]::GetEnvironmentVariable("Path","Machine")
+```
+
+- Confirme que o `edenvirt` é o instalado, e não o do ambiente virtual:
+
+```powershell
+where.exe edenvirt
+```
+
+- Encerre qualquer daemon e GUI que tenham sobrado do teste a partir do código-fonte, senão o
+  `edenvirt` instalado conversa com o daemon antigo e o teste fica contaminado:
+
+```powershell
+Get-Process edenvirtd, edenvirt-gui, python -ErrorAction SilentlyContinue | Select-Object Id, Name, Path
+```
+
+Sem `EDENVIRT_FIRMWARE_DIR` (abra um PowerShell novo), repita as seções 2, 3, 5 e 10 com o
+`edenvirt` instalado. A VM UEFI deve achar o firmware que veio no instalador.
+
+Desinstalação: feche a GUI, pare o daemon (`Stop-Process -Name edenvirtd`) e desinstale pelo
+Windows. Confirme:
+
+- a pasta `%LOCALAPPDATA%\Programs\EdenVirt` não existe mais;
+- `%LOCALAPPDATA%\edenvirt\data\vms` **permanece** com suas VMs;
+- a pasta do programa saiu do `PATH` do usuário, sem `;;` sobrando.
 
 ## Critério de aceite
 

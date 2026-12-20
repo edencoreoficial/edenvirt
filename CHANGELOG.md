@@ -61,6 +61,17 @@ continuam idênticos.
 
 - A mensagem do botão Mostrar no Windows citava um botão "Parar" que não existe; agora diz Desligar.
 
+### Corrigido (achado na validação do instalador)
+- O desinstalador deixava a pasta do programa no `PATH` do usuário, apontando para um caminho
+  que não existe mais. Agora a entrada que o instalador adicionou é removida ao desinstalar, o
+  que também descarta segmentos vazios.
+- O instalador gravava `;;` no `PATH` quando o valor antigo já terminava em `;`. O valor novo é
+  montado sem o `;` sobrando.
+- `ChangesEnvironment=yes`: o Windows é avisado da mudança no `PATH`, para os programas abertos
+  depois enxergarem o `edenvirt` sem precisar reiniciar a sessão.
+- Ao terminar a desinstalação, uma mensagem informa que as VMs e os discos foram mantidos e onde
+  estão.
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);

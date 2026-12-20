@@ -1,0 +1,25 @@
+"""Instalador do Windows: regras que dá para conferir no Linux, lendo o script do Inno Setup."""
+
+from pathlib import Path
+
+ISS = (Path(__file__).resolve().parents[1] / "packaging" / "windows" / "installer.iss").read_text()
+
+
+def test_per_user_without_administrator():
+    assert "PrivilegesRequired=lowest" in ISS
+    assert "HKLM" not in ISS
+
+
+def test_path_is_added_cleanly_and_removed_on_uninstall():
+    # {olddata} deixaria ';;' quando o PATH antigo já terminasse em ';'
+    assert "{olddata}" not in ISS
+    assert "{code:PathWithApp|}" in ISS
+    assert "procedure CurUninstallStepChanged" in ISS
+    assert "RemoveFromPath(" in ISS
+    assert "ChangesEnvironment=yes" in ISS
+
+
+def test_uninstall_keeps_user_data():
+    # as VMs ficam em %LOCALAPPDATA%\\edenvirt e não podem entrar em nenhuma regra de remoção
+    assert "[UninstallDelete]" not in ISS
+    assert "{localappdata}\\edenvirt" in ISS
