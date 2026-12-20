@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import functools
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -45,6 +46,7 @@ _TOKEN_QUERY = 0x0008
 _TOKEN_USER = 1
 _SE_FILE_OBJECT = 1
 _OWNER_SECURITY_INFORMATION = 0x1
+_CPU_MODEL_RE = re.compile(r"[A-Za-z0-9_.,=+-]{1,64}")
 _STD_OUTPUT_HANDLE = 0xFFFFFFF5  # -11 como DWORD
 _AF_UNIX = 1
 _UNIX_PATH_MAX = 108  # tamanho de sun_path no Windows
@@ -487,6 +489,17 @@ class WindowsPlatform:
         return "gtk,window-close=off"  # fechar a janela não pode derrubar a VM
 
     def cpu_model(self, accel: str) -> str:
+        override = os.environ.get("EDENVIRT_CPU", "").strip()
+        if override:
+            # Diagnóstico: o WHPX expõe a CPU de modos diferentes conforme o Windows e o
+            # processador. O valor vira um único argumento do QEMU (sem shell), e só aceita
+            # os caracteres de um modelo de CPU com opções, como "host,-xsave".
+            if not _CPU_MODEL_RE.fullmatch(override):
+                raise EdenVirtError(
+                    f"EDENVIRT_CPU inválido: '{override}'. Use um modelo do QEMU, "
+                    "por exemplo max, qemu64 ou host,-xsave"
+                )
+            return override
         return "host" if accel == "whpx" else "max"
 
     def rng_args(self) -> list[str]:

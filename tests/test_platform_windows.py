@@ -98,6 +98,20 @@ def test_gui_has_a_screen_without_linux_display_variables(win, monkeypatch):
     assert win.has_graphical_session() is True
 
 
+def test_cpu_model_can_be_overridden_for_diagnosis(win, monkeypatch):
+    monkeypatch.setenv("EDENVIRT_CPU", "host,-xsave")
+    assert win.cpu_model("whpx") == "host,-xsave"
+    monkeypatch.setenv("EDENVIRT_CPU", "qemu64")
+    assert win.cpu_model("tcg") == "qemu64"
+
+
+@pytest.mark.parametrize("bad", ["host; calc", "max -smp 9", "a" * 65, "host|x", "$(x)"])
+def test_cpu_model_override_rejects_unsafe_values(win, monkeypatch, bad):
+    monkeypatch.setenv("EDENVIRT_CPU", bad)
+    with pytest.raises(EdenVirtError, match="EDENVIRT_CPU inválido"):
+        win.cpu_model("whpx")
+
+
 def test_cpu_model(win):
     assert win.cpu_model("whpx") == "host"
     assert win.cpu_model("tcg") == "max"

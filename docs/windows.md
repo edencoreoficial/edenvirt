@@ -92,5 +92,15 @@ Risco restante: um processo seu (mesmo usuário) pode controlar suas VMs, igual 
 **Ação corretiva:** abrir um terminal comum; ler `%LOCALAPPDATA%\edenvirt\state\edenvirtd.out`.
 **Prevenção:** nunca usar "executar como administrador" com o EdenVirt.
 
+**Sintoma:** com WHPX, o Linux da VM entra em pânico no início do boot (por exemplo
+`fpstate_reset` e `Attempted to kill the idle task`).
+**Causa raiz:** o WHPX expõe a CPU ao guest de forma inconsistente em alguns processadores e builds
+do Windows (visto em Ryzen, com o Windows aninhado em outra virtualização). O padrão do EdenVirt
+com WHPX é `-cpu host`.
+**Ação corretiva:** trocar o modelo de CPU antes de o daemon subir, por exemplo
+`$env:EDENVIRT_CPU = "host,-xsave"` ou `"max"` ou `"qemu64"`, e reiniciar o daemon. A variável só
+aceita um modelo do QEMU com opções (letras, números e `, = + - . _`, até 64 caracteres).
+**Prevenção:** reportar o processador e a versão do Windows em que o padrão falha.
+
 Para parar o daemon (as VMs continuam): `taskkill /IM edenvirtd.exe /F` (instalado) ou, rodando
 do código-fonte, encerre o `python.exe` do `edenvirt.daemon` pelo Gerenciador de Tarefas.

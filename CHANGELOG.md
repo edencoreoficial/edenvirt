@@ -56,6 +56,9 @@ continuam idênticos.
   `WAYLAND_DISPLAY`, que só existem no Linux. A checagem passou para a plataforma
   (`has_graphical_session`).
 
+- Variável `EDENVIRT_CPU` (só Windows) para trocar o modelo de CPU do QEMU em diagnóstico, porque
+  `-cpu host` com WHPX causou pânico do kernel do guest num Ryzen com o Windows aninhado.
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);
