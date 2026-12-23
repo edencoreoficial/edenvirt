@@ -17,7 +17,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **1.2.0**, para Linux desktop (Debian e derivados, com pacote `.deb`, veja a
+Versão **1.2.1**, para Linux desktop (Debian e derivados, com pacote `.deb`, veja a
 [instalação](docs/instalacao-deb.md)) e para **Windows 10 e 11** de 64 bits, com instalador por
 usuário e aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
 "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,

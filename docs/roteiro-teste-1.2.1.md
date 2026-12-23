@@ -23,7 +23,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 3. Instalar por cima da versão anterior (a lista de passos do instalador é a de sempre):
 
 ```
-.\dist\EdenVirt-1.2.1.dev1-setup.exe
+.\dist\EdenVirt-1.2.1-setup.exe
 ```
 
 4. Conferir, marcando cada item:
@@ -40,7 +40,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
       logo troca sozinho, sem reabrir.
 - [ ] Tela com escala de 150% ou 200%: o logo não fica pixelado.
 - [ ] Regressão: Nova VM abre uma vez só (clique 4 vezes seguidas), a lista atualiza e a barra de
-      status mostra `edenvirtd 1.2.1.dev1 (aceleração whpx)`.
+      status mostra `edenvirtd 1.2.1 (aceleração whpx)`.
 
 5. Conferir a versão instalada:
 
@@ -48,7 +48,7 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 edenvirt --version
 ```
 
-Esperado: `edenvirt 1.2.1.dev1`.
+Esperado: `edenvirt 1.2.1`.
 
 ## Linux (lab Debian 13)
 
@@ -67,7 +67,7 @@ git -C ~/edenvirt pull
 3. Verificar o pacote:
 
 ```
-lintian ~/edenvirt/dist/edenvirt_1.2.1~dev1_all.deb
+lintian ~/edenvirt/dist/edenvirt_1.2.1_all.deb
 ```
 
 Esperado: nenhuma linha de erro ou aviso.
@@ -75,7 +75,7 @@ Esperado: nenhuma linha de erro ou aviso.
 4. Instalar por cima da 1.2.0:
 
 ```
-sudo apt install ~/edenvirt/dist/edenvirt_1.2.1~dev1_all.deb
+sudo apt install ~/edenvirt/dist/edenvirt_1.2.1_all.deb
 ```
 
 5. Conferir que os ícones foram instalados:
@@ -91,7 +91,7 @@ ls /usr/share/icons/hicolor/48x48/apps/edenvirt.png
 - [ ] A janela mostra o ícone na barra de título e na lista de janelas do painel.
 - [ ] No topo, logo da EdenCore e nome EdenVirt, legíveis no tema do XFCE (claro ou escuro).
 - [ ] Mude o tema do XFCE (Aparência) com a janela aberta: o logo troca sozinho.
-- [ ] Regressão: `edenvirt --version` mostra `edenvirt 1.2.1~dev1` pelo pacote e uma VM
+- [ ] Regressão: `edenvirt --version` mostra `edenvirt 1.2.1` pelo pacote e uma VM
       simples liga, aparece como "executando" e desliga.
 
 ## Critério de aprovação

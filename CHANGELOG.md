@@ -3,7 +3,7 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.2.1] - 2026-12-23
 
 Identidade visual. Nenhuma mudança de comportamento: os 98 comandos do QEMU congelados na
 1.1.0 continuam idênticos.
@@ -23,6 +23,11 @@ Identidade visual. Nenhuma mudança de comportamento: os 98 comandos do QEMU con
 - Logo do EdenVirt em SVG nas versões verde, branca e preta (`docs/img/logo/`), no topo do
   README (troca sozinha entre a branca e a preta conforme o tema do GitHub) e imagem de
   pré-visualização social do repositório (`docs/img/edenvirt-social.png`).
+
+### Testado
+- Windows 11 (build 26300): instalador com o ícone novo, entrada no Menu Iniciar e em Desinstalar, janela com o cabeçalho novo no tema escuro, daemon `1.2.1` com WHPX.
+- Debian 13 (VM de laboratório): `.deb` instalado por cima da 1.2.0, ícone nos seis tamanhos do tema `hicolor`, entrada do menu, janela com o cabeçalho novo no tema claro, `lintian` sem mensagens.
+- Ainda não testados: tema claro no Windows, telas com escala acima de 100% e o tema escuro no Debian.
 
 ### Observação
 - O nome e as logos da EdenCore e do EdenVirt pertencem à EdenCore e à Sagarys, empresa responsável. A licença MIT cobre o código, não a marca.
