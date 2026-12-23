@@ -1,5 +1,3 @@
-# EdenVirt
-
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo/edenvirt-logo-branca.svg">
@@ -14,6 +12,8 @@ no estilo do VirtualBox. Projeto open source (MIT) para operação real e para u
 didático.
 
 > Este README foi escrito com auxílio de inteligência artificial.
+
+![Arquitetura do EdenVirt](docs/img/edenvirt-arquitetura.gif)
 
 ## Estado do projeto
 
@@ -204,3 +204,7 @@ Veja [docs/solucao-de-problemas.md](docs/solucao-de-problemas.md).
 ## Licença
 
 MIT. Veja [LICENSE](LICENSE).
+
+A licença MIT cobre o código. O nome e as logos da EdenCore e do EdenVirt são marca da EdenCore e não vêm com essa licença.
+
+A EdenCore é propriedade da Sagarys, inscrita no CNPJ 54.443.672/0001-09, cujo titular é Daniel Selbach Figueiró.
