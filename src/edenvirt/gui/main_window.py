@@ -86,6 +86,9 @@ class MainWindow(QMainWindow):
         self._viewers: list[Any] = []
         self._serial_windows: dict[str, SerialConsoleWindow] = {}
         self._busy: set[str] = set()
+        # True do clique em Nova VM ou Editar até o formulário fechar: sem isto, cada clique
+        # durante a leitura de taps e redes abria mais um formulário por cima do anterior.
+        self._form_pending = False
         self._current: str | None = None
         self._current_state: str | None = None
         self._resetting = False
@@ -431,12 +434,25 @@ class MainWindow(QMainWindow):
 
         self.backend.call("network.create", {"name": names[0]}, ok, fail)
 
+    def _begin_form(self) -> bool:
+        """Reserva o direito de abrir um formulário; False se já há um a caminho ou aberto."""
+        if self._form_pending:
+            return False
+        self._form_pending = True
+        return True
+
     def _new_vm(self) -> None:
+        if not self._begin_form():
+            return
         self._fetch_choices(self._open_new_vm)
 
     def _open_new_vm(self, taps: list[str], networks: list[str], hostonly: list[str]) -> None:
-        wizard = NewVMWizard(self.model.names(), self, taps, networks, hostonly)
-        if wizard.exec() != NewVMWizard.DialogCode.Accepted:
+        try:
+            wizard = NewVMWizard(self.model.names(), self, taps, networks, hostonly)
+            accepted = wizard.exec() == NewVMWizard.DialogCode.Accepted
+        finally:
+            self._form_pending = False
+        if not accepted:
             return
         params = wizard.params()
         name = params["name"]
@@ -456,7 +472,7 @@ class MainWindow(QMainWindow):
     def _edit_vm(self) -> None:
         """Lê a VM, os taps e as redes e só então abre o formulário (sem travar a janela)."""
         name = self._current
-        if not name:
+        if not name or not self._begin_form():
             return
 
         def got_info(info: dict[str, Any]) -> None:
@@ -465,6 +481,7 @@ class MainWindow(QMainWindow):
             )
 
         def fail(_code: str, message: str) -> None:
+            self._form_pending = False
             self._warn(f"Não foi possível ler a VM: {message}")
 
         self.backend.call("vm.get", {"name": name}, got_info, fail)
@@ -472,8 +489,12 @@ class MainWindow(QMainWindow):
     def _open_edit_vm(
         self, info: dict[str, Any], taps: list[str], networks: list[str], hostonly: list[str]
     ) -> None:
-        dialog = EditVMDialog(info, self, taps, networks, hostonly)
-        if dialog.exec() != EditVMDialog.DialogCode.Accepted:
+        try:
+            dialog = EditVMDialog(info, self, taps, networks, hostonly)
+            accepted = dialog.exec() == EditVMDialog.DialogCode.Accepted
+        finally:
+            self._form_pending = False
+        if not accepted:
             return
         changes = dialog.params()
         name = info["name"]

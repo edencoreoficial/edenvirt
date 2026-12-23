@@ -589,6 +589,70 @@ def test_edit_vm_through_window(harness, svc, monkeypatch):
     assert "Memória:   3072 MB" in h.window.details.toPlainText()
 
 
+def test_repeated_clicks_open_a_single_new_vm_wizard(harness, svc, monkeypatch):
+    import edenvirt.gui.main_window as mw
+
+    opened = []
+
+    class Cancelled(NewVMWizard):
+        def exec(self):
+            opened.append(1)
+            return self.DialogCode.Rejected
+
+    monkeypatch.setattr(mw, "NewVMWizard", Cancelled)
+    h = harness().open()
+    for _ in range(4):  # cliques seguidos, antes de a leitura de redes terminar
+        h.window.act["new"].trigger()
+    wait_until(lambda: opened)
+    settle(h.window)
+    assert len(opened) == 1
+    h.window.act["new"].trigger()  # depois de fechar, um novo clique abre de novo
+    wait_until(lambda: len(opened) == 2)
+    settle(h.window)
+    assert len(opened) == 2
+
+
+def test_repeated_clicks_open_a_single_edit_dialog(harness, svc, monkeypatch):
+    import edenvirt.gui.main_window as mw
+
+    opened = []
+
+    class Cancelled(EditVMDialog):
+        def exec(self):
+            opened.append(1)
+            return self.DialogCode.Rejected
+
+    monkeypatch.setattr(mw, "EditVMDialog", Cancelled)
+    create_vm_with_disk(svc, "vm1")
+    h = harness().open()
+    h.select("vm1")
+    wait_until(lambda: h.window.act["edit"].isEnabled())
+    for _ in range(4):
+        h.window.act["edit"].trigger()
+    wait_until(lambda: opened)
+    settle(h.window)
+    assert len(opened) == 1
+    h.window.act["edit"].trigger()
+    wait_until(lambda: len(opened) == 2)
+    settle(h.window)
+    assert len(opened) == 2
+
+
+def test_edit_form_released_when_vm_cannot_be_read(harness, svc):
+    create_vm_with_disk(svc, "vm1")
+
+    def broken(_params):
+        raise DaemonError("not_found", "sumiu")
+
+    h = harness({"vm.get": broken}).open()
+    h.select("vm1")
+    wait_until(lambda: h.window.act["edit"].isEnabled())
+    h.window.act["edit"].trigger()
+    wait_until(lambda: h.warnings)
+    settle(h.window)
+    assert h.window._form_pending is False
+
+
 def test_edit_vm_cancelled_changes_nothing(harness, svc, monkeypatch):
     import edenvirt.gui.main_window as mw
 
@@ -628,6 +692,7 @@ def test_edit_disk_grow_asks_confirmation_and_shows_warning(harness, svc, monkey
 
     h.answers.append(False)  # recusa na confirmação: nada é enviado
     trigger(h.window, "edit")
+    wait_until(lambda: not h.answers)  # a confirmação foi feita: o primeiro formulário fechou
     settle(h.window)
     assert grown == [] and not [c for c in h.client.calls if c[0] == "vm.update"]
 

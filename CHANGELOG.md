@@ -73,6 +73,11 @@ continuam idênticos.
   branco): o estilo padrão do `QWizard` no Windows pinta a página de branco fixo. O assistente
   passa a usar o estilo clássico, que segue a paleta da aplicação e já era o do Linux.
 
+- Cliques repetidos em Nova VM ou Editar abriam vários formulários empilhados: os dois botões
+  leem taps e redes do daemon antes de abrir e nada impedia um segundo clique nesse intervalo, e
+  cada clique terminava em um `exec()` próprio. Agora só um formulário fica a caminho ou aberto
+  por vez, e a reserva é solta ao fechar ou se a leitura da VM falhar.
+
 ### Corrigido (achado na validação do instalador)
 - O desinstalador deixava a pasta do programa no `PATH` do usuário, apontando para um caminho
   que não existe mais. Agora a entrada que o instalador adicionou é removida ao desinstalar, o
