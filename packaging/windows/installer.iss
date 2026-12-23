@@ -23,6 +23,8 @@ SolidCompression=yes
 WizardStyle=modern
 LicenseFile=..\..\LICENSE
 UninstallDisplayName={#AppName}
+UninstallDisplayIcon={app}\edenvirt-gui.exe
+SetupIconFile=..\icons\edenvirt.ico
 MinVersion=10.0.17763
 ChangesEnvironment=yes
 

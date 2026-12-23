@@ -64,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
         from PySide6.QtWidgets import QApplication
 
         from .backend import Backend
+        from .branding import window_icon
         from .main_window import MainWindow
     except ImportError:
         print(
@@ -78,6 +79,9 @@ def main(argv: list[str] | None = None) -> int:
     os.environ.setdefault("QT_LOGGING_RULES", "qt.qpa.theme.gnome=false")
     app = QApplication([sys.argv[0]])
     app.setApplicationName("EdenVirt")
+    # No Linux o nome do .desktop liga a janela ao ícone e ao menu (Wayland exige).
+    app.setDesktopFileName("edenvirt")
+    app.setWindowIcon(window_icon())
     interrupt_timer = install_interrupt_handler(app)
     window = MainWindow(Backend())
     window.show()

@@ -41,6 +41,7 @@ from .. import __version__
 from ..core.errors import EdenVirtError
 from ..platforms import current
 from .backend import Backend
+from .branding import BrandHeader, window_icon
 from .dialogs import DeleteDialog, EditVMDialog
 from .logic import (
     available_actions,
@@ -80,6 +81,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__()
         self.setWindowTitle("EdenVirt")
+        self.setWindowIcon(window_icon())
         self.resize(980, 640)
         self.backend = backend
         self._launcher = launcher
@@ -139,6 +141,8 @@ class MainWindow(QMainWindow):
         splitter.setStretchFactor(0, 3)
         splitter.setStretchFactor(1, 2)
         self.setCentralWidget(splitter)
+        self.brand = BrandHeader()
+        self.setMenuWidget(self.brand)  # faixa no topo, acima da barra de ações
 
         self.act: dict[str, QAction] = {}
         toolbar = QToolBar("Ações")
