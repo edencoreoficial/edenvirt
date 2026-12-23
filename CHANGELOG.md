@@ -26,6 +26,7 @@ Identidade visual. Nenhuma mudança de comportamento: os 98 comandos do QEMU con
 
 ### Observação
 - O nome e as logos da EdenCore e do EdenVirt são marca da EdenCore. A licença MIT cobre o código, não a marca.
+- - Titular dos direitos: o `LICENSE` e o `copyright` do pacote `.deb` passam a informar que a EdenCore é propriedade da Sagarys (CNPJ 54.443.672/0001-09).
 
 ## [1.2.0] - 2026-12-22
 
