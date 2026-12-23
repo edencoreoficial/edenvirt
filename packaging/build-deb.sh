@@ -171,11 +171,15 @@ write_copyright() {
   {
     printf 'Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/\n'
     printf 'Upstream-Name: %s\nSource: %s\n\n' "${PKG}" "${HOMEPAGE}"
-    printf 'Files: *\nCopyright: 2026 EdenCore\nLicense: MIT\n\n'
+    printf 'Files: *\nCopyright: 2026 EdenCore, property of Sagarys (CNPJ 54.443.672/0001-09)\n'
     printf 'License: MIT\n'
-    # O texto da licença vem do LICENSE do repositório, com a primeira linha em branco
-    # para o formato do Debian (linhas vazias viram " .").
-    sed -e '1,/^$/d' -e 's/^$/./' -e 's/^/ /' "${ROOT}/LICENSE"
+    printf 'Comment: The names and logos of EdenCore and EdenVirt belong to EdenCore,\n'
+    printf ' property of Sagarys. They are not covered by the MIT license.\n\n'
+    printf 'License: MIT\n'
+    # O texto da licença vem do LICENSE do repositório, sem a primeira linha e sem o aviso de
+    # marcas (que vai no campo Comment acima), no formato do Debian (linhas vazias viram " .").
+    sed -e '/^---$/,$d' -e '1,/^$/d' "${ROOT}/LICENSE" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' \
+      | sed -e 's/^$/./' -e 's/^/ /'
   } >"${doc}/copyright"
   chmod 0644 "${doc}/copyright"
 }
