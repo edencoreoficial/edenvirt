@@ -1,5 +1,14 @@
 # EdenVirt
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/img/logo/edenvirt-logo-branca.svg">
+    <img src="docs/img/logo/edenvirt-logo-preta.svg" alt="Logo do EdenVirt" width="140">
+  </picture>
+</p>
+
+<h1 align="center">EdenVirt</h1>
+
 EdenVirt é o gerenciador de máquinas virtuais da EdenCore, sobre QEMU/KVM, com interface gráfica
 no estilo do VirtualBox. Projeto open source (MIT) para operação real e para uso
 didático.
