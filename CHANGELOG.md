@@ -3,6 +3,30 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Identidade visual. Nenhuma mudança de comportamento: os 98 comandos do QEMU congelados na
+1.1.0 continuam idênticos.
+
+### Adicionado
+- Logo da EdenCore e símbolo do EdenVirt no topo da janela, ao lado do nome EdenVirt. A logo
+  da EdenCore troca entre a variante clara (tema escuro) e a escura (tema claro), sozinha se
+  o tema mudar com a janela aberta. O símbolo do EdenVirt é verde e serve aos dois temas.
+- Ícone próprio do EdenVirt na janela, na barra de tarefas e no menu: hexágono EV branco sobre
+  quadrado verde, legível em tema claro e escuro.
+- Windows: o ícone nos três executáveis, no instalador, no atalho do Menu Iniciar e na lista
+  de programas instalados.
+- Debian: ícone no tema `hicolor` (16 a 256 px) e entrada do menu apontando para ele.
+- `scripts/gerar-icones.py`: gera todos os logos e ícones a partir de
+  `packaging/icons/edenvirt-logo.svg` e `packaging/icons/edencore-logo.svg`.
+- Diagrama de arquitetura (imagem e GIF animado) no README, em `docs/img/`.
+- Logo do EdenVirt em SVG nas versões verde, branca e preta (`docs/img/logo/`), no topo do
+  README (troca sozinha entre a branca e a preta conforme o tema do GitHub) e imagem de
+  pré-visualização social do repositório (`docs/img/edenvirt-social.png`).
+
+### Observação
+- O nome e as logos da EdenCore e do EdenVirt são marca da EdenCore. A licença MIT cobre o código, não a marca.
+
 ## [1.2.0] - 2026-12-22
 
 Primeira versão para Windows. O Linux não muda: os 98 comandos do QEMU congelados na 1.1.0
