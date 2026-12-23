@@ -963,3 +963,29 @@ def test_edit_dialog_marks_a_host_only_network_that_no_longer_exists(qapp, svc):
     assert dialog.network.currentData() == "hostonly"
     assert dialog.hostonly.currentData() == "gone"
     assert "não existe mais" in dialog.hostonly.currentText()
+
+
+# -- identidade visual (1.2.1) --------------------------------------------------------------
+def test_window_has_brand_header_and_icon(harness):
+    window = harness().window
+    assert window.menuWidget() is window.brand
+    assert window.brand.title.text() == "EdenVirt"
+    assert not window.brand.mark.pixmap().isNull()
+    assert not window.windowIcon().isNull()
+
+
+def test_brand_logo_follows_the_theme(qapp):
+    from PySide6.QtGui import QColor, QPalette
+
+    from edenvirt.gui.branding import BrandHeader
+
+    header = BrandHeader()
+    dark = QPalette(header.palette())
+    dark.setColor(QPalette.ColorRole.Window, QColor("#202020"))
+    header.setPalette(dark)
+    assert header.current_file.name == "edencore-logo-claro.png"
+    light = QPalette(header.palette())
+    light.setColor(QPalette.ColorRole.Window, QColor("#f4f4f4"))
+    header.setPalette(light)
+    assert header.current_file.name == "edencore-logo-escuro.png"
+    assert not header.logo.pixmap().isNull()

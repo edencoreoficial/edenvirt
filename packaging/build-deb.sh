@@ -111,6 +111,7 @@ stage_files() {
     die "a unidade systemd não ficou com o caminho /usr/sbin"
 
   install -D -m 0644 "${ROOT}/packaging/edenvirt.desktop" "${STAGE}/usr/share/applications/edenvirt.desktop"
+  stage_icons
 
   stage_man_pages
 
@@ -132,6 +133,16 @@ write_lintian_overrides() {
   mkdir -p "${dir}"
   printf '%s: maintainer-script-calls-systemctl [prerm:*]\n' "${PKG}" >"${dir}/${PKG}"
   chmod 0644 "${dir}/${PKG}"
+}
+
+# Ícone do menu e da barra de tarefas: os mesmos PNG que a GUI usa na janela, no tema hicolor.
+stage_icons() {
+  local size src
+  for size in 16 32 48 64 128 256; do
+    src="${ROOT}/src/edenvirt/gui/resources/icone-${size}.png"
+    [[ -f "${src}" ]] || die "falta o ícone ${src}"
+    install -D -m 0644 "${src}" "${STAGE}/usr/share/icons/hicolor/${size}x${size}/apps/edenvirt.png"
+  done
 }
 
 stage_man_pages() {
