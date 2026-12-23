@@ -49,6 +49,7 @@ ambiente.
 - Inicia, pausa, retoma e desliga VMs, de forma idempotente.
 - Controla o QEMU pelo QMP, em socket Unix.
 - Cria disco qcow2 e faz snapshots offline.
+- Modo ponte, para a VM aparecer na rede local ([docs/rede-ponte.md](docs/rede-ponte.md)).
 - Guarda a configuração em TOML com backup automático e rollback.
 - Interface gráfica `edenvirt-gui`: lista de VMs, nova VM, iniciar, desligar,
   pausar, snapshots e botão para abrir o console.
@@ -172,7 +173,7 @@ qual item você quer pegar, para não duplicar esforço.
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
 - **Windows 10 e 11 como host** (WHPX): disponível na 1.2.0 ([docs/windows.md](docs/windows.md)).
   Falta testar o Windows 10 e processadores Intel, e levar ao Windows a rede interna, o tap, o
-  host-only e o console serial dentro da janela. **macOS** (HVF) fica para a 1.4.0.
+  host-only e o console serial dentro da janela. **macOS** (HVF) fica para a 1.5.0.
 - **Documentação:** revisão de texto, exemplos e traduções.
 
 ## Como contribuir
@@ -196,6 +197,11 @@ bloco "Segurança por Design". Vulnerabilidade não vai em issue pública: veja
   quem conecta.
 - Entradas são validadas antes de chegar ao QEMU. Vírgulas em caminhos são rejeitadas.
 - Para reportar uma vulnerabilidade, veja [SECURITY.md](SECURITY.md).
+
+## Assinatura de código e privacidade
+
+Os instaladores ainda não são assinados. O EdenVirt não coleta nem envia dados. Veja a
+[política de assinatura de código](docs/assinatura-de-codigo.md).
 
 ## Solução de problemas
 

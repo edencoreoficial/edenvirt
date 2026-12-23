@@ -28,6 +28,7 @@ CAP_HOSTONLY = "hostonly"  # rede host-only (bridge isolada com taps reservados)
 CAP_SPICE = "spice"  # console gráfico por SPICE (senão, a janela do próprio QEMU)
 CAP_INTERNAL_NET = "internal-net"  # rede interna por switch em espaço de usuário
 CAP_GUI_SERIAL = "gui-serial"  # console serial dentro da janela da GUI (QLocalSocket)
+CAP_BRIDGE = "bridge"  # modo ponte: a VM aparece na rede física como outro computador
 
 
 class InstanceLockedError(Exception):
@@ -105,7 +106,11 @@ class Platform(Protocol):
         ...
 
     def spawn_detached(
-        self, cmd: list[str], *, output: int | IO[bytes] | None = None
+        self,
+        cmd: list[str],
+        *,
+        output: int | IO[bytes] | None = None,
+        pass_fds: tuple[int, ...] = (),
     ) -> subprocess.Popen[bytes]:
         """Inicia um programa sem shell, em sessão própria (sobrevive a quem o iniciou).
 

@@ -83,6 +83,10 @@ class Backend(QObject):
         self._tasks[token] = task
         self._pool.start(task)
 
+    def run(self, work: Callable[[], Any], on_done: OnDone, on_error: OnError) -> None:
+        """Executa `work` fora da janela (ex.: um comando que espera a senha)."""
+        self._submit(work, on_done, on_error)
+
     def start(self, on_done: OnDone, on_error: OnError) -> None:
         """Garante o daemon (inicia se preciso) e devolve o resultado de `hello`."""
         self._submit(lambda: self._ensure().call("hello"), on_done, on_error)

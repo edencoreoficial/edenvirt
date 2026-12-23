@@ -15,11 +15,13 @@ from conftest import create_vm_with_disk  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialogButtonBox  # noqa: E402
 
+from edenvirt.backend import bridged  # noqa: E402
 from edenvirt.core.errors import EdenVirtError  # noqa: E402
 from edenvirt.daemon.client import DaemonError, DaemonUnavailableError  # noqa: E402
 from edenvirt.daemon.server import _error_code  # noqa: E402
 from edenvirt.gui import logic  # noqa: E402
 from edenvirt.gui.backend import Backend  # noqa: E402
+from edenvirt.gui.bridge_dialog import BridgeDialog, WindowsBridgeDialog  # noqa: E402
 from edenvirt.gui.dialogs import DeleteDialog, NewVMDialog  # noqa: E402
 from edenvirt.gui.main_window import MainWindow  # noqa: E402
 from edenvirt.gui.wizard import NewVMWizard  # noqa: E402
@@ -118,7 +120,8 @@ def harness(qapp, svc):
 
 
 def enabled(window):
-    return {k for k, a in window.act.items() if a.isEnabled()}
+    # "bridge" só existe no Linux e tem teste próprio
+    return {k for k, a in window.act.items() if a.isEnabled() and k != "bridge"}
 
 
 def trigger(window, key):
@@ -990,3 +993,43 @@ def test_brand_logo_follows_the_theme(qapp):
     header.setPalette(light)
     assert header.current_file.name == "edencore-logo-escuro.png"
     assert not header.logo.pixmap().isNull()
+
+
+def test_bridge_button_activates_with_the_chosen_card(harness, svc, monkeypatch):
+    from edenvirt.gui import main_window
+    from edenvirt.platforms import CAP_BRIDGE, current
+
+    if not current().supports(CAP_BRIDGE):
+        pytest.skip("ponte por VM só no Linux")
+    create_vm_with_disk(svc, "vm1")
+    svc.service.handle("vm.update", {"name": "vm1", "network_mode": "bridge"})
+    monkeypatch.setattr(bridged, "list_cards", lambda: ["enp3s0"])
+    commands: list[list[str]] = []
+    monkeypatch.setattr(
+        main_window, "bridge_command", lambda mac, card="": ["pkexec", "x", card, mac]
+    )
+    monkeypatch.setattr(
+        main_window, "run_bridge_command", lambda command: commands.append(command) or ""
+    )
+    monkeypatch.setattr(BridgeDialog, "exec", lambda _self: BridgeDialog.ACTIVATE)
+    h = harness().open()
+    assert not h.window.act["bridge"].isEnabled()
+    h.select("vm1")
+    trigger(h.window, "bridge")
+    wait_until(lambda: commands)
+    assert commands[0][2] == "enp3s0" and commands[0][3].startswith("52:54:00:")
+    assert h.warnings == []
+
+
+def test_windows_bridge_dialog_enables_buttons_by_state(qapp):
+    info = {
+        "cards": ["Ethernet"],
+        "card_ids": {"Ethernet": "{92145683-D1AD-4887-BA44-9B2A6A29B8F1}"},
+        "vm": {"name": "vm1", "mode": "bridge", "card": "Ethernet", "ready": False, "adapters": 1},
+    }
+    dialog = WindowsBridgeDialog(info)
+    states = {verb: button.isEnabled() for verb, button in dialog.buttons.items()}
+    assert states == {"setup": True, "on": True, "off": False, "remove": True}
+    dialog.buttons["on"].click()
+    assert dialog.verb == "on"
+    dialog.deleteLater()

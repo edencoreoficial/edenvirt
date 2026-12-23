@@ -1,6 +1,6 @@
 .TH EDENVIRT-NET 8 "2026-12-18" "EdenVirt" "Administracao do sistema"
 .SH NOME
-edenvirt-net \- prepara bridges e taps para o EdenVirt
+edenvirt-net \- prepara bridges, taps e o modo ponte para o EdenVirt
 .SH SINOPSE
 .B sudo edenvirt-net setup
 .RB [ \-\-user
@@ -16,11 +16,26 @@ edenvirt-net \- prepara bridges e taps para o EdenVirt
 .B sudo edenvirt-net hostonly delete|list
 .RI [ NOME ]
 .br
+.B sudo edenvirt-net bridged add
+.B \-\-iface
+.I PLACA
+.B \-\-mac
+.I MAC
+.br
+.B sudo edenvirt-net bridged remove
+.B \-\-mac
+.IR MAC ,
+.B bridged list
+.br
 .B sudo edenvirt-net add-tap|list|remove|apply
 .SH DESCRICAO
 Unico componente do EdenVirt que precisa de root, e so para criar bridges e taps do seu
 usuario. Os nomes, o usuario e o CIDR sao validados antes de qualquer comando. Nao mexe em
-firewall, nao ativa roteamento nem NAT e nunca poe a placa fisica numa bridge. O que cria fica
+firewall, nao ativa roteamento nem NAT e nunca poe a placa fisica numa bridge. O modo ponte
+.RB ( bridged )
+cria uma interface macvtap por VM sobre uma placa cabeada: a VM aparece na rede local com o
+proprio MAC, mas o host nao conversa com ela por essa interface, e Wi-Fi nao funciona.
+O que cria fica
 registrado em
 .I /etc/edenvirt/net.conf
 e a unidade

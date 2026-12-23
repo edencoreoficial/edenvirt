@@ -32,6 +32,7 @@ from ..core.validation import (
     OS_TYPES,
     validate_name,
 )
+from ..platforms import CAP_BRIDGE, current
 from .logic import validate_edit_vm, validate_new_vm
 
 OS_LABELS = {"linux": "Linux", "windows": "Windows", "other": "Outro"}
@@ -39,8 +40,14 @@ NETWORK_LABELS = {
     "nat": "NAT (padrão)",
     "tap": "Rede de laboratório (tap)",
     "hostonly": "Só com o computador (host-only)",
+    "bridge": "Ponte (a VM aparece na sua rede)",
     "none": "Nenhuma (só rede interna)",
 }
+
+
+def network_keys() -> list[str]:
+    """Modos de rede oferecidos neste sistema (a ponte só onde já é suportada)."""
+    return [key for key in NETWORK_LABELS if key != "bridge" or current().supports(CAP_BRIDGE)]
 
 
 class NewVMDialog(QDialog):
@@ -100,7 +107,7 @@ class NewVMDialog(QDialog):
             "da VM; o sistema convidado perde AVX e AVX2. Deixe desligado se a VM funciona."
         )
         self.network = QComboBox()
-        for key in NETWORK_LABELS:
+        for key in network_keys():
             self.network.addItem(NETWORK_LABELS[key], key)
         self.tap = QComboBox()
         self.tap.setEditable(True)
@@ -193,8 +200,8 @@ class NewVMDialog(QDialog):
         self.iso.setText(current.get("iso", ""))
         self.iso.setPlaceholderText("vazio = sem ISO (ejetar)")
         net = current["network"]
-        if net["mode"] == "bridge":  # VM antiga: só serve para trocar de modo
-            self.network.addItem("Bridge (obsoleto, troque para tap)", "bridge")
+        if net["mode"] == "bridge" and self.network.findData("bridge") < 0:
+            self.network.addItem(NETWORK_LABELS["bridge"], "bridge")  # não perde a escolha
         self.network.setCurrentIndex(max(self.network.findData(net["mode"]), 0))
         tap = net.get("tap", "")
         if tap:

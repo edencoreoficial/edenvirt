@@ -74,8 +74,8 @@ def test_create_with_iso_and_tap(svc, tmp_path):
     assert info["uefi"] is False
 
 
-def test_create_refuses_obsolete_bridge(svc):
-    with pytest.raises(ValidationError, match="--network tap"):
+def test_create_refuses_old_bridge_interface_option(svc):
+    with pytest.raises(ValidationError, match="--network bridge"):
         call(
             svc, "vm.create", name="vm3", os_type="linux", memory_mb=1024, cpus=1, disk_gb=5,
             network_mode="bridge", bridge="br0",
@@ -341,8 +341,6 @@ def test_update_network_switches_to_tap_and_back_keeping_mac(svc, monkeypatch):
 def test_update_network_rejects_bad_combinations(svc, monkeypatch):
     create_vm_with_disk(svc)
     monkeypatch.setattr(nettap, "check_tap", lambda name, uid: None)
-    with pytest.raises(ValidationError, match="obsoleto|bridge"):
-        call(svc, "vm.update", name="vm1", network_mode="bridge")
     with pytest.raises(ValidationError, match="--tap só vale"):
         call(svc, "vm.update", name="vm1", network_mode="nat", tap="tap-lab")
     with pytest.raises(ValidationError, match="informe o tap"):
@@ -373,6 +371,29 @@ def test_update_migrates_legacy_bridge_vm_to_tap(svc, monkeypatch):
     # editar outro campo de uma VM em bridge não obriga a migrar
     path.write_text(text, encoding="utf-8")
     assert call(svc, "vm.update", name="vm1", cpus=4)["changes"] == {"cpus": [2, 4]}
+
+
+def test_bridge_create_update_info_and_export_warning(svc):
+    base = {"os_type": "linux", "memory_mb": 1024, "cpus": 1, "disk_gb": 5}
+    info = call(svc, "vm.create", name="vm-br", network_mode="bridge", **base)
+    assert info["network"]["mode"] == "bridge"
+    create_vm_with_disk(svc)
+    assert call(svc, "vm.update", name="vm1", network_mode="bridge")["network"]["mode"] == "bridge"
+    data = call(svc, "net.bridge", name="vm1")
+    assert data["supported"] is True and data["vm"]["mode"] == "bridge"
+    assert data["vm"]["ready"] is False and data["vm"]["interface"].startswith("ev525400")
+    assert call(svc, "net.bridge")["vm"] is None
+
+
+def test_update_legacy_bridge_vm_to_new_bridge(svc):
+    create_vm_with_disk(svc)
+    path = svc.config_root / "vms" / "vm1.toml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(
+        text.replace('mode = "nat"', 'mode = "bridge"\nbridge = "br0"'), encoding="utf-8"
+    )
+    result = call(svc, "vm.update", name="vm1", network_mode="bridge")
+    assert result["network"]["mode"] == "bridge" and "bridge" not in result["network"]
 
 
 def test_update_disk_grows_and_warns(svc, fake_disk):

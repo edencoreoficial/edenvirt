@@ -39,23 +39,30 @@ from PySide6.QtWidgets import (
 
 from .. import __version__
 from ..core.errors import EdenVirtError
-from ..platforms import current
+from ..platforms import CAP_BRIDGE, current
 from .backend import Backend
 from .branding import BrandHeader, window_icon
+from .bridge_dialog import BridgeDialog, WindowsBridgeDialog
 from .dialogs import DeleteDialog, EditVMDialog
 from .logic import (
+    WINDOWS_BRIDGE_DONE,
     available_actions,
+    bridge_command,
     daemon_summary,
     default_snapshot_name,
     describe_vm,
     disk_grow_question,
     ensure_evm_suffix,
     format_created,
+    open_network_connections,
+    run_bridge_command,
+    run_windows_bridge,
     serial_socket_path,
     stop_error_hint,
     validate_rename,
     validate_snapshot,
     viewer_command,
+    windows_bridge_arguments,
 )
 from .models import VMListModel
 from .serial_console import SerialConsoleWindow
@@ -160,6 +167,8 @@ class MainWindow(QMainWindow):
         self._add_action(toolbar, "show", "Mostrar", self._show_vm)
         self._add_action(toolbar, "serial", "Console serial", self._serial_vm)
         self._add_action(toolbar, "edit", "Editar", self._edit_vm)
+        if current().supports(CAP_BRIDGE) or current().name == "windows":
+            self._add_action(toolbar, "bridge", "Ponte", self._bridge_vm)
         self._add_action(toolbar, "rename", "Renomear", self._rename_vm)
         self._add_action(toolbar, "export", "Exportar", self._export_vm)
         self._add_action(toolbar, "delete", "Apagar", self._delete_vm)
@@ -345,7 +354,16 @@ class MainWindow(QMainWindow):
         state = self.model.state_of(name) if name else None
         allowed = available_actions(state or "unknown", busy=name in self._busy)
         for key, action in self.act.items():
-            action.setEnabled(key in ("new", "import") or key in allowed)
+            if key == "bridge":
+                supported = current().supports(CAP_BRIDGE)
+                action.setEnabled(supported and bool(name) and name not in self._busy)
+                if not supported:
+                    action.setToolTip(
+                        "A ponte precisa do EdenVirt instalado para todos os usuários. "
+                        "Desinstale e instale de novo escolhendo essa opção."
+                    )
+            else:
+                action.setEnabled(key in ("new", "import") or key in allowed)
         can_snap = "snapshots" in allowed
         has_item = can_snap and self._selected_snapshot() is not None
         self.btn_snap_create.setEnabled(can_snap)
@@ -463,8 +481,14 @@ class MainWindow(QMainWindow):
         start_after = wizard.start_after()
 
         def created() -> None:
-            if start_after:
-                self._run(name, "vm.start", {"name": name}, f"VM '{name}' iniciada.")
+            def start() -> None:
+                if start_after:
+                    self._run(name, "vm.start", {"name": name}, f"VM '{name}' iniciada.")
+
+            if params.get("network_mode") == "bridge":
+                self._bridge_setup(name, only_if_needed=True, then=start)
+            else:
+                start()
 
         self._create_networks(
             wizard.new_networks(),
@@ -507,12 +531,115 @@ class MainWindow(QMainWindow):
             disk_grow_question(name, info["disk"]["size_gb"], new_size)
         ):
             return
+
+        def updated() -> None:
+            if changes.get("network_mode") == "bridge":
+                self._bridge_setup(name, only_if_needed=True)
+
         self._create_networks(
             dialog.new_networks(),
             lambda: self._run(
-                name, "vm.update", {"name": name, **changes}, f"VM '{name}' atualizada."
+                name,
+                "vm.update",
+                {"name": name, **changes},
+                f"VM '{name}' atualizada.",
+                on_success=updated,
             ),
         )
+
+    # -- ponte (VM na rede física) ------------------------------------------------
+    def _bridge_vm(self) -> None:
+        if self._current:
+            self._bridge_setup(self._current)
+
+    def _bridge_setup(
+        self,
+        name: str,
+        *,
+        only_if_needed: bool = False,
+        then: Callable[[], None] | None = None,
+    ) -> None:
+        """Mostra a janela da ponte; `then` roda quando a ponte fica (ou já está) pronta."""
+
+        def got(info: dict[str, Any]) -> None:
+            vm = info.get("vm")
+            if not info.get("supported") or vm is None:
+                self._warn("O modo ponte ainda não está disponível neste sistema.")
+                return
+            if only_if_needed and vm["ready"]:
+                if then is not None:
+                    then()
+                return
+            # Com a VM em outro modo, a janela só serve para remover uma ponte que sobrou.
+            if vm["mode"] != "bridge" and not (vm["card"] or vm.get("adapters")):
+                self._warn("Primeiro escolha a rede 'Ponte' em Editar, com a VM desligada.")
+                return
+            self._open_bridge(info, then)
+
+        def fail(_code: str, message: str) -> None:
+            self._warn(f"Não foi possível consultar a ponte: {message}")
+
+        self.backend.call("net.bridge", {"name": name}, got, fail)
+
+    def _open_bridge(self, info: dict[str, Any], then: Callable[[], None] | None) -> None:
+        if not info["vm"].get("per_vm", True):
+            self._open_windows_bridge(info, then)
+            return
+        dialog = BridgeDialog(info, self)
+        choice = dialog.exec()
+        if choice not in (BridgeDialog.ACTIVATE, BridgeDialog.REMOVE):
+            return
+        card = dialog.card.currentData() if choice == BridgeDialog.ACTIVATE else ""
+        self._change_bridge(info["vm"]["mac"], card, then)
+
+    def _open_windows_bridge(self, info: dict[str, Any], then: Callable[[], None] | None) -> None:
+        dialog = WindowsBridgeDialog(info, self)
+        dialog.exec()
+        if not dialog.verb:
+            return
+        verb = dialog.verb
+        try:
+            arguments = windows_bridge_arguments(verb, dialog.card_id(), dialog.count.value())
+        except EdenVirtError as exc:
+            self._warn(str(exc))
+            return
+
+        def done(result: tuple[str, bool]) -> None:
+            error, by_hand = result
+            if by_hand:
+                open_network_connections()
+            if error:
+                self._warn(error if by_hand else f"Não foi possível alterar a ponte: {error}")
+                return
+            self.statusBar().showMessage(WINDOWS_BRIDGE_DONE[verb], 6000)
+            if verb in ("setup", "on") and then is not None:
+                then()
+
+        def fail(_code: str, message: str) -> None:
+            self._warn(message)
+
+        self.backend.run(lambda: run_windows_bridge(arguments), done, fail)
+
+    def _change_bridge(self, mac: str, card: str, then: Callable[[], None] | None = None) -> None:
+        """Ativa (com `card`) ou remove a ponte; pede a senha de administrador."""
+        try:
+            command = bridge_command(mac, card)
+        except EdenVirtError as exc:
+            self._warn(str(exc))
+            return
+
+        def done(error: str) -> None:
+            if error:
+                self._warn(f"Não foi possível alterar a ponte: {error}")
+                return
+            self.statusBar().showMessage("Ponte ativada." if card else "Ponte removida.", 6000)
+            if card and then is not None:
+                then()
+
+        def fail(_code: str, message: str) -> None:
+            self._warn(message)
+
+        self.backend.run(lambda: run_bridge_command(command), done, fail)
 
     # -- exportar e importar (arquivo .evm) --------------------------------------
     def _pick_save_file(self, name: str) -> str:
@@ -652,12 +779,34 @@ class MainWindow(QMainWindow):
             return
         name = self._current
         with_disk = dialog.delete_disk()
-        self._run(
-            name,
-            "vm.delete",
-            {"name": name, "delete_disk": with_disk},
-            f"VM '{name}' apagada" + (" com o disco." if with_disk else "; o disco foi mantido."),
+        message = f"VM '{name}' apagada" + (
+            " com o disco." if with_disk else "; o disco foi mantido."
         )
+
+        def delete(leftover_mac: str = "") -> None:
+            def deleted() -> None:
+                if leftover_mac and self._confirm(
+                    "A ponte desta VM continua configurada no computador. Remover agora?"
+                ):
+                    self._change_bridge(leftover_mac, "")
+
+            self._run(
+                name,
+                "vm.delete",
+                {"name": name, "delete_disk": with_disk},
+                message,
+                on_success=deleted,
+            )
+
+        if not current().supports(CAP_BRIDGE):
+            delete()
+            return
+
+        def got(info: dict[str, Any]) -> None:
+            vm = info.get("vm")
+            delete(vm["mac"] if vm and vm["card"] and vm.get("per_vm", True) else "")
+
+        self.backend.call("net.bridge", {"name": name}, got, lambda _c, _m: delete())
 
     def _show_vm(self) -> None:
         name = self._current

@@ -24,7 +24,7 @@ from pathlib import Path
 from ..core.errors import BackendError, QMPError
 from ..core.models import NetworkConfig, VMConfig
 from ..platforms import current
-from . import disk, netswitch, nettap
+from . import bridged, disk, netswitch, nettap
 from .layout import VMRuntime
 from .qemu import BackendSettings, build_command
 from .qmp import QMPClient
@@ -149,6 +149,9 @@ def start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: float
         return _start(launch, rt, settings, wait=wait)
 
 
+_ADAPTER_FILE = "bridge-adapter"
+
+
 def _start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: float) -> bool:
     _reap()
     if is_running(rt):
@@ -157,7 +160,39 @@ def _start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: floa
 
     current().check_accel(settings.accel)
 
-    cmd = build_command(vm, rt, settings)
+    bridge = None
+    if vm.network.mode == "bridge" and not vm.network.bridge:
+        bridge = bridged.open_bridge(vm.network.mac, current().user_id(), busy=_busy_adapters(rt))
+    try:
+        _launch(vm, rt, settings, wait=wait, bridge=bridge)
+    finally:
+        if bridge is not None:
+            bridge.close()  # o QEMU já herdou o descritor
+    if bridge is not None and bridge.adapter:
+        (rt.run_dir / _ADAPTER_FILE).write_text(bridge.adapter, encoding="utf-8")
+    return True
+
+
+def _busy_adapters(rt: VMRuntime) -> frozenset[str]:
+    """Adaptadores da ponte usados por outras VMs ligadas (só existe no Windows)."""
+    used = set()
+    for record in rt.run_dir.parent.glob(f"*/{_ADAPTER_FILE}"):
+        pidfile = record.parent / rt.pidfile.name
+        pid = _read_pid(pidfile)
+        if pid is not None and current().process_matches(pid, str(pidfile)):
+            used.add(record.read_text(encoding="utf-8").strip())
+    return frozenset(used)
+
+
+def _launch(
+    vm: VMConfig,
+    rt: VMRuntime,
+    settings: BackendSettings,
+    *,
+    wait: float,
+    bridge: bridged.Bridge | None,
+) -> None:
+    cmd = build_command(vm, rt, settings, bridge_netdev=bridge.netdev if bridge else "")
     if vm.network.mode == "tap":
         nettap.check_tap(vm.network.tap, current().user_id())
     if vm.internal is not None:
@@ -168,7 +203,10 @@ def _start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: floa
     fd = os.open(rt.log_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     try:
         with os.fdopen(fd, "wb") as log_handle:
-            proc = current().spawn_detached(cmd, output=log_handle)
+            if bridge is None:
+                proc = current().spawn_detached(cmd, output=log_handle)
+            else:
+                proc = current().spawn_detached(cmd, output=log_handle, pass_fds=bridge.fds)
     except FileNotFoundError as exc:
         raise BackendError(
             f"'{settings.qemu_binary}' não encontrado; {current().qemu_install_hint()}"
@@ -177,7 +215,6 @@ def _start(vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, wait: floa
 
     _wait_qmp(rt, proc, wait)
     log.info("VM %s em execução", vm.name)
-    return True
 
 
 def status(rt: VMRuntime) -> str:

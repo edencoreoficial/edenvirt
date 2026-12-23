@@ -26,6 +26,7 @@ from typing import IO
 
 from ..core.errors import BackendError, EdenVirtError
 from .base import (
+    CAP_BRIDGE,
     CAP_GUI_SERIAL,
     CAP_HOSTONLY,
     CAP_INTERNAL_NET,
@@ -59,7 +60,15 @@ def _xdg(var: str, default: Path) -> Path:
 class LinuxPlatform:
     name = "linux"
     capabilities = frozenset(
-        {CAP_SANDBOX, CAP_TAP, CAP_HOSTONLY, CAP_SPICE, CAP_INTERNAL_NET, CAP_GUI_SERIAL}
+        {
+            CAP_SANDBOX,
+            CAP_TAP,
+            CAP_HOSTONLY,
+            CAP_SPICE,
+            CAP_INTERNAL_NET,
+            CAP_GUI_SERIAL,
+            CAP_BRIDGE,
+        }
     )
 
     def supports(self, capability: str) -> bool:
@@ -130,7 +139,11 @@ class LinuxPlatform:
         return marker.encode() in cmdline
 
     def spawn_detached(
-        self, cmd: list[str], *, output: int | IO[bytes] | None = None
+        self,
+        cmd: list[str],
+        *,
+        output: int | IO[bytes] | None = None,
+        pass_fds: tuple[int, ...] = (),
     ) -> subprocess.Popen[bytes]:
         sink = subprocess.DEVNULL if output is None else output
         return subprocess.Popen(  # noqa: S603
@@ -139,6 +152,7 @@ class LinuxPlatform:
             stdout=sink,
             stderr=sink,
             start_new_session=True,
+            pass_fds=pass_fds,
         )
 
     # -- computador e QEMU -----------------------------------------------------

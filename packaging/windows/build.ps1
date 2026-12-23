@@ -49,6 +49,31 @@ $dist = Join-Path $work "dist"
 Remove-Item -Recurse -Force $dist, (Join-Path $work "work") -ErrorAction SilentlyContinue
 & $py -m PyInstaller --noconfirm --distpath $dist --workpath (Join-Path $work "work") packaging\windows\edenvirt.spec
 
+# Driver TAP oficial (GPLv2), usado pelo modo ponte: baixa e confere o SHA-256.
+$tapUrl = "https://github.com/OpenVPN/tap-windows6/releases/download/9.27.0/dist.win10.zip"
+$tapSha = "36e2609b7ceefedcb978ce5c48caf9e0e5af83423717c4e2e3c1d7ebca8f62a5"
+$tapZip = Join-Path $work "tap-windows6-9.27.0.zip"
+if (-not (Test-Path $tapZip)) { Invoke-WebRequest -UseBasicParsing $tapUrl -OutFile $tapZip }
+if ((Get-FileHash $tapZip -Algorithm SHA256).Hash.ToLower() -ne $tapSha) {
+    Remove-Item -Force $tapZip
+    throw "SHA-256 diferente no driver TAP baixado. Rode de novo."
+}
+$tapTemp = Join-Path $work "tap"
+Remove-Item -Recurse -Force $tapTemp -ErrorAction SilentlyContinue
+Expand-Archive -Path $tapZip -DestinationPath $tapTemp
+$tapDest = Join-Path $dist "edenvirt\tap"
+New-Item -ItemType Directory -Force $tapDest | Out-Null
+foreach ($name in "OemVista.inf", "tap0901.cat", "tap0901.sys", "devcon.exe") {
+    Copy-Item (Join-Path $tapTemp "dist.win10\amd64\$name") $tapDest
+}
+Copy-Item packaging\windows\tap\COPYING, packaging\windows\tap\COPYRIGHT.GPL, packaging\windows\tap\README.md $tapDest
+# Código-fonte do driver: anexe este arquivo à release (exigência da GPLv2).
+New-Item -ItemType Directory -Force dist | Out-Null
+$tapSource = Join-Path $root "dist\tap-windows6-9.27.0-source.tar.gz"
+if (-not (Test-Path $tapSource)) {
+    Invoke-WebRequest -UseBasicParsing "https://github.com/OpenVPN/tap-windows6/archive/refs/tags/9.27.0.tar.gz" -OutFile $tapSource
+}
+
 $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
 if (-not (Test-Path $iscc)) { throw "Inno Setup nao encontrado. Instale: winget install --id JRSoftware.InnoSetup -e" }

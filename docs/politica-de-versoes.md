@@ -22,7 +22,8 @@ O EdenVirt usa [SemVer](https://semver.org/lang/pt-BR/): `MAIOR.MENOR.CORREÇÃO
 - Textos de mensagens e a aparência da GUI.
 - Detalhes internos do código (módulos Python) e a linha de comando do QEMU, desde que o
   sandbox completo continue ativo.
-- O que está marcado como obsoleto: o modo de rede `bridge` só recusa e é removido na 2.0.0.
+- O que está marcado como obsoleto: a opção `--bridge` do modo ponte antigo só recusa e é removida na 2.0.0 (o modo
+  `bridge` novo, sem essa opção, é suportado).
 
 ## Segurança
 

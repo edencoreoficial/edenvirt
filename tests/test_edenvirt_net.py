@@ -256,3 +256,24 @@ def test_hostonly_list_and_delete_follow_the_conf(conf):
     assert "ht-lab-01" not in d.stdout
     unknown = net("hostonly", "delete", "outra", conf=conf)
     assert unknown.returncode != 0 and "não foi criada" in unknown.stderr
+
+
+@needs_user
+def test_bridged_add_dry_run_uses_the_vm_mac(conf):
+    r = net(
+        "bridged", "add", "--iface", "enp3s0", "--mac", "52:54:00:AA:BB:01", "--user", USER,
+        conf=conf,
+    )  # fmt: skip
+    assert r.returncode == 0, r.stderr
+    assert (
+        "ip link add link enp3s0 name ev525400aabb01 address 52:54:00:aa:bb:01 "
+        "type macvtap mode bridge"
+    ) in r.stdout
+    assert f"macvtap ev525400aabb01 {USER} enp3s0 52:54:00:aa:bb:01" in r.stdout
+
+
+@needs_user
+@pytest.mark.parametrize("mac", ["00:11:22:33:44:55", "52:54:00:zz:00:01", "52:54:00:00:00:01;id"])
+def test_bridged_refuses_foreign_or_broken_mac(conf, mac):
+    r = net("bridged", "add", "--iface", "eth0", "--mac", mac, "--user", USER, conf=conf)
+    assert r.returncode != 0 and "ip link add" not in r.stdout

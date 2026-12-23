@@ -62,7 +62,18 @@ def test_legacy_bridge_vm_refuses_to_start(env):
     from edenvirt.core.models import NetworkConfig
 
     vm = replace(env.vm, network=NetworkConfig(mode="bridge", bridge="br0"))
-    with pytest.raises(BackendError, match="bridge antigo.*--network tap"):
+    with pytest.raises(BackendError, match="modo bridge antigo.*Editar.*rede-ponte"):
+        build_command(vm, env.rt, env.settings)
+
+
+def test_bridge_uses_the_netdev_opened_by_the_daemon(env):
+    from edenvirt.core.models import NetworkConfig
+
+    vm = replace(env.vm, network=NetworkConfig(mode="bridge", mac="52:54:00:00:00:01"))
+    cmd = build_command(vm, env.rt, env.settings, bridge_netdev="tap,id=net0,fd=7")
+    assert value_after(cmd, "-netdev") == "tap,id=net0,fd=7"
+    assert "spawn=deny" in value_after(cmd, "-sandbox")
+    with pytest.raises(BackendError, match="ponte precisa ser aberta"):
         build_command(vm, env.rt, env.settings)
 
 

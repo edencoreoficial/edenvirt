@@ -110,6 +110,9 @@ stage_files() {
   grep -q '^ExecStart=/usr/sbin/edenvirt-net apply$' "${STAGE}/usr/lib/systemd/system/edenvirt-net.service" ||
     die "a unidade systemd não ficou com o caminho /usr/sbin"
 
+  # Política do polkit: a interface gráfica pede a senha de administrador para a ponte.
+  install -D -m 0644 "${ROOT}/packaging/br.com.edencore.edenvirt.policy" \
+    "${STAGE}/usr/share/polkit-1/actions/br.com.edencore.edenvirt.policy"
   install -D -m 0644 "${ROOT}/packaging/edenvirt.desktop" "${STAGE}/usr/share/applications/edenvirt.desktop"
   stage_icons
 
@@ -197,7 +200,7 @@ Architecture: all
 Maintainer: ${MAINTAINER}
 Installed-Size: ${size}
 Depends: python3 (>= 3.11), qemu-system-x86, qemu-system-modules-spice, qemu-utils, ovmf, socat, iproute2
-Recommends: python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtnetwork, python3-pyte, virt-viewer
+Recommends: python3-pyside6.qtcore, python3-pyside6.qtgui, python3-pyside6.qtwidgets, python3-pyside6.qtnetwork, python3-pyte, virt-viewer, pkexec, polkitd
 Homepage: ${HOMEPAGE}
 Description: gerenciador de máquinas virtuais sobre QEMU/KVM
  O EdenVirt cria e gerencia máquinas virtuais com QEMU/KVM, com interface
@@ -206,8 +209,9 @@ Description: gerenciador de máquinas virtuais sobre QEMU/KVM
  (host-only).
  .
  O QEMU de cada VM roda sem root e com o sandbox ativo. Só o edenvirt-net, que
- prepara bridges e taps, exige root, e você o roda à mão com sudo. Seu usuário
- precisa estar no grupo kvm.
+ prepara a rede (bridges, taps e o modo ponte), exige root: você o roda com sudo
+ ou a interface gráfica pede a senha de administrador. Seu usuário precisa estar
+ no grupo kvm.
 EOF
   chmod 0644 "${STAGE}/DEBIAN/control"
   (cd "${STAGE}" && find usr -type f -print0 | sort -z | xargs -0 md5sum >DEBIAN/md5sums)

@@ -1,5 +1,5 @@
 # PyInstaller: gera uma pasta com edenvirt.exe (CLI), edenvirtd.exe (daemon) e
-# edenvirt-gui.exe (janela). Rode pelo build.ps1, a partir da raiz do repositório.
+# edenvirt-gui.exe (janela), mais o edenvirt-bridge.exe (configurador da ponte). Rode pelo build.ps1, a partir da raiz do repositório.
 # O firmware UEFI entra em "firmware" dentro do pacote; ele fica FORA de src/edenvirt para
 # o pacote .deb do Linux não carregá-lo.
 from pathlib import Path
@@ -25,12 +25,21 @@ gui = Analysis(
     **common,
 )
 
-MERGE((cli, "edenvirt", "edenvirt"), (daemon, "edenvirtd", "edenvirtd"), (gui, "edenvirt-gui", "edenvirt-gui"))
+# Configurador da ponte: o único que roda como administrador (pede o UAC pelo manifesto).
+bridge = Analysis([str(here / "entry_bridge.py")], **common)
+
+MERGE(
+    (cli, "edenvirt", "edenvirt"),
+    (daemon, "edenvirtd", "edenvirtd"),
+    (gui, "edenvirt-gui", "edenvirt-gui"),
+    (bridge, "edenvirt-bridge", "edenvirt-bridge"),
+)
 
 exes = [
     EXE(PYZ(cli.pure), cli.scripts, [], exclude_binaries=True, name="edenvirt", console=True, icon=icon),
     EXE(PYZ(daemon.pure), daemon.scripts, [], exclude_binaries=True, name="edenvirtd", console=True, icon=icon),
     EXE(PYZ(gui.pure), gui.scripts, [], exclude_binaries=True, name="edenvirt-gui", console=False, icon=icon),
+    EXE(PYZ(bridge.pure), bridge.scripts, [], exclude_binaries=True, name="edenvirt-bridge", console=False, uac_admin=True, icon=icon),
 ]
 
 COLLECT(
@@ -38,6 +47,7 @@ COLLECT(
     cli.binaries, cli.datas,
     daemon.binaries, daemon.datas,
     gui.binaries, gui.datas,
+    bridge.binaries, bridge.datas,
     firmware,
     strip=False,
     upx=False,

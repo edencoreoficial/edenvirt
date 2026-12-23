@@ -5,9 +5,23 @@ from pathlib import Path
 ISS = (Path(__file__).resolve().parents[1] / "packaging" / "windows" / "installer.iss").read_text()
 
 
-def test_per_user_without_administrator():
+def test_default_install_is_per_user_without_administrator():
     assert "PrivilegesRequired=lowest" in ISS
-    assert "HKLM" not in ISS
+    assert "PrivilegesRequiredOverridesAllowed=dialog" in ISS
+    # tudo que escreve na máquina fica preso ao modo "todos os usuários"
+    for line in ISS.splitlines():
+        if line.startswith("Root: HKLM") or 'edenvirt-bridge.exe"; DestDir' in line:
+            assert "IsAdminInstallMode" in line
+
+
+def test_bridge_files_only_go_to_the_all_users_install():
+    assert 'Excludes: "\\edenvirt-bridge.exe,\\tap"' in ISS
+    assert ISS.count("Check: IsAdminInstallMode") >= 2
+
+
+def test_elevated_install_never_touches_an_old_per_user_install():
+    assert "IsAdminInstallMode and RegKeyExists(HKCU, UninstallKey)" in ISS
+    assert "unins000" not in ISS
 
 
 def test_path_is_added_cleanly_and_removed_on_uninstall():
@@ -22,7 +36,7 @@ def test_path_is_added_cleanly_and_removed_on_uninstall():
 def test_uninstall_keeps_user_data():
     # as VMs ficam em %LOCALAPPDATA%\\edenvirt e não podem entrar em nenhuma regra de remoção
     assert "[UninstallDelete]" not in ISS
-    assert "{localappdata}\\edenvirt" in ISS
+    assert "%LOCALAPPDATA%\\edenvirt" in ISS
 
 
 def test_daemon_is_stopped_on_upgrade_and_uninstall():

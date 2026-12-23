@@ -58,17 +58,21 @@ def _esc(path: Path) -> str:
     return str(path).replace(",", ",,")
 
 
-def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> list[str]:
+def build_command(
+    vm: VMConfig, rt: VMRuntime, settings: BackendSettings, *, bridge_netdev: str = ""
+) -> list[str]:
     windows = vm.os_type == "windows"
     plat = current()
     cpu = plat.cpu_model(settings.accel)
     if vm.cpu_compat and "-xsave" not in cpu.split(","):
         cpu += ",-xsave"  # o WHPX trava alguns Windows com XSAVE; o convidado perde AVX
-    if vm.network.mode == "bridge":
+    if vm.network.mode == "bridge" and vm.network.bridge:
         raise BackendError(
             "a VM usa o modo bridge antigo, que não funciona com o sandbox do QEMU; "
-            "recrie-a com '--network tap --tap NOME' (veja docs/rede-tap.md)"
+            "use Editar e escolha a ponte de novo (veja docs/rede-ponte.md)"
         )
+    if vm.network.mode == "bridge" and not bridge_netdev:
+        raise BackendError("erro interno: a ponte precisa ser aberta antes de montar o QEMU")
 
     if vm.network.mode == "hostonly":
         raise BackendError(
@@ -125,6 +129,8 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
     if vm.network.mode != "none":
         if vm.network.mode == "tap":
             netdev = f"tap,id=net0,ifname={vm.network.tap},script=no,downscript=no"
+        elif vm.network.mode == "bridge":
+            netdev = bridge_netdev
         else:
             netdev = "user,id=net0"
         cmd += ["-netdev", netdev, "-device", f"{nic},netdev=net0,mac={vm.network.mac}"]

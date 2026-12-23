@@ -1,4 +1,4 @@
-#!/usr/bin/env bash
+#!/bin/bash -p
 # edenvirt-net: prepara redes de laboratório (bridge isolada e taps) para o edenvirt.
 #
 # Segurança por Design
@@ -28,8 +28,15 @@
 #   edenvirt-net hostonly create NOME [--user USUARIO] [--ip CIDR] [--taps N]
 #   edenvirt-net hostonly delete NOME
 #   edenvirt-net hostonly list
+#   edenvirt-net bridged add --iface PLACA --mac MAC [--user USUARIO]
+#   edenvirt-net bridged remove --mac MAC
+#   edenvirt-net bridged list
 #   edenvirt-net apply            recria o que está no net.conf (usado no boot)
 #   Opções globais: --dry-run (só mostra os comandos), -h/--help.
+#
+# Modo ponte: `bridged add` cria uma interface macvtap com o MAC da VM sobre uma placa
+# cabeada e entrega o /dev/tapN ao usuário. Não altera o IP nem a configuração da placa.
+# A VM fica visível na LAN. O computador não conversa com a VM por essa interface.
 #
 # Redes host-only: `hostonly create NOME` cria a bridge `ho-NOME` (isolada, sem placa física,
 # sem NAT e sem ip_forward), dá um IP ao computador nela e deixa uma reserva de taps
@@ -41,6 +48,8 @@
 
 set -euo pipefail
 umask 022
+# Rodando como root (sudo ou pkexec), nada vem do PATH de quem chamou.
+((EUID != 0)) || export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 
 readonly PROG="edenvirt-net"
 readonly DEFAULT_CONF="/etc/edenvirt/net.conf"
@@ -53,6 +62,7 @@ readonly MIN_UID=1000
 readonly HOSTONLY_RE='^[a-z0-9][a-z0-9-]{0,7}$'
 readonly DEFAULT_HOSTONLY_TAPS=8
 readonly MAX_HOSTONLY_TAPS=16
+readonly VM_MAC_RE='^52:54:00(:[0-9a-f]{2}){3}$'
 
 DRY_RUN=0
 CONF="${DEFAULT_CONF}"
@@ -73,6 +83,9 @@ Uso:
   ${PROG} hostonly create NOME [--user USUARIO] [--ip CIDR] [--taps N]
   ${PROG} hostonly delete NOME
   ${PROG} hostonly list
+  ${PROG} bridged add --iface PLACA --mac MAC [--user USUARIO]
+  ${PROG} bridged remove --mac MAC
+  ${PROG} bridged list
   ${PROG} apply
 Opções globais: --dry-run (só mostra os comandos), -h/--help
 
@@ -132,8 +145,8 @@ iface_exists() {
 }
 
 # ---- net.conf ---------------------------------------------------------------
-# Linhas:  bridge NOME CIDR|-      tap NOME USUARIO BRIDGE
-declare -a BRIDGES=() TAPS=()
+# Linhas:  bridge NOME CIDR|-      tap NOME USUARIO BRIDGE      macvtap NOME USUARIO PLACA MAC
+declare -a BRIDGES=() TAPS=() MACVTAPS=()
 
 check_conf_file() {
   [[ -e "${CONF}" ]] || return 0
@@ -149,13 +162,15 @@ check_conf_file() {
 load_conf() {
   BRIDGES=()
   TAPS=()
+  MACVTAPS=()
   [[ -e "${CONF}" ]] || return 0
   check_conf_file
-  local kind a b c extra line_no=0
-  while read -r kind a b c extra || [[ -n "${kind:-}" ]]; do
+  local kind a b c d extra line_no=0
+  while read -r kind a b c d extra || [[ -n "${kind:-}" ]]; do
     line_no=$((line_no + 1))
     [[ -z "${kind:-}" || "${kind}" == \#* ]] && continue
     [[ -z "${extra:-}" ]] || die "${CONF}:${line_no}: campos demais"
+    [[ "${kind}" == "macvtap" || -z "${d:-}" ]] || die "${CONF}:${line_no}: campos demais"
     case "${kind}" in
       bridge)
         valid_iface "${a:-}" || die "${CONF}:${line_no}: nome de bridge inválido"
@@ -170,6 +185,13 @@ load_conf() {
         [[ "${b:-}" =~ ${USER_RE} ]] || die "${CONF}:${line_no}: usuário inválido"
         valid_iface "${c:-}" || die "${CONF}:${line_no}: nome de bridge inválido"
         TAPS+=("${a} ${b} ${c}")
+        ;;
+      macvtap)
+        [[ "${d:-}" =~ ${VM_MAC_RE} ]] || die "${CONF}:${line_no}: MAC inválido"
+        [[ "${a:-}" == "ev${d//:/}" ]] || die "${CONF}:${line_no}: nome não corresponde ao MAC"
+        [[ "${b:-}" =~ ${USER_RE} ]] || die "${CONF}:${line_no}: usuário inválido"
+        valid_iface "${c:-}" || die "${CONF}:${line_no}: nome de placa inválido"
+        MACVTAPS+=("${a} ${b} ${c} ${d}")
         ;;
       *) die "${CONF}:${line_no}: tipo de linha desconhecido" ;;
     esac
@@ -201,6 +223,7 @@ print_conf() {
   printf '# Gerado pelo edenvirt-net. Não edite à mão.\n'
   for entry in "${BRIDGES[@]}"; do printf 'bridge %s\n' "${entry}"; done
   for entry in "${TAPS[@]}"; do printf 'tap %s\n' "${entry}"; done
+  for entry in "${MACVTAPS[@]}"; do printf 'macvtap %s\n' "${entry}"; done
 }
 
 has_bridge() {
@@ -273,6 +296,17 @@ apply_all() {
     check_user "${user}"
     ensure_tap "${name}" "${user}" "${bridge}"
   done
+  local card mac
+  for entry in "${MACVTAPS[@]}"; do
+    read -r name user card mac <<<"${entry}"
+    check_user "${user}"
+    # Uma placa ausente (adaptador USB retirado) não pode impedir as outras redes no boot.
+    if ((!DRY_RUN)) && ! iface_exists "${card}"; then
+      log "AVISO: a placa '${card}' não existe; a ponte '${name}' não foi recriada"
+      continue
+    fi
+    ensure_macvtap "${name}" "${user}" "${card}" "${mac}"
+  done
 }
 
 refuse_foreign() {
@@ -288,16 +322,19 @@ refuse_foreign() {
 # ---- comandos -------------------------------------------------------------
 default_user() {
   local candidate="${SUDO_USER:-}"
+  if [[ -z "${candidate}" && "${PKEXEC_UID:-}" =~ ^[0-9]{1,10}$ ]]; then
+    candidate="$(id -nu -- "${PKEXEC_UID}" 2>/dev/null || true)"
+  fi
   [[ -n "${candidate}" ]] || die "não sei para qual usuário criar o tap: use --user USUARIO"
   printf '%s\n' "${candidate}"
 }
 
 parse_opts() {
   # Preenche OPT_USER, OPT_BRIDGE, OPT_TAP e OPT_IP.
-  OPT_USER="" OPT_BRIDGE="" OPT_TAP="" OPT_IP="" OPT_TAPS=""
+  OPT_USER="" OPT_BRIDGE="" OPT_TAP="" OPT_IP="" OPT_TAPS="" OPT_IFACE="" OPT_MAC=""
   while (($#)); do
     case "$1" in
-      --user | --bridge | --tap | --ip | --taps)
+      --user | --bridge | --tap | --ip | --taps | --iface | --mac)
         (($# >= 2)) || die "a opção $1 precisa de um valor"
         [[ -n "$2" ]] || die "a opção $1 não aceita valor vazio"
         case "$1" in
@@ -306,6 +343,8 @@ parse_opts() {
           --tap) OPT_TAP="$2" ;;
           --ip) OPT_IP="$2" ;;
           --taps) OPT_TAPS="$2" ;;
+          --iface) OPT_IFACE="$2" ;;
+          --mac) OPT_MAC="$2" ;;
         esac
         shift 2
         ;;
@@ -533,6 +572,111 @@ cmd_hostonly() {
   esac
 }
 
+# ---- modo ponte (macvtap) -------------------------------------------------
+check_card() {
+  # Só placa física cabeada: nada de interface virtual, Wi-Fi ou nome inventado.
+  local card="$1" base
+  valid_iface "${card}" || die "nome de placa inválido: '${card}'"
+  ((DRY_RUN)) && return 0
+  base="/sys/class/net/${card}"
+  [[ -e "${base}/device" ]] || die "'${card}' não é uma placa de rede física deste computador"
+  [[ "$(cat "${base}/type" 2>/dev/null)" == "1" ]] || die "'${card}' não é uma placa Ethernet"
+  [[ ! -e "${base}/wireless" && ! -e "${base}/phy80211" ]] ||
+    die "'${card}' é Wi-Fi: o modo ponte só funciona em rede cabeada"
+}
+
+ensure_macvtap() {
+  local name="$1" user="$2" card="$3" mac="$4" index device i
+  if ! iface_exists "${name}"; then
+    run ip link add link "${card}" name "${name}" address "${mac}" type macvtap mode bridge
+  fi
+  run ip link set dev "${name}" up
+  if ((DRY_RUN)); then
+    printf '+ chown %s /dev/tapN (%s)\n' "${user}" "${name}"
+    return 0
+  fi
+  index="$(cat "/sys/class/net/${name}/ifindex")"
+  device="/dev/tap${index}"
+  for ((i = 0; i < 50; i++)); do
+    [[ -c "${device}" ]] && break
+    sleep 0.1
+  done
+  [[ -c "${device}" ]] || die "o dispositivo ${device} não apareceu"
+  if command -v udevadm >/dev/null 2>&1; then
+    udevadm settle --timeout=5 || log "AVISO: o udev demorou; confira a permissão de ${device}"
+  fi
+  chown -- "${user}" "${device}"
+  chmod 600 -- "${device}"
+}
+
+bridged_entry() {
+  local entry
+  for entry in "${MACVTAPS[@]}"; do
+    [[ "${entry%% *}" == "$1" ]] && printf '%s\n' "${entry}" && return 0
+  done
+  return 1
+}
+
+drop_macvtap() {
+  local entry keep=()
+  for entry in "${MACVTAPS[@]}"; do
+    [[ "${entry%% *}" == "$1" ]] || keep+=("${entry}")
+  done
+  MACVTAPS=("${keep[@]}")
+}
+
+cmd_bridged() {
+  local action="${1:-}" name entry old_user
+  shift || true
+  case "${action}" in
+    add | remove) ;;
+    list)
+      load_conf
+      for entry in "${MACVTAPS[@]}"; do
+        local n u c m
+        read -r n u c m <<<"${entry}"
+        printf 'ponte %-14s usuário %-12s placa %-12s MAC %s\n' "${n}" "${u}" "${c}" "${m}"
+      done
+      ((${#MACVTAPS[@]})) || log "nenhuma ponte configurada"
+      return 0
+      ;;
+    *) die "use: ${PROG} bridged add|remove|list" ;;
+  esac
+  parse_opts "$@"
+  local mac="${OPT_MAC,,}" card="${OPT_IFACE}" user="${OPT_USER}"
+  [[ "${mac}" =~ ${VM_MAC_RE} ]] || die "informe o MAC da VM com --mac 52:54:00:xx:xx:xx"
+  name="ev${mac//:/}"
+  if [[ "${action}" == "remove" ]]; then
+    require_root
+    load_conf
+    bridged_entry "${name}" >/dev/null || die "não há ponte configurada para o MAC ${mac}"
+    iface_exists "${name}" && run ip link delete dev "${name}"
+    drop_macvtap "${name}"
+    save_conf
+    log "ponte do MAC ${mac} removida."
+    return 0
+  fi
+  [[ -n "${card}" ]] || die "informe a placa com --iface NOME"
+  [[ -n "${user}" ]] || user="$(default_user)"
+  check_user "${user}"
+  check_card "${card}"
+  require_root
+  load_conf
+  if entry="$(bridged_entry "${name}")"; then
+    read -r _ old_user _ <<<"${entry}"
+    [[ "${old_user}" == "${user}" ]] || die "esse MAC já está em ponte para outro usuário"
+    iface_exists "${name}" && run ip link delete dev "${name}" # troca de placa
+    drop_macvtap "${name}"
+  elif iface_exists "${name}"; then
+    die "a interface '${name}' já existe e não foi criada pelo ${PROG}"
+  fi
+  MACVTAPS+=("${name} ${user} ${card} ${mac}")
+  ensure_macvtap "${name}" "${user}" "${card}" "${mac}"
+  save_conf
+  enable_unit
+  log "ponte pronta na placa '${card}' para o MAC ${mac}."
+}
+
 cmd_apply() {
   require_root
   load_conf
@@ -587,6 +731,7 @@ main() {
     list) cmd_list ;;
     remove) cmd_remove "${args[@]:1}" ;;
     hostonly) cmd_hostonly "${args[@]:1}" ;;
+    bridged) cmd_bridged "${args[@]:1}" ;;
     apply) cmd_apply ;;
     *) die "comando desconhecido: ${cmd}. Use --help" ;;
   esac

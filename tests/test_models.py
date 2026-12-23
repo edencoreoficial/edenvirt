@@ -26,9 +26,15 @@ def test_roundtrip_dict():
     assert vm.network.to_dict()["tap"] == "tap-lab"
 
 
-def test_create_refuses_obsolete_bridge_mode():
-    with pytest.raises(ValidationError, match="modo tap|--network tap"):
+def test_create_refuses_old_bridge_interface_option():
+    with pytest.raises(ValidationError, match="--network bridge"):
         make(network_mode="bridge", bridge="br0")
+
+
+def test_create_accepts_new_bridge_mode():
+    net = make(network_mode="bridge").network
+    assert net.mode == "bridge" and net.bridge == "" and net.mac.startswith("52:54:00:")
+    assert "bridge" not in net.to_dict()
 
 
 def test_legacy_bridge_config_still_loads():
@@ -56,9 +62,7 @@ def test_mac_is_stable_across_roundtrip():
     assert VMConfig.from_dict(vm.to_dict()).network.mac == vm.network.mac
 
 
-def test_legacy_bridge_requires_interface():
-    with pytest.raises(ValidationError):
-        NetworkConfig(mode="bridge")
+def test_bridge_interface_only_exists_in_bridge_mode():
     with pytest.raises(ValidationError):
         NetworkConfig(mode="nat", bridge="br0")
 

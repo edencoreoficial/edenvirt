@@ -29,8 +29,8 @@ from .validation import (
 )
 
 BRIDGE_OBSOLETE = (
-    "o modo bridge com helper não funciona com o sandbox do QEMU; use "
-    "'--network tap --tap NOME' (veja docs/rede-tap.md)"
+    "a opção de interface do modo bridge antigo não existe mais; use só "
+    "'--network bridge' e escolha a placa ao configurar a ponte (veja docs/rede-ponte.md)"
 )
 
 _TOP_KEYS = {
@@ -63,11 +63,11 @@ class NetworkConfig:
         tap = ""
         hostonly = ""
         if mode == "bridge":
-            if not self.bridge:
-                raise ValidationError("network.bridge é obrigatório no modo bridge")
+            # Sem `bridge`: modo ponte atual. Com `bridge`: configuração antiga (helper
+            # do QEMU), que é lida mas não inicia mais.
             if self.tap or self.hostonly:
                 raise ValidationError("network.tap só pode ser usado no modo tap")
-            bridge = validate_iface(self.bridge)
+            bridge = validate_iface(self.bridge) if self.bridge else ""
         elif mode == "tap":
             if not self.tap:
                 raise ValidationError("network.tap é obrigatório no modo tap")
@@ -210,7 +210,7 @@ class VMConfig:
     ) -> VMConfig:
         """Cria uma VM nova com o disco no diretório de dados padrão."""
         validate_name(name)
-        if network_mode == "bridge" or bridge:
+        if bridge:
             raise ValidationError(BRIDGE_OBSOLETE)
         disk = DiskConfig(path=Path(data_root) / "vms" / name / "disk.qcow2", size_gb=disk_size_gb)
         return cls(

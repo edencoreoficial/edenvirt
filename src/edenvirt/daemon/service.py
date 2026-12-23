@@ -25,11 +25,11 @@ from pathlib import Path
 from typing import Any
 
 from .. import __version__
-from ..backend import disk, netswitch, nettap, runtime, vmarchive
+from ..backend import bridged, disk, netswitch, nettap, runtime, vmarchive
 from ..backend.layout import NET_DIR, VMRuntime
 from ..backend.qemu import BackendSettings, find_ovmf
 from ..core.errors import BackendError, EdenVirtError, StoreError, ValidationError
-from ..core.models import BRIDGE_OBSOLETE, InternalConfig, NetworkConfig, VMConfig
+from ..core.models import InternalConfig, NetworkConfig, VMConfig
 from ..core.netstore import NetStore
 from ..core.store import VMStore
 from ..core.validation import (
@@ -40,7 +40,7 @@ from ..core.validation import (
     validate_path,
     validate_snapshot_name,
 )
-from ..platforms import current
+from ..platforms import CAP_BRIDGE, current
 from .protocol import PROTOCOL_VERSION
 
 log = logging.getLogger("edenvirt.service")
@@ -139,6 +139,7 @@ class VMService:
             "vm.list": self._list,
             "net.list": self._net_list,
             "net.hostonly": self._net_hostonly,
+            "net.bridge": self._net_bridge,
             "network.list": self._network_list,
             "network.create": self._network_create,
             "network.delete": self._network_delete,
@@ -237,6 +238,25 @@ class VMService:
         _only(params, set())
         return nettap.list_hostonly(current().user_id())
 
+    def _net_bridge(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Placas onde dá para criar a ponte e, com `name`, a situação da ponte da VM."""
+        _only(params, {"name"})
+        plat = current()
+        result: dict[str, Any] = {"supported": plat.supports(CAP_BRIDGE), "cards": [], "vm": None}
+        if not result["supported"]:
+            return result
+        result["cards"] = bridged.list_cards()
+        result["card_ids"] = bridged.card_ids()
+        if "name" in params:
+            vm = self._store.load(validate_name(params["name"]))
+            info = bridged.status(vm.network.mac, plat.user_id())
+            result["vm"] = {"name": vm.name, "mac": vm.network.mac, "mode": vm.network.mode, **info}
+        return result
+
+    def _require_bridge_support(self) -> None:
+        if not current().supports(CAP_BRIDGE):
+            raise BackendError("o modo ponte ainda não está disponível neste sistema")
+
     def _require_network(self, name: str) -> None:
         if not self._nets.exists(name):
             raise StoreError(
@@ -327,6 +347,8 @@ class VMService:
                 raise ValidationError(f"ISO não encontrada: {iso}")
         uefi = validate_bool(params.get("uefi", True), "uefi")
         cpu_compat = validate_bool(params.get("cpu_compat", False), "cpu_compat")
+        if params.get("network_mode") == "bridge":
+            self._require_bridge_support()
         if params.get("network_mode") == "hostonly":
             nettap.check_hostonly(
                 validate_hostonly(params.get("hostonly", "")), current().user_id()
@@ -437,8 +459,6 @@ class VMService:
             mode = "hostonly"
         else:
             mode = old.network.mode
-        if mode == "bridge":
-            raise ValidationError(BRIDGE_OBSOLETE)
         tap = params.get("tap", old.network.tap if mode == "tap" else "")
         hostonly = params.get("hostonly", old.network.hostonly if mode == "hostonly" else "")
         if tap and mode != "tap":
@@ -452,6 +472,8 @@ class VMService:
                 "informe a rede com --hostonly NOME (veja as suas com 'edenvirt net --hostonly')"
             )
         new = NetworkConfig(mode=mode, mac=old.network.mac, tap=tap, hostonly=hostonly)
+        if new.mode == "bridge" and old.network.mode != "bridge":
+            self._require_bridge_support()
         if (new.mode, new.tap) != (old.network.mode, old.network.tap) and new.mode == "tap":
             nettap.check_tap(new.tap, current().user_id())
         if new.mode == "hostonly" and (new.mode, new.hostonly) != (
@@ -585,6 +607,11 @@ class VMService:
                 vm, rt.vars_path, target, self._settings, overwrite=overwrite
             )
         warnings = []
+        if vm.network.mode == "bridge":
+            warnings.append(
+                "A ponte é deste computador: o arquivo leva a VM com NAT. "
+                "No destino, escolha a ponte em Editar."
+            )
         if result.snapshots_dropped:
             warnings.append(
                 f"{result.snapshots_dropped} snapshot(s) não vão no arquivo: "

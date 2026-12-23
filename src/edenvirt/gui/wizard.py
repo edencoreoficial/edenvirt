@@ -42,7 +42,7 @@ from ..core.validation import (
     MIN_MEMORY_MB,
     validate_name,
 )
-from .dialogs import NETWORK_LABELS
+from .dialogs import NETWORK_LABELS, network_keys
 from .logic import (
     DEFAULT_PROFILE,
     PROFILE_BY_KEY,
@@ -211,7 +211,7 @@ class _NetworkPage(QWizardPage):
         self.setSubTitle("NAT dá internet à VM sem configurar nada e sem root. Serve à maioria.")
         self.advanced = QCheckBox("Opções avançadas (rede, firmware e CPU)")
         self.network = QComboBox()
-        for key in NETWORK_LABELS:
+        for key in network_keys():
             self.network.addItem(NETWORK_LABELS[key], key)
         self.tap = QComboBox()
         self.tap.setEditable(True)

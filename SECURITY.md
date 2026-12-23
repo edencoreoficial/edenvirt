@@ -18,7 +18,9 @@ observou. Não inclua credenciais, chaves ou dados reais de clientes.
 
 Um gerenciador de VMs é superfície de ataque crítica. São de interesse especial:
 injeção de argumentos no QEMU, travessia de diretório, permissões de sockets e
-arquivos, e qualquer caminho que exija privilégio além do acesso a `/dev/kvm`.
+arquivos, e qualquer caminho que exija privilégio além do acesso a `/dev/kvm`. Também os dois
+programas que rodam elevados para configurar rede: `edenvirt-net` (Linux) e
+`edenvirt-bridge.exe` (Windows).
 
 ## Versões suportadas
 

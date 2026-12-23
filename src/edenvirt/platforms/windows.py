@@ -32,7 +32,8 @@ from types import SimpleNamespace
 from typing import IO, Any
 
 from ..core.errors import BackendError, EdenVirtError
-from .base import Channel, InstanceLockedError
+from . import windows_bridge
+from .base import CAP_BRIDGE, Channel, InstanceLockedError
 from .channel import SocketChannel, esc
 
 APP_NAME = "edenvirt"
@@ -209,7 +210,12 @@ def _unix_socket(path: str, timeout: float) -> socket.socket:
 
 class WindowsPlatform:
     name = "windows"
-    capabilities: frozenset[str] = frozenset()  # sem sandbox, tap, host-only, SPICE e rede interna
+
+    @property
+    def capabilities(self) -> frozenset[str]:
+        # Sem sandbox, tap, host-only, SPICE e rede interna. A ponte só existe quando o
+        # EdenVirt foi instalado para todos os usuários (o configurador está em Program Files).
+        return frozenset({CAP_BRIDGE}) if windows_bridge.configurator() else frozenset()
 
     def supports(self, capability: str) -> bool:
         return capability in self.capabilities
@@ -325,8 +331,14 @@ class WindowsPlatform:
         return marker.lower() in _process_command_line(pid).lower()
 
     def spawn_detached(
-        self, cmd: list[str], *, output: int | IO[bytes] | None = None
+        self,
+        cmd: list[str],
+        *,
+        output: int | IO[bytes] | None = None,
+        pass_fds: tuple[int, ...] = (),
     ) -> subprocess.Popen[bytes]:
+        if pass_fds:
+            raise BackendError("descritores herdados não existem no Windows")
         sink = subprocess.DEVNULL if output is None else output
         return subprocess.Popen(  # noqa: S603
             cmd,

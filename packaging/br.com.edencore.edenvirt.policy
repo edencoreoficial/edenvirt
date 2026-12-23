@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!--
+  Segurança por Design
+  - Privilégios: autoriza só /usr/sbin/edenvirt-net, e sempre com a senha de um administrador
+    (sem "lembrar" a autorização). A interface gráfica continua rodando como usuário comum.
+  - Arquivos sensíveis: nenhum. O script valida placa, MAC e usuário antes de qualquer comando.
+  - Mitigação: não há regra que libere o comando sem senha.
+-->
+<policyconfig>
+  <vendor>EdenCore</vendor>
+  <vendor_url>https://github.com/edencoreoficial/edenvirt</vendor_url>
+  <action id="br.com.edencore.edenvirt.net">
+    <description>Configurar a rede do EdenVirt</description>
+    <message>Digite a senha de administrador para configurar a rede do EdenVirt</message>
+    <icon_name>edenvirt</icon_name>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/sbin/edenvirt-net</annotate>
+  </action>
+</policyconfig>

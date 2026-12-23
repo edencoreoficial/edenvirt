@@ -1,0 +1,207 @@
+"""Ponte no Windows com o sistema simulado: nada aqui toca em rede ou registro."""
+
+from pathlib import Path
+
+import pytest
+
+from edenvirt.backend import bridged
+from edenvirt.core.errors import BackendError, ValidationError
+from edenvirt.gui import logic
+from edenvirt.platforms import windows_bridge as wb
+from edenvirt.platforms import windows_bridge_admin as admin
+
+CARD = "{92145683-D1AD-4887-BA44-9B2A6A29B8F1}"
+BRIDGE = "{5F2845CB-7ADA-44F5-AF2C-2BD9D2B94AB1}"
+
+
+def guid(n: int) -> str:
+    return f"{{00000000-0000-0000-0000-{n:012d}}}"
+
+
+def card(name="Ethernet", media=14, chars=0x84, gid=CARD, component="pci\\ven_10ec"):
+    return wb.NetDevice(gid, name, component, 6, media, chars, "PCI\\X")
+
+
+def tap(name, n):
+    return wb.NetDevice(guid(n), name, "root\\tap0901", 53, 0, 0x81, f"ROOT\\NET\\000{n}")
+
+
+class FakeSystem:
+    """netsh, devcon e pnputil de mentira, mantendo o estado que eles mudariam."""
+
+    def __init__(self, devices, bridges=(), bridge_supported=True):
+        self.devices = list(devices)
+        self.bridges = list(bridges)
+        self.bridge_supported = bridge_supported
+        self.commands: list[list[str]] = []
+        self.config = wb.BridgeConfig()
+        self.counter = 10
+
+    def run(self, command):
+        cmd = [str(c) for c in command]
+        self.commands.append(cmd)
+        program = cmd[0].rsplit("/", 1)[-1]
+        if program == "devcon.exe":
+            self.counter += 1
+            self.devices.append(tap(f"Ethernet {self.counter}", self.counter))
+        elif program == "pnputil.exe":
+            self.devices = [d for d in self.devices if d.instance_id != cmd[2]]
+        elif cmd[1:4] == ["interface", "set", "interface"] and cmd[5].startswith("newname="):
+            old, new = cmd[4].removeprefix("name="), cmd[5].removeprefix("newname=")
+            self.devices = [
+                wb.NetDevice(d.guid, new, d.component_id, d.if_type, d.media,
+                             d.characteristics, d.instance_id) if d.name == old else d
+                for d in self.devices
+            ]  # fmt: skip
+        elif cmd[1] == "bridge":
+            if not self.bridge_supported:
+                return 1, "comando não encontrado"
+            if cmd[2] == "create":
+                self.bridges = [BRIDGE]
+            elif cmd[2] == "destroy":
+                self.bridges = []
+            elif cmd[2] == "list":
+                return 0, "\n".join(f"{b} Network Bridge" for b in self.bridges)
+        return 0, ""
+
+    def configurator(self, tmp_path):
+        obj = admin.Configurator(
+            tmp_path,
+            Path("/sys32"),
+            run=self.run,
+            devices=lambda: list(self.devices),
+            load=lambda: self.config,
+            save=lambda c: setattr(self, "config", c),
+            clear=lambda: setattr(self, "config", wb.BridgeConfig()),
+            pause=lambda _s: None,
+        )
+        obj.verify_driver = lambda: None
+        return obj
+
+    def taps(self):
+        return sorted(d.name for d in self.devices if d.is_tap)
+
+
+def test_only_wired_physical_cards():
+    devices = [card(), card("Wi-Fi", media=9), card("VMnet8", chars=0x81), tap("EdenVirtTap", 1)]
+    assert [d.name for d in wb.wired_cards(devices)] == ["Ethernet"]
+
+
+def test_vpn_adapters_are_never_ours():
+    vpn = tap("OpenVPN Connect", 7)
+    assert [d.name for d in wb.own_adapters([vpn, tap("EdenVirtTap", 1)])] == ["EdenVirtTap"]
+
+
+def test_setup_creates_adapters_and_bridge(tmp_path):
+    system = FakeSystem([card(), tap("OpenVPN Connect", 1)])
+    system.configurator(tmp_path).setup(CARD, 2)
+    assert system.taps() == ["EdenVirtTap", "EdenVirtTap2", "OpenVPN Connect"]
+    assert system.config.created_bridge == BRIDGE and system.config.enabled
+    assert set(system.config.bridged) == set(system.config.adapters)
+    netsh = [c for c in system.commands if c[1:3] == ["bridge", "create"]]
+    assert netsh == [["/sys32/netsh.exe", "bridge", "create", CARD, system.config.adapters[0]]]
+
+
+def test_remove_only_touches_what_we_created(tmp_path):
+    system = FakeSystem([card(), tap("OpenVPN Connect", 1)])
+    configurator = system.configurator(tmp_path)
+    configurator.setup(CARD, 1)
+    configurator.remove()
+    assert system.taps() == ["OpenVPN Connect"] and system.bridges == []
+    assert system.config == wb.BridgeConfig()
+
+
+def test_existing_bridge_is_reused_and_kept(tmp_path):
+    system = FakeSystem([card()], bridges=[guid(99)])
+    configurator = system.configurator(tmp_path)
+    configurator.setup(CARD, 1)
+    assert system.config.created_bridge == ""
+    configurator.remove()
+    assert system.bridges == [guid(99)]
+
+
+def test_windows_without_netsh_bridge_asks_for_the_manual_step(tmp_path):
+    system = FakeSystem([card()], bridge_supported=False)
+    with pytest.raises(admin.ConfigureError) as error:
+        system.configurator(tmp_path).setup(CARD, 1)
+    assert error.value.code == wb.BRIDGE_BY_HAND
+    assert system.taps() == ["EdenVirtTap"] and system.config.enabled
+
+
+@pytest.mark.parametrize("bad", [tap("EdenVirtTap", 1).guid, guid(50)])
+def test_setup_refuses_a_card_that_is_not_wired(tmp_path, bad):
+    system = FakeSystem([card(), tap("EdenVirtTap", 1)])
+    with pytest.raises(admin.ConfigureError) as error:
+        system.configurator(tmp_path).setup(bad, 1)
+    assert error.value.code == admin.NO_CARD and system.commands == []
+
+
+def test_tampered_driver_is_refused(tmp_path):
+    for name in admin.DRIVER_FILES:
+        (tmp_path / name).write_bytes(b"trocado")
+    real = admin.Configurator(tmp_path, Path("/sys32"), run=lambda _c: (0, ""))
+    with pytest.raises(admin.ConfigureError) as error:
+        real.verify_driver()
+    assert error.value.code == admin.BAD_DRIVER
+
+
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        [],
+        ["status"],
+        ["on", "extra"],
+        ["setup", "--card", "Ethernet", "--adapters", "1"],
+        ["setup", "--card", CARD, "--adapters", "9"],
+        ["setup", "--card", CARD + " & calc", "--adapters", "1"],
+    ],
+)
+def test_configurator_accepts_only_the_exact_format(arguments):
+    with pytest.raises(admin.ConfigureError):
+        admin.parse(arguments)
+    assert admin.main(arguments) == admin.BAD_ARGS
+
+
+def test_gui_arguments_match_what_the_configurator_accepts():
+    for verb in ("setup", "on", "off", "remove"):
+        assert admin.parse(logic.windows_bridge_arguments(verb, CARD, 2))[0] == verb
+    with pytest.raises(ValidationError):
+        logic.windows_bridge_arguments("setup", "x", 1)
+
+
+@pytest.fixture
+def windows(monkeypatch):
+    devices = [card(), tap("EdenVirtTap", 1), tap("EdenVirtTap2", 2)]
+    config = wb.BridgeConfig(adapters=(guid(1), guid(2)), card=CARD, enabled=True)
+    monkeypatch.setattr(bridged, "_on_windows", lambda: True)
+    monkeypatch.setattr(wb, "net_devices", lambda: devices)
+    monkeypatch.setattr(wb, "read_config", lambda: config)
+
+
+def test_each_running_vm_gets_a_free_adapter(windows):
+    first = bridged.open_bridge("52:54:00:00:00:01", -1)
+    assert first.netdev == "tap,id=net0,ifname=EdenVirtTap" and first.fds == ()
+    second = bridged.open_bridge("52:54:00:00:00:02", -1, busy=frozenset({first.adapter}))
+    assert second.adapter == "EdenVirtTap2"
+    with pytest.raises(BackendError, match="em uso"):
+        bridged.open_bridge(
+            "52:54:00:00:00:03", -1, busy=frozenset({"EdenVirtTap", "EdenVirtTap2"})
+        )
+
+
+def test_windows_status_is_per_computer(windows):
+    info = bridged.status("52:54:00:00:00:01", -1)
+    assert info["ready"] and info["card"] == "Ethernet" and info["per_vm"] is False
+    assert info["adapters"] == 2
+
+
+def test_changing_the_card_rebuilds_our_bridge(tmp_path):
+    other = guid(42)
+    system = FakeSystem([card(), card("Ethernet 2", gid=other)])
+    configurator = system.configurator(tmp_path)
+    configurator.setup(CARD, 1)
+    system.commands.clear()
+    configurator.setup(other, 1)
+    verbs = [c[1:4] for c in system.commands if c[1] == "bridge"]
+    assert ["bridge", "destroy", BRIDGE] in verbs
+    assert ["bridge", "create", other] in verbs and system.config.card == other

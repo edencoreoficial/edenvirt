@@ -138,6 +138,20 @@ def cmd_show(client: Client, args: argparse.Namespace) -> int:
     return 0
 
 
+def _print_bridge_hint(client: Client, name: str) -> None:
+    """Depois de escolher a ponte, mostra o comando que falta (se faltar)."""
+    info = client.call("net.bridge", {"name": name})
+    vm = info.get("vm")
+    if not vm or vm["ready"]:
+        return
+    if not vm.get("per_vm", True):
+        print("Falta ativar a ponte: abra o EdenVirt, selecione a VM e clique em 'Ponte'.")
+        return
+    cards = ", ".join(info["cards"]) or "nenhuma placa cabeada encontrada"
+    print(f"Falta ativar a ponte (placas: {cards}):")
+    print(f"  sudo edenvirt-net bridged add --iface PLACA --mac {vm['mac']}")
+
+
 def cmd_create(client: Client, args: argparse.Namespace) -> int:
     params: dict[str, Any] = {
         "name": args.name,
@@ -168,6 +182,8 @@ def cmd_create(client: Client, args: argparse.Namespace) -> int:
         f"disco de {info['disk']['size_gb']} GB)."
     )
     print(f"Para ligar: edenvirt start {info['name']}")
+    if params["network_mode"] == "bridge":
+        _print_bridge_hint(client, args.name)
     return 0
 
 
@@ -259,6 +275,8 @@ def cmd_edit(client: Client, args: argparse.Namespace) -> int:
             print(f"  {label}: {_edit_value(field, before)} -> {_edit_value(field, after)}")
     for warning in result["warnings"]:
         print(f"Aviso: {warning}")
+    if args.network == "bridge":
+        _print_bridge_hint(client, args.name)
     return 0
 
 
@@ -333,6 +351,7 @@ def cmd_delete(client: Client, args: argparse.Namespace) -> int:
         if typed.strip() != args.name:
             print("Cancelado.")
             return 1
+    bridge = client.call("net.bridge", {"name": args.name}).get("vm") or {}
     result = client.call("vm.delete", {"name": args.name, "delete_disk": args.disk})
     if result["disk_deleted"]:
         note = " O disco também foi apagado."
@@ -341,6 +360,9 @@ def cmd_delete(client: Client, args: argparse.Namespace) -> int:
     else:
         note = " O disco foi mantido (use --disk para apagá-lo)."
     print(f"VM '{args.name}' apagada.{note}")
+    if bridge.get("card") and bridge.get("per_vm", True):
+        print("A ponte desta VM continua configurada. Para remover:")
+        print(f"  sudo edenvirt-net bridged remove --mac {bridge['mac']}")
     return 0
 
 
@@ -510,8 +532,8 @@ def build_parser() -> argparse.ArgumentParser:
         choices=NETWORK_MODES,
         default="nat",
         help=(
-            "modo de rede: nat (padrão), tap, hostonly (rede só com o computador) ou none "
-            "(só rede interna); bridge é obsoleto"
+            "modo de rede: nat (padrão), tap, hostonly (rede só com o computador), bridge "
+            "(VM na rede local) ou none (só rede interna)"
         ),
     )
     p.add_argument(
@@ -551,7 +573,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--network",
         choices=NETWORK_MODES,
-        help="novo modo de rede: nat, tap, hostonly ou none (só rede interna; bridge é obsoleto)",
+        help="novo modo de rede: nat, tap, hostonly, bridge (VM na rede local) ou none",
     )
     p.add_argument("--tap", metavar="NOME", help="tap do seu usuário (já implica --network tap)")
     p.add_argument(

@@ -336,7 +336,15 @@ def test_create_with_tap_and_obsolete_bridge(edenvirt):
     code, _, err = edenvirt(
         "create", "vm-br", "--network", "bridge", "--bridge", "br0", "--disk", "5"
     )
-    assert code == 1 and "--network tap" in err
+    assert code == 1 and "--network bridge" in err
+
+
+def test_create_and_edit_with_bridge_show_the_missing_command(edenvirt):
+    code, out, _ = edenvirt("create", "vm-br", "--network", "bridge", "--disk", "5")
+    assert code == 0 and "sudo edenvirt-net bridged add --iface PLACA --mac 52:54:00:" in out
+    create_vm_with_disk(edenvirt.svc)
+    code, out, _ = edenvirt("edit", "vm1", "--network", "bridge")
+    assert code == 0 and "sudo edenvirt-net bridged add" in out
 
 
 # -- edenvirt edit -----------------------------------------------------------
@@ -373,10 +381,8 @@ def test_edit_iso_mount_and_eject(edenvirt, tmp_path):
         cli.main(["edit", "vm1", "--iso", str(iso), "--no-iso"])
 
 
-def test_edit_refuses_bridge_and_undo(edenvirt):
+def test_edit_undo(edenvirt):
     create_vm_with_disk(edenvirt.svc)
-    code, _, err = edenvirt("edit", "vm1", "--network", "bridge")
-    assert code == 1 and "tap" in err
     edenvirt("edit", "vm1", "--memory", "2048")
     code, out, _ = edenvirt("edit", "vm1", "--undo")
     assert code == 0 and "restaurada para a configuração anterior" in out

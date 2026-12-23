@@ -66,7 +66,6 @@ def test_validate_new_vm_trims_name_and_keeps_bios():
         ("network_mode", {"network_mode": "host"}),
         ("tap", {"network_mode": "tap", "tap": ""}),
         ("tap", {"network_mode": "tap", "tap": "t 0; rm"}),
-        ("network_mode", {"network_mode": "bridge"}),
     ],
 )
 def test_validate_new_vm_errors(field, over):
@@ -247,10 +246,16 @@ def test_validate_edit_vm_network():
     on_tap = current_vm(network={"mode": "tap", "tap": "tap-lab", "mac": "m"})
     assert logic.validate_edit_vm(on_tap, **same(network_mode="tap", tap="tap-lab")) == ({}, {})
     assert logic.validate_edit_vm(on_tap, **same(network_mode="nat"))[0] == {"network_mode": "nat"}
-    _, errors = logic.validate_edit_vm(current_vm(), **same(network_mode="bridge"))
-    assert "substituído" in errors["network_mode"]
+    assert logic.validate_edit_vm(current_vm(), **same(network_mode="bridge")) == (
+        {"network_mode": "bridge"},
+        {},
+    )
     legacy = current_vm(network={"mode": "bridge", "bridge": "br0", "mac": "m"})
-    assert logic.validate_edit_vm(legacy, **same(network_mode="bridge")) == ({}, {})
+    assert logic.validate_edit_vm(legacy, **same(network_mode="bridge"))[0] == {
+        "network_mode": "bridge"
+    }
+    bridged = current_vm(network={"mode": "bridge", "mac": "m"})
+    assert logic.validate_edit_vm(bridged, **same(network_mode="bridge")) == ({}, {})
 
 
 def test_validate_new_vm_hostonly():

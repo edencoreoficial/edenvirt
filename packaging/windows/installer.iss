@@ -1,5 +1,8 @@
-; Inno Setup: instalador por usuário (não pede administrador, de propósito: o EdenVirt
-; recusa rodar como administrador). Compile pelo build.ps1.
+; Inno Setup. Compile pelo build.ps1.
+; Duas opções na instalação:
+;  - só para mim (padrão): sem administrador, sem o modo ponte;
+;  - para todos os usuários: em Program Files, pede administrador e inclui o configurador da
+;    ponte e o driver TAP. O EdenVirt em si continua rodando sem administrador.
 #define AppName "EdenVirt"
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -11,9 +14,10 @@ AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=EdenCore
 AppPublisherURL=https://github.com/edencoreoficial/edenvirt
-DefaultDirName={localappdata}\Programs\EdenVirt
+DefaultDirName={autopf}\EdenVirt
 DefaultGroupName=EdenVirt
 PrivilegesRequired=lowest
+PrivilegesRequiredOverridesAllowed=dialog
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 OutputDir=..\..\dist
@@ -32,27 +36,46 @@ ChangesEnvironment=yes
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Files]
-Source: "..\..\build\windows\dist\edenvirt\*"; DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\..\build\windows\dist\edenvirt\*"; DestDir: "{app}"; Excludes: "\edenvirt-bridge.exe,\tap"; Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "..\..\build\windows\dist\edenvirt\edenvirt-bridge.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsAdminInstallMode
+Source: "..\..\build\windows\dist\edenvirt\tap\*"; DestDir: "{app}\tap"; Flags: ignoreversion; Check: IsAdminInstallMode
 
 [Icons]
 Name: "{group}\EdenVirt"; Filename: "{app}\edenvirt-gui.exe"
 Name: "{group}\Desinstalar EdenVirt"; Filename: "{uninstallexe}"
 
 [Tasks]
-Name: "addpath"; Description: "Adicionar o comando edenvirt ao PATH do usuário"
+Name: "addpath"; Description: "Adicionar o comando edenvirt ao PATH"
 
 [Registry]
-Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithApp|}"; Tasks: addpath; Check: NeedsPath(ExpandConstant('{app}'))
+Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithApp|}"; Tasks: addpath; Check: (not IsAdminInstallMode) and NeedsPath(ExpandConstant('{app}'))
+Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithApp|}"; Tasks: addpath; Check: IsAdminInstallMode and NeedsPath(ExpandConstant('{app}'))
 
 [Code]
-{ Segurança por Design: só a chave HKCU\Environment do próprio usuário é tocada, e só a
-  entrada que este instalador adicionou. Nada de administrador, nada na parte da máquina do registro. }
+{ Segurança por Design: no PATH só mexe na entrada que este instalador adicionou. No modo
+  "só para mim" nada exige administrador. No modo "para todos" os arquivos ficam em Program
+  Files, onde um usuário comum não os troca, e uma instalação antiga na pasta do usuário nunca
+  é executada com privilégio: o instalador pede que ela seja desinstalada antes. }
+
+const
+  UninstallKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{6B0F4C1E-3E5B-4C0D-9A52-7B3E1D8A4F10}_is1';
+  MachineEnv = 'SYSTEM\CurrentControlSet\Control\Session Manager\Environment';
+
+function EnvRoot(): Integer;
+begin
+  if IsAdminInstallMode then Result := HKLM else Result := HKCU;
+end;
+
+function EnvKey(): string;
+begin
+  if IsAdminInstallMode then Result := MachineEnv else Result := 'Environment';
+end;
 
 function NeedsPath(Param: string): Boolean;
 var
   Current: string;
 begin
-  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Current) then
+  if not RegQueryStringValue(EnvRoot(), EnvKey(), 'Path', Current) then
   begin
     Result := True;
     exit;
@@ -60,12 +83,36 @@ begin
   Result := Pos(';' + Lowercase(Param) + ';', ';' + Lowercase(Current) + ';') = 0;
 end;
 
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if IsAdminInstallMode and RegKeyExists(HKCU, UninstallKey) then
+  begin
+    MsgBox('Já existe um EdenVirt instalado só para o seu usuário.' + #13#10 + #13#10 +
+           'Desinstale-o em Configurações > Aplicativos e rode este instalador de novo. ' +
+           'Suas VMs e discos são mantidos.', mbError, MB_OK);
+    Result := False;
+  end;
+  if (not IsAdminInstallMode) and RegKeyExists(HKLM, UninstallKey) then
+  begin
+    MsgBox('O EdenVirt já está instalado para todos os usuários. Para atualizar, rode o ' +
+           'instalador e escolha "para todos os usuários".', mbError, MB_OK);
+    Result := False;
+  end;
+end;
+
+{ Para todos os usuários a pasta é sempre Program Files. }
+function ShouldSkipPage(PageID: Integer): Boolean;
+begin
+  Result := IsAdminInstallMode and (PageID = wpSelectDir);
+end;
+
 { Valor novo do PATH: o antigo sem ';' sobrando no fim, mais a pasta do programa. }
 function PathWithApp(Param: string): string;
 var
   Current: string;
 begin
-  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Current) then
+  if not RegQueryStringValue(EnvRoot(), EnvKey(), 'Path', Current) then
     Current := '';
   while (Length(Current) > 0) and (Current[Length(Current)] = ';') do
     Delete(Current, Length(Current), 1);
@@ -75,13 +122,13 @@ begin
     Result := Current + ';' + ExpandConstant('{app}');
 end;
 
-{ Tira a pasta do programa do PATH do usuário e aproveita para descartar segmentos vazios. }
+{ Tira a pasta do programa do PATH e aproveita para descartar segmentos vazios. }
 procedure RemoveFromPath(Dir: string);
 var
   Current, Rest, Item, NewPath: string;
   P: Integer;
 begin
-  if not RegQueryStringValue(HKCU, 'Environment', 'Path', Current) then
+  if not RegQueryStringValue(EnvRoot(), EnvKey(), 'Path', Current) then
     exit;
   Rest := Current;
   NewPath := '';
@@ -106,12 +153,12 @@ begin
     end;
   end;
   if NewPath <> Current then
-    RegWriteExpandStringValue(HKCU, 'Environment', 'Path', NewPath);
+    RegWriteExpandStringValue(EnvRoot(), EnvKey(), 'Path', NewPath);
 end;
 
 { O daemon e a GUI podem estar abertos numa atualização ou desinstalação. O daemon não tem
   janela, então o Gerenciador de Reinicialização do Windows não consegue fechá-lo. Encerra os
-  dois, só os do próprio usuário (sem administrador). As VMs continuam: o QEMU é independente. }
+  dois (no modo "para todos", os de todos os usuários). As VMs continuam: o QEMU é independente. }
 procedure StopEdenVirt();
 var
   ResultCode: Integer;
@@ -129,17 +176,35 @@ begin
   Result := True;
 end;
 
+{ Na desinstalação para todos, desfaz a ponte (adaptadores EdenVirtTap e a ponte criada). }
+procedure RemoveBridge();
+var
+  ResultCode: Integer;
+begin
+  if not RegKeyExists(HKLM, 'SOFTWARE\EdenCore\EdenVirt\Bridge') then
+    exit;
+  if (not Exec(ExpandConstant('{app}\edenvirt-bridge.exe'), 'remove', '', SW_HIDE,
+               ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
+    if not UninstallSilent then
+      MsgBox('Não consegui remover a ponte por completo. Confira em Conexões de Rede os ' +
+             'adaptadores EdenVirtTap e a Ponte de Rede.', mbInformation, MB_OK);
+end;
+
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep = usUninstall then
+  begin
     StopEdenVirt();
+    if IsAdminInstallMode then
+      RemoveBridge();
+  end;
   if CurUninstallStep = usPostUninstall then
   begin
     RemoveFromPath(RemoveBackslash(ExpandConstant('{app}')));
     if not UninstallSilent then
       MsgBox('O EdenVirt foi removido.' + #13#10 + #13#10 +
              'Suas VMs e discos foram mantidos em:' + #13#10 +
-             ExpandConstant('{localappdata}\edenvirt') + #13#10 + #13#10 +
+             '%LOCALAPPDATA%\edenvirt' + #13#10 + #13#10 +
              'Apague essa pasta só se não precisar mais deles.', mbInformation, MB_OK);
   end;
 end;

@@ -16,6 +16,7 @@ import pytest
 from edenvirt import platforms
 from edenvirt.core.errors import EdenVirtError
 from edenvirt.platforms import (
+    CAP_BRIDGE,
     CAP_GUI_SERIAL,
     CAP_HOSTONLY,
     CAP_INTERNAL_NET,
@@ -25,7 +26,15 @@ from edenvirt.platforms import (
     InstanceLockedError,
 )
 
-ALL_CAPS = {CAP_SANDBOX, CAP_TAP, CAP_HOSTONLY, CAP_SPICE, CAP_INTERNAL_NET, CAP_GUI_SERIAL}
+ALL_CAPS = {
+    CAP_BRIDGE,
+    CAP_SANDBOX,
+    CAP_TAP,
+    CAP_HOSTONLY,
+    CAP_SPICE,
+    CAP_INTERNAL_NET,
+    CAP_GUI_SERIAL,
+}
 
 
 @pytest.fixture

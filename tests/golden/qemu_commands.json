@@ -1,6 +1,6 @@
 {
  "erro|bridge": {
-  "erro": "network.bridge \u00e9 obrigat\u00f3rio no modo bridge"
+  "erro": "erro interno: a ponte precisa ser aberta antes de montar o QEMU"
  },
  "erro|hostonly": {
   "erro": "erro interno: a rede host-only deve virar um tap antes de montar o QEMU"

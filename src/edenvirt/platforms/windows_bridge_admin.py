@@ -1,0 +1,341 @@
+"""Configurador da ponte no Windows (edenvirt-bridge.exe): a única parte que roda elevada.
+
+Segurança por Design
+- Privilégios: administrador, só durante a configuração; depois o programa termina.
+  Verbos fechados: setup, on, off, remove. A placa é escolhida por GUID e conferida no
+  sistema; a quantidade de adaptadores vai de 1 a 4.
+- Arquivos sensíveis: não lê configuração, variável de ambiente nem arquivo do usuário.
+  Lê os arquivos do driver na própria pasta (em `Program Files`) e grava só em
+  HKLM\\SOFTWARE\\EdenCore\\EdenVirt\\Bridge e no log de eventos do Windows.
+- Mitigação: programas do Windows chamados por caminho absoluto, em lista e sem shell;
+  SHA-256 dos arquivos do driver conferido antes de instalar; só mexe nos adaptadores
+  EdenVirtTap; desfaz os adaptadores novos se a instalação falhar; só apaga a ponte de
+  rede se foi o EdenVirt que a criou.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import subprocess
+import sys
+import time
+from collections.abc import Callable, Sequence
+from dataclasses import replace
+from pathlib import Path
+
+from .windows_bridge import (
+    ADAPTER_NAMES,
+    BRIDGE_BY_HAND,
+    CONFIG_KEY,
+    GUID_RE,
+    MAX_ADAPTERS,
+    BridgeConfig,
+    NetDevice,
+    net_devices,
+    own_adapters,
+    read_config,
+    wired_cards,
+)
+
+OK, BAD_ARGS, NOT_ADMIN, NO_CARD, BAD_DRIVER, INSTALL_FAILED, FAILED = 0, 2, 3, 4, 5, 6, 8
+
+# tap-windows6 9.27.0 oficial (amd64), de github.com/OpenVPN/tap-windows6/releases
+DRIVER_FILES = {
+    "OemVista.inf": "1327ab3a8c50691f04bea8e2ca356c5b604092a719e219464f8cc4b42e192de9",
+    "tap0901.cat": "ee062e5ef2743ceab10c64830e4cefe52e35cc1ece85947ac4e61ddd1c0b05f7",
+    "tap0901.sys": "581dcaace05d5c1ac9512457ff50565aca5d904d2c209bd3fc369ca4d4a0d2b1",
+    "devcon.exe": "bee3a63db18565ab77ad5714594b658c1d47c7e475009b25d430df9ed634ea46",
+}
+
+Runner = Callable[[Sequence[str]], "tuple[int, str]"]
+
+
+class ConfigureError(Exception):
+    def __init__(self, code: int, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def _run(command: Sequence[str]) -> tuple[int, str]:
+    done = subprocess.run(  # noqa: S603
+        list(command), capture_output=True, timeout=90, check=False, creationflags=0x08000000
+    )
+    return done.returncode, (done.stdout + done.stderr).decode("utf-8", errors="replace")
+
+
+def _system32() -> Path:
+    import ctypes
+
+    buffer = ctypes.create_unicode_buffer(260)
+    kernel32 = ctypes.WinDLL("kernel32")  # type: ignore[attr-defined,unused-ignore]
+    if not kernel32.GetSystemDirectoryW(buffer, 260):
+        raise ConfigureError(FAILED, "pasta do sistema não encontrada")
+    return Path(buffer.value)
+
+
+def _is_admin() -> bool:
+    import ctypes
+
+    return bool(ctypes.windll.shell32.IsUserAnAdmin())  # type: ignore[attr-defined,unused-ignore]
+
+
+def write_config(config: BridgeConfig) -> None:
+    import winreg
+
+    access = winreg.KEY_WRITE | winreg.KEY_WOW64_64KEY  # type: ignore[attr-defined,unused-ignore]
+    with winreg.CreateKeyEx(  # type: ignore[attr-defined,unused-ignore]
+        winreg.HKEY_LOCAL_MACHINE,  # type: ignore[attr-defined,unused-ignore]
+        CONFIG_KEY,
+        0,
+        access,
+    ) as key:
+        values: tuple[tuple[str, int, object], ...] = (
+            ("Adapters", winreg.REG_MULTI_SZ, list(config.adapters)),  # type: ignore[attr-defined,unused-ignore]
+            ("Card", winreg.REG_SZ, config.card),  # type: ignore[attr-defined,unused-ignore]
+            ("CreatedBridge", winreg.REG_SZ, config.created_bridge),  # type: ignore[attr-defined,unused-ignore]
+            ("Enabled", winreg.REG_DWORD, int(config.enabled)),  # type: ignore[attr-defined,unused-ignore]
+            ("Bridged", winreg.REG_MULTI_SZ, list(config.bridged)),  # type: ignore[attr-defined,unused-ignore]
+        )
+        for name, kind, value in values:
+            winreg.SetValueEx(key, name, 0, kind, value)  # type: ignore[attr-defined,unused-ignore]
+
+
+def delete_config() -> None:
+    import winreg
+
+    try:
+        winreg.DeleteKeyEx(  # type: ignore[attr-defined,unused-ignore]
+            winreg.HKEY_LOCAL_MACHINE,  # type: ignore[attr-defined,unused-ignore]
+            CONFIG_KEY,
+            winreg.KEY_WOW64_64KEY,  # type: ignore[attr-defined,unused-ignore]
+            0,
+        )
+    except FileNotFoundError:
+        pass
+
+
+class Configurator:
+    def __init__(
+        self,
+        driver_dir: Path,
+        system32: Path,
+        *,
+        run: Runner = _run,
+        devices: Callable[[], list[NetDevice]] = net_devices,
+        load: Callable[[], BridgeConfig] = read_config,
+        save: Callable[[BridgeConfig], None] = write_config,
+        clear: Callable[[], None] = delete_config,
+        pause: Callable[[float], None] = time.sleep,
+    ) -> None:
+        self.driver_dir = driver_dir
+        self.netsh = str(system32 / "netsh.exe")
+        self.pnputil = str(system32 / "pnputil.exe")
+        self.run, self.devices, self.pause = run, devices, pause
+        self.load, self.save, self.clear = load, save, clear
+
+    # -- passos ---------------------------------------------------------------
+    def verify_driver(self) -> None:
+        for name, expected in DRIVER_FILES.items():
+            try:
+                digest = hashlib.sha256((self.driver_dir / name).read_bytes()).hexdigest()
+            except OSError as exc:
+                raise ConfigureError(BAD_DRIVER, f"falta o arquivo {name}") from exc
+            if digest != expected:
+                raise ConfigureError(BAD_DRIVER, f"SHA-256 diferente em {name}")
+
+    def _tap_guids(self) -> set[str]:
+        return {d.guid for d in self.devices() if d.is_tap}
+
+    def _set_admin(self, name: str, state: str) -> None:
+        code, out = self.run(
+            [self.netsh, "interface", "set", "interface", f"name={name}", f"admin={state}"]
+        )
+        if code != 0:
+            raise ConfigureError(FAILED, f"netsh não alterou '{name}': {out.strip()}")
+
+    def _remove_device(self, device: NetDevice) -> None:
+        code, out = self.run([self.pnputil, "/remove-device", device.instance_id])
+        if code not in (0, 3010):
+            raise ConfigureError(FAILED, f"pnputil não removeu '{device.name}': {out.strip()}")
+
+    def _create_adapter(self, name: str) -> NetDevice:
+        before = self._tap_guids()
+        code, out = self.run(
+            [
+                str(self.driver_dir / "devcon.exe"),
+                "install",
+                str(self.driver_dir / "OemVista.inf"),
+                "tap0901",
+            ]
+        )
+        if code not in (0, 1):  # 1 = pede reinicialização
+            raise ConfigureError(INSTALL_FAILED, f"devcon falhou: {out.strip()}")
+        for _ in range(30):
+            new = [d for d in self.devices() if d.is_tap and d.guid not in before]
+            if new:
+                break
+            self.pause(0.5)
+        else:
+            raise ConfigureError(INSTALL_FAILED, "o adaptador novo não apareceu")
+        device = new[0]
+        code, out = self.run(
+            [self.netsh, "interface", "set", "interface", f"name={device.name}", f"newname={name}"]
+        )
+        if code != 0:
+            self._remove_device(device)
+            raise ConfigureError(INSTALL_FAILED, f"não foi possível renomear: {out.strip()}")
+        return replace(device, name=name)
+
+    def _bridge_ids(self) -> list[str]:
+        code, out = self.run([self.netsh, "bridge", "list"])
+        if code != 0:
+            raise ConfigureError(BRIDGE_BY_HAND, "netsh bridge indisponível neste Windows")
+        return GUID_RE.findall(out)
+
+    def _join_bridge(self, config: BridgeConfig) -> BridgeConfig:
+        pending = [g for g in config.adapters if g not in config.bridged]
+        existing = self._bridge_ids()
+        if not existing:
+            first = config.adapters[0]
+            code, out = self.run([self.netsh, "bridge", "create", config.card, first])
+            created = self._bridge_ids() if code == 0 else []
+            if not created:
+                raise ConfigureError(BRIDGE_BY_HAND, f"netsh bridge create falhou: {out.strip()}")
+            config = replace(config, created_bridge=created[0], bridged=(first,))
+            self.save(config)
+            existing, pending = created, [g for g in config.adapters if g != first]
+        elif existing[0] != config.created_bridge:
+            # Ponte que já existia: garante a placa nela (se já estiver, o netsh só recusa).
+            self.run([self.netsh, "bridge", "add", config.card, "to", existing[0]])
+        for guid in pending:
+            code, out = self.run([self.netsh, "bridge", "add", guid, "to", existing[0]])
+            if code != 0:
+                raise ConfigureError(BRIDGE_BY_HAND, f"netsh bridge add falhou: {out.strip()}")
+            config = replace(config, bridged=(*config.bridged, guid))
+            self.save(config)
+        return config
+
+    # -- verbos ---------------------------------------------------------------
+    def setup(self, card: str, count: int) -> None:
+        if not GUID_RE.fullmatch(card) or not 1 <= count <= MAX_ADAPTERS:
+            raise ConfigureError(BAD_ARGS, "placa ou quantidade inválida")
+        devices = self.devices()
+        if card.lower() not in {d.guid.lower() for d in wired_cards(devices)}:
+            raise ConfigureError(NO_CARD, "placa não encontrada")
+        self.verify_driver()
+        adapters = {d.name: d for d in own_adapters(devices)}
+        created: list[NetDevice] = []
+        try:
+            for name in ADAPTER_NAMES[:count]:
+                if name not in adapters:
+                    adapters[name] = self._create_adapter(name)
+                    created.append(adapters[name])
+        except ConfigureError:
+            for device in created:
+                self._remove_device(device)
+            raise
+        for name in ADAPTER_NAMES[count:]:
+            if name in adapters:
+                self._remove_device(adapters.pop(name))
+        chosen = [adapters[name] for name in ADAPTER_NAMES[:count]]
+        for device in chosen:
+            self._set_admin(device.name, "enabled")
+        old = self.load()
+        guids = tuple(d.guid for d in chosen)
+        created_bridge, members = old.created_bridge, old.bridged
+        if created_bridge and old.card.lower() != card.lower():
+            # Troca de placa numa ponte nossa: desfaz e monta de novo com a placa escolhida.
+            self.run([self.netsh, "bridge", "destroy", created_bridge])
+            created_bridge, members = "", ()
+        config = BridgeConfig(
+            adapters=guids,
+            card=card,
+            created_bridge=created_bridge,
+            enabled=True,
+            bridged=tuple(g for g in members if g in guids),
+        )
+        self.save(config)
+        self._join_bridge(config)
+
+    def switch(self, enabled: bool) -> None:
+        mine = own_adapters(self.devices())
+        if not mine:
+            raise ConfigureError(FAILED, "a ponte ainda não foi configurada")
+        for device in mine:
+            self._set_admin(device.name, "enabled" if enabled else "disabled")
+        self.save(replace(self.load(), enabled=enabled))
+
+    def remove(self) -> None:
+        config = self.load()
+        left_over = ""
+        if config.created_bridge:
+            code, out = self.run([self.netsh, "bridge", "destroy", config.created_bridge])
+            if code != 0:
+                left_over = f"apague a ponte de rede em Conexões de Rede: {out.strip()}"
+        for device in own_adapters(self.devices()):
+            self._remove_device(device)
+        self.clear()
+        if left_over:
+            raise ConfigureError(FAILED, left_over)
+
+
+def parse(arguments: Sequence[str]) -> tuple[str, str, int]:
+    """(verbo, placa, quantidade). Qualquer coisa fora do formato exato é recusada."""
+    args = list(arguments)
+    if len(args) == 1 and args[0] in ("on", "off", "remove"):
+        return args[0], "", 0
+    if (
+        len(args) == 5
+        and args[0] == "setup"
+        and args[1] == "--card"
+        and args[3] == "--adapters"
+        and GUID_RE.fullmatch(args[2])
+        and args[4] in ("1", "2", "3", "4")
+    ):
+        return "setup", args[2], int(args[4])
+    raise ConfigureError(BAD_ARGS, "use: setup --card {GUID} --adapters 1..4 | on | off | remove")
+
+
+def _event(message: str, *, error: bool) -> None:
+    try:
+        import ctypes
+
+        advapi = ctypes.WinDLL("advapi32")  # type: ignore[attr-defined,unused-ignore]
+        advapi.RegisterEventSourceW.restype = ctypes.c_void_p
+        advapi.ReportEventW.argtypes = [
+            ctypes.c_void_p, ctypes.c_uint16, ctypes.c_uint16, ctypes.c_uint32, ctypes.c_void_p,
+            ctypes.c_uint16, ctypes.c_uint32, ctypes.POINTER(ctypes.c_wchar_p), ctypes.c_void_p,
+        ]  # fmt: skip
+        advapi.DeregisterEventSource.argtypes = [ctypes.c_void_p]
+        source = advapi.RegisterEventSourceW(None, "EdenVirt")
+        if not source:
+            return
+        texts = (ctypes.c_wchar_p * 1)(message[:2000])
+        advapi.ReportEventW(source, 1 if error else 4, 0, 1, None, 1, 0, texts, None)
+        advapi.DeregisterEventSource(source)
+    except (OSError, AttributeError):
+        pass
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    arguments = list(sys.argv[1:] if argv is None else argv)
+    try:
+        verb, card, count = parse(arguments)
+        if not _is_admin():
+            return NOT_ADMIN
+        driver_dir = Path(sys.executable).resolve().parent / "tap"
+        configurator = Configurator(driver_dir, _system32())
+        if verb == "setup":
+            configurator.setup(card, count)
+        elif verb == "remove":
+            configurator.remove()
+        else:
+            configurator.switch(verb == "on")
+    except ConfigureError as exc:
+        _event(f"ponte: {exc}", error=True)
+        return exc.code
+    except (OSError, subprocess.SubprocessError) as exc:
+        _event(f"ponte: falha inesperada: {exc}", error=True)
+        return FAILED
+    _event(f"ponte: '{verb}' concluído", error=False)
+    return OK

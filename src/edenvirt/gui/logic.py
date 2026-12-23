@@ -15,6 +15,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import subprocess
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -31,11 +32,12 @@ from ..core.validation import (
     validate_disk_gb,
     validate_hostonly,
     validate_iface,
+    validate_mac,
     validate_memory_mb,
     validate_name,
     validate_snapshot_name,
 )
-from ..platforms import CAP_GUI_SERIAL, current
+from ..platforms import CAP_GUI_SERIAL, current, windows_bridge
 
 STATE_LABELS = {
     "stopped": "parada",
@@ -215,9 +217,7 @@ def validate_new_vm(
     params["network_mode"] = check(
         "network_mode", validate_choice, network_mode, "rede", NETWORK_MODES
     )
-    if network_mode == "bridge":
-        errors["network_mode"] = "o modo bridge foi substituído pelo modo tap"
-    elif network_mode == "tap":
+    if network_mode == "tap":
         tap = tap.strip()
         if not tap:
             errors["tap"] = "escolha um tap (crie com 'sudo edenvirt-net setup')"
@@ -297,8 +297,8 @@ def validate_edit_vm(
 
     old_net = current["network"]
     if network_mode == "bridge":
-        if old_net["mode"] != "bridge":
-            errors["network_mode"] = "o modo bridge foi substituído pelo modo tap"
+        if old_net["mode"] != "bridge" or old_net.get("bridge"):  # ou VM do modo antigo
+            changes["network_mode"] = "bridge"
     elif network_mode == "tap":
         tap = tap.strip()
         if not tap:
@@ -339,6 +339,81 @@ def validate_edit_vm(
     if network_mode == "none" and not internal:
         errors["internal"] = "sem rede principal, escolha uma rede interna"
     return changes, errors
+
+
+_HELPERS = ("/usr/sbin/edenvirt-net", "/usr/local/sbin/edenvirt-net")
+
+
+def bridge_command(mac: str, card: str = "", *, helpers: tuple[str, ...] = _HELPERS) -> list[str]:
+    """Comando que pede a senha de administrador e ativa (com `card`) ou remove a ponte."""
+    helper = next((path for path in helpers if os.path.isfile(path)), "")
+    if not helper:
+        raise ValidationError("edenvirt-net não encontrado; instale o pacote .deb do EdenVirt")
+    mac = validate_mac(mac)
+    if card:
+        tail = ["add", "--iface", validate_iface(card), "--mac", mac]
+    else:
+        tail = ["remove", "--mac", mac]
+    return ["pkexec", helper, "bridged", *tail]
+
+
+def run_bridge_command(command: list[str]) -> str:
+    """Executa o comando da ponte. Devolve a mensagem de erro, ou "" se deu certo."""
+    try:
+        done = subprocess.run(  # noqa: S603
+            command, capture_output=True, text=True, timeout=180, check=False
+        )
+    except FileNotFoundError:
+        return "pkexec não encontrado; instale o pacote 'pkexec' ou use o terminal com sudo"
+    except subprocess.TimeoutExpired:
+        return "o pedido de autorização não foi respondido a tempo"
+    if done.returncode == 0:
+        return ""
+    if done.returncode in (126, 127):
+        return "a autorização foi cancelada ou recusada"
+    lines = done.stderr.strip().splitlines()
+    return lines[-1] if lines else f"o configurador falhou (código {done.returncode})"
+
+
+WINDOWS_BRIDGE_DONE = {
+    "setup": "Ponte configurada.",
+    "on": "Ponte ligada.",
+    "off": "Ponte desligada.",
+    "remove": "Ponte removida.",
+}
+
+
+def windows_bridge_arguments(verb: str, card_id: str = "", adapters: int = 1) -> list[str]:
+    """Argumentos do configurador elevado; só o formato exato que ele aceita."""
+    if verb in ("on", "off", "remove"):
+        return [verb]
+    if verb != "setup" or not windows_bridge.GUID_RE.fullmatch(card_id):
+        raise ValidationError("escolha uma placa de rede cabeada")
+    if not 1 <= adapters <= windows_bridge.MAX_ADAPTERS:
+        raise ValidationError(f"escolha de 1 a {windows_bridge.MAX_ADAPTERS} adaptadores")
+    return ["setup", "--card", card_id, "--adapters", str(adapters)]
+
+
+def run_windows_bridge(arguments: list[str]) -> tuple[str, bool]:
+    """Roda o configurador pelo UAC. Devolve (erro ou "", precisa montar a ponte à mão)."""
+    program = windows_bridge.configurator()
+    if program is None:
+        return "o configurador da ponte não está instalado", False
+    try:
+        code = windows_bridge.run_elevated(program, arguments)
+    except (EdenVirtError, OSError) as exc:
+        return str(exc), False
+    message = windows_bridge.RESULTS.get(code, windows_bridge.RESULTS[8])
+    return message, code == windows_bridge.BRIDGE_BY_HAND
+
+
+def open_network_connections() -> None:
+    """Abre "Conexões de Rede" do Windows, para montar a ponte à mão."""
+    system = Path(os.environ.get("SYSTEMROOT", r"C:\Windows")) / "System32"
+    try:
+        subprocess.Popen([str(system / "control.exe"), "ncpa.cpl"])  # noqa: S603
+    except OSError:
+        pass
 
 
 def disk_grow_question(name: str, old_gb: int, new_gb: int) -> str:
