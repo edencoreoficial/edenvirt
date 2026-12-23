@@ -45,6 +45,11 @@ def _restore_host():
 
 
 # -- lógica sem Qt ----------------------------------------------------------------
+def test_wizard_uses_classic_style_so_text_follows_the_palette(qapp):
+    # No Windows o estilo Aero deixava a página branca e o texto (claro, no tema escuro) sumia.
+    assert make(qapp).wizardStyle() == QWizard.WizardStyle.ClassicStyle
+
+
 def test_profiles_cover_os_types_and_are_valid():
     from edenvirt.core.validation import OS_TYPES
 

@@ -374,6 +374,10 @@ class NewVMWizard(QWizard):
         self._existing = frozenset(existing_names)
         self.setWindowTitle("Nova VM")
         self.setMinimumWidth(520)
+        # Estilo clássico em todos os sistemas: o padrão do Windows (Aero) pinta a página de branco
+        # fixo e, com o tema escuro do sistema, o texto claro some sobre o fundo claro. O clássico
+        # segue a paleta da aplicação e é o que o Linux já usa.
+        self.setWizardStyle(QWizard.WizardStyle.ClassicStyle)
         self.setOption(QWizard.WizardOption.NoBackButtonOnStartPage)
         self.profile_page = _ProfilePage()
         self.name_page = _NamePage(self)

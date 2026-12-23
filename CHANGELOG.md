@@ -68,6 +68,11 @@ continuam idênticos.
 - O par de firmware UEFI do instalador passa a ser o do pacote Debian `ovmf 2025.02-8+deb13u1`
   (`OVMF_CODE_4M.fd` novo; `OVMF_VARS_4M.fd` igual ao anterior). O `SHA256SUMS` foi atualizado.
 
+### Corrigido (achado no PC físico)
+- No Windows com o tema escuro, o assistente "Nova VM" mostrava os textos invisíveis (branco sobre
+  branco): o estilo padrão do `QWizard` no Windows pinta a página de branco fixo. O assistente
+  passa a usar o estilo clássico, que segue a paleta da aplicação e já era o do Linux.
+
 ### Corrigido (achado na validação do instalador)
 - O desinstalador deixava a pasta do programa no `PATH` do usuário, apontando para um caminho
   que não existe mais. Agora a entrada que o instalador adicionou é removida ao desinstalar, o
