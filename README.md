@@ -207,4 +207,4 @@ MIT. Veja [LICENSE](LICENSE).
 
 A licença MIT cobre o código. O nome e as logos da EdenCore e do EdenVirt pertencem à EdenCore e à Sagarys, empresa responsável, e não vêm com essa licença. O uso depende de autorização prévia por escrito.
 
-A EdenCore é propriedade da Sagarys, inscrita no CNPJ 54.443.672/0001-09, cujo titular é Daniel Selbach Figueiró.
+A EdenCore é propriedade da Sagarys, inscrita no CNPJ 54.443.672/0001-09.
