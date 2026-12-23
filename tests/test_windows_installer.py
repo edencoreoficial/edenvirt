@@ -31,3 +31,8 @@ def test_daemon_is_stopped_on_upgrade_and_uninstall():
     assert "/IM edenvirtd.exe" in ISS
     assert "CurPageID = wpReady" in ISS
     assert "CurUninstallStep = usUninstall" in ISS
+
+
+def test_path_task_is_always_checked_by_default():
+    # com checkedonce a caixa vinha desmarcada nas atualizações por cima
+    assert "checkedonce" not in ISS

@@ -37,7 +37,7 @@ Name: "{group}\EdenVirt"; Filename: "{app}\edenvirt-gui.exe"
 Name: "{group}\Desinstalar EdenVirt"; Filename: "{uninstallexe}"
 
 [Tasks]
-Name: "addpath"; Description: "Adicionar o comando edenvirt ao PATH do usuário"; Flags: checkedonce
+Name: "addpath"; Description: "Adicionar o comando edenvirt ao PATH do usuário"
 
 [Registry]
 Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithApp|}"; Tasks: addpath; Check: NeedsPath(ExpandConstant('{app}'))

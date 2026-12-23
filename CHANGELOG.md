@@ -77,6 +77,12 @@ continuam idênticos.
   Reinicialização do Windows não o fecha. O instalador (ao sair da tela "Pronto para instalar") e
   o desinstalador agora encerram a GUI e o daemon do próprio usuário. As VMs seguem ligadas.
 
+- Nas atualizações por cima a caixa do PATH vinha desmarcada (efeito do `checkedonce` do Inno
+  Setup). Agora vem sempre marcada, e a entrada existente não é duplicada.
+- `packaging/windows/firmware/SHA256SUMS` passa a ser versionado, com a soma do par OVMF
+  validado. Quem monta o instalador precisa do mesmo par, e o `build.ps1` recusa empacotar se a
+  soma não bater.
+
 ### Limitações no Windows
 - Sem redes internas, tap e host-only; só NAT. Sem sandbox seccomp. Sem SPICE.
 - A janela gráfica é a do QEMU, aberta quando a VM inicia, e não fecha (`window-close=off`);
