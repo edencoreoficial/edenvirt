@@ -50,13 +50,50 @@ lintian dist/edenvirt_1.2.0~dev0_all.deb
 
 Esperado: sem erro nem aviso.
 
-## 2. Ponto de partida
+## 2. Ponto de partida (1.1.0 publicada)
+
+A atualização que importa é da 1.1.0 (a última publicada) para a 1.2.0. Se o lab ainda tem o
+programa do `install.sh` (cópia em `~/.local`), migre antes, pelo guia
+[Migrar do install.sh](instalacao-deb.md#migrar-do-installsh), e gere a 1.1.0 da tag, em outra
+pasta, sem mexer no repositório:
+
+```bash
+git -C ~/edenvirt worktree add ~/edenvirt-1.1.0 v1.1.0
+```
+
+```bash
+cd ~/edenvirt-1.1.0
+```
+
+```bash
+packaging/build-deb.sh
+```
+
+Instale e confira (copiar para `/tmp` evita o aviso do `_apt` sobre pasta da home):
+
+```bash
+cp dist/edenvirt_1.1.0_all.deb /tmp/
+```
+
+```bash
+sudo apt install /tmp/edenvirt_1.1.0_all.deb
+```
+
+```bash
+hash -r
+```
 
 ```bash
 edenvirt --version
 ```
 
-Esperado: a versão que o `.ova` trouxe (1.0.0 ou 1.1.0). Anote qual é.
+Esperado: `edenvirt 1.1.0`, e `which edenvirt` em `/usr/bin/edenvirt`. O SHA-256 do pacote pode
+diferir do publicado: o conteúdo do `.deb` depende das versões do `dpkg-deb` e do `xz` de quem
+gera. Agora a VM de teste:
+
+```bash
+cd ~/edenvirt
+```
 
 ```bash
 edenvirt create atualiza --disk 4
@@ -78,10 +115,14 @@ Esperado: `atualiza` ligada.
 pgrep -af 'qemu-system.*atualiza'
 ```
 
-Anote o PID. Instale a 1.2.0~dev0 por cima:
+Anote o PID. Copie o pacote novo para `/tmp` e instale por cima:
 
 ```bash
-sudo apt install ./dist/edenvirt_1.2.0~dev0_all.deb
+cp ~/edenvirt/dist/edenvirt_1.2.0~dev0_all.deb /tmp/
+```
+
+```bash
+sudo apt install /tmp/edenvirt_1.2.0~dev0_all.deb
 ```
 
 ```bash
@@ -104,7 +145,7 @@ Esperado: `edenvirt 1.2.0.dev0`. O daemon novo sobe sozinho.
 edenvirt list
 ```
 
-Esperado: `atualiza` continua **ligada**.
+Esperado: `atualiza` continua **ligada** (o daemon novo a reconheceu pelo pidfile).
 
 ```bash
 edenvirt stop atualiza --force

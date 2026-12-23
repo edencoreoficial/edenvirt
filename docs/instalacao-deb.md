@@ -28,6 +28,10 @@ O `apt install ./arquivo` resolve as dependências (QEMU, OVMF, `qemu-utils`, `s
 `iproute2`) e, por padrão, instala também a interface gráfica recomendada. Para instalar só a
 linha de comando: `sudo apt install --no-install-recommends ./edenvirt_1.0.0_all.deb`.
 
+Se o `apt` avisar `Download is performed unsandboxed as root ... couldn't be accessed by user
+'_apt'`, o arquivo está dentro de uma pasta que só o seu usuário lê. O aviso é inofensivo, mas dá
+para evitá-lo copiando o `.deb` para `/tmp` antes de instalar.
+
 Depois, coloque o seu usuário no grupo `kvm` (uma vez) e abra uma sessão nova:
 
 ```bash

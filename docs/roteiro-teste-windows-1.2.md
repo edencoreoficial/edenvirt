@@ -251,6 +251,10 @@ uma VM abre a janela do QEMU; o botão de console serial mostra a mensagem de qu
 existe no Windows e manda usar `edenvirt console NOME --serial`; o botão de console gráfico mostra a
 explicação.
 
+Repita com o Windows em tema **claro** e em tema **escuro** (Configurações, Personalização, Cores):
+os textos do assistente "Nova VM" precisam ficar legíveis nos dois. Depois clique rápido, quatro
+ou cinco vezes, em "Nova VM" e em "Editar" (com uma VM parada): deve abrir um formulário só.
+
 ## 11. Instalador
 
 Prepare o firmware (o par testado) e as somas:

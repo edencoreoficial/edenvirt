@@ -3,7 +3,7 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado] - 1.2.0 (Windows 10 e 11)
+## [1.2.0] - 2026-12-22
 
 Primeira versão para Windows. O Linux não muda: os 98 comandos do QEMU congelados na 1.1.0
 continuam idênticos.
@@ -60,6 +60,16 @@ continuam idênticos.
   `-cpu host` com WHPX causou pânico do kernel do guest num Ryzen com o Windows aninhado.
 
 - A mensagem do botão Mostrar no Windows citava um botão "Parar" que não existe; agora diz Desligar.
+
+### Validação
+- Linux (lab Debian 13, KVM real): a suíte, o `lintian` e o pacote `1.2.0~dev0` passaram. A
+  atualização da 1.1.0 com uma VM ligada manteve o mesmo QEMU (mesmo PID) e o daemon novo
+  reconheceu e desligou a VM. As recusas de rodar como `root` (CLI da GUI e daemon) e de abrir a
+  GUI sem tela saíram com o texto esperado, e a rede host-only voltou sozinha depois de reiniciar.
+- Windows: validado numa VM Windows 11 aninhada e em Windows 11 físico (abaixo), os dois na build
+  26300 (pré-visualização). **Não testados:** Windows 10, processadores Intel, build estável do
+  Windows 11, nome de usuário com acento e pasta de runtime acima de 100 bytes. O instalador não
+  é assinado, então o SmartScreen avisa na primeira execução.
 
 ### Validado em PC físico
 - Windows 11 build 26300 direto no hardware (Ryzen 7 3800X, WHPX): VMs BIOS e UEFI iniciam com o

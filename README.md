@@ -8,7 +8,14 @@ didático.
 
 ## Estado do projeto
 
-Versão **1.1.0**, para Linux desktop (Debian e derivados), com pacote `.deb` ([instalação](docs/instalacao-deb.md)). Inclui VMs com QEMU/KVM, assistente "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas, tap e host-only. O projeto, antes chamado edenvm-manager, passou a se chamar
+Versão **1.2.0**, para Linux desktop (Debian e derivados, com pacote `.deb`, veja a
+[instalação](docs/instalacao-deb.md)) e para **Windows 10 e 11** de 64 bits, com instalador por
+usuário e aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
+"Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
+tap e host-only (no Windows, por enquanto só NAT). O instalador do Windows não é assinado, então o
+SmartScreen avisa na primeira execução, e o QEMU precisa estar instalado (o EdenVirt não o leva
+junto). O Windows foi testado no 11 (build 26300, em máquina física e virtual); Windows 10 e
+processadores Intel ainda não foram testados. O projeto, antes chamado edenvm-manager, passou a se chamar
 **EdenVirt**, com os comandos `edenvirt`, `edenvirtd`, `edenvirt-gui` e `edenvirt-net`. Quem usa a
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 
@@ -154,7 +161,9 @@ qual item você quer pegar, para não duplicar esforço.
 - **Console embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
 - **Snapshots a quente, exportar e importar VMs.**
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
-- **Windows 10 e 11 como host** (WHPX): em desenvolvimento na 1.2.0, veja [docs/windows.md](docs/windows.md). **macOS** (HVF) fica para a 1.3.0.
+- **Windows 10 e 11 como host** (WHPX): disponível na 1.2.0 ([docs/windows.md](docs/windows.md)).
+  Falta testar o Windows 10 e processadores Intel, e levar ao Windows a rede interna, o tap, o
+  host-only e o console serial dentro da janela. **macOS** (HVF) fica para a 1.3.0.
 - **Documentação:** revisão de texto, exemplos e traduções.
 
 ## Como contribuir
