@@ -375,3 +375,18 @@ def test_gui_serial_console_is_refused_where_the_platform_lacks_it():
 
     with platforms.use(WindowsPlatform()), pytest.raises(EdenVirtError, match="edenvirt console"):
         serial_socket_path("C:\\Users\\x\\run\\vm1\\serial.sock")
+
+
+def test_cpu_compat_in_new_and_edit_forms():
+    params, errors = logic.validate_new_vm(**good(), cpu_compat=True)
+    assert errors == {} and params["cpu_compat"] is True
+    params, _ = logic.validate_new_vm(**good())
+    assert "cpu_compat" not in params  # desligado não vai na chamada
+    assert logic.validate_edit_vm(current_vm(), **same(cpu_compat=True)) == (
+        {"cpu_compat": True},
+        {},
+    )
+    on = current_vm(cpu_compat=True)
+    assert logic.validate_edit_vm(on, **same(cpu_compat=True)) == ({}, {})
+    assert logic.validate_edit_vm(on, **same(cpu_compat=False))[0] == {"cpu_compat": False}
+    assert "sem XSAVE" in logic.describe_vm({**on, "state": "stopped"})

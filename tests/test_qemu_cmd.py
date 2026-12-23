@@ -160,3 +160,17 @@ def test_internal_only_vm_has_a_single_nic(env):
 def test_vm_without_internal_has_no_stream_netdev(env):
     cmd = build_command(env.vm, env.rt, env.settings)
     assert not any(n.startswith("stream") for n in all_values(cmd, "-netdev"))
+
+
+def test_cpu_compat_removes_xsave_and_default_is_unchanged(env):
+    plain = build_command(env.vm, env.rt, env.settings)
+    assert "-xsave" not in value_after(plain, "-cpu")
+    compat = replace(env.vm, cpu_compat=True)
+    tcg = build_command(compat, env.rt, env.settings)
+    assert value_after(tcg, "-cpu") == "max,-xsave"
+    kvm = build_command(compat, env.rt, replace(env.settings, accel="kvm"))
+    assert value_after(kvm, "-cpu") == "host,-xsave"
+    # só a opção -cpu muda: o resto da linha de comando é igual
+    without = [a for i, a in enumerate(tcg) if tcg[i - 1] != "-cpu" and a != "-cpu"]
+    base = [a for i, a in enumerate(plain) if plain[i - 1] != "-cpu" and a != "-cpu"]
+    assert without == base

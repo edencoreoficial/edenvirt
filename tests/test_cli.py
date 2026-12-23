@@ -547,3 +547,19 @@ def test_hostonly_create_edit_and_net_listing(edenvirt, monkeypatch, tmp_path):
     assert code == 0
     code, out, _ = edenvirt("edit", "vm-z", "--hostonly", "lab")
     assert code == 0 and "hostonly (lab)" in out
+
+
+# -- edenvirt --cpu-compat ----------------------------------------------------
+def test_cpu_compat_create_show_edit(edenvirt):
+    code, _, _ = edenvirt("create", "w10", "--os", "windows", "--disk", "5", "--cpu-compat")
+    assert code == 0
+    code, out, _ = edenvirt("show", "w10")
+    assert "sem XSAVE" in out
+    code, out, _ = edenvirt("edit", "w10", "--no-cpu-compat")
+    assert code == 0 and "CPU sem XSAVE: ligado -> desligado" in out
+    code, out, _ = edenvirt("show", "w10")
+    assert "XSAVE" not in out
+    code, out, _ = edenvirt("edit", "w10", "--cpu-compat")
+    assert code == 0 and "CPU sem XSAVE: desligado -> ligado" in out
+    with pytest.raises(SystemExit):  # as duas opções juntas são recusadas pelo argparse
+        edenvirt("edit", "w10", "--cpu-compat", "--no-cpu-compat")

@@ -94,6 +94,11 @@ class NewVMDialog(QDialog):
         self.firmware = QComboBox()
         self.firmware.addItem("UEFI (padrão)", True)
         self.firmware.addItem("BIOS", False)
+        self.cpu_compat = QCheckBox("Compatibilidade de CPU (sem XSAVE)")
+        self.cpu_compat.setToolTip(
+            "Para Windows que trava no logo ao iniciar com o WHPX. Desliga o XSAVE na CPU "
+            "da VM; o sistema convidado perde AVX e AVX2. Deixe desligado se a VM funciona."
+        )
         self.network = QComboBox()
         for key in NETWORK_LABELS:
             self.network.addItem(NETWORK_LABELS[key], key)
@@ -137,6 +142,7 @@ class NewVMDialog(QDialog):
         form.addRow("Disco", self.disk)
         form.addRow("ISO", iso_row)
         form.addRow("Firmware", self.firmware)
+        form.addRow("CPU", self.cpu_compat)
         form.addRow("Rede", self.network)
         form.addRow("Tap", self.tap)
         form.addRow("Rede host-only", self.hostonly)
@@ -163,6 +169,7 @@ class NewVMDialog(QDialog):
         for spin in (self.memory, self.cpus, self.disk):
             spin.valueChanged.connect(self._revalidate)
         self.os_type.currentIndexChanged.connect(self._revalidate)
+        self.cpu_compat.toggled.connect(self._revalidate)
         self.network.currentIndexChanged.connect(self._on_network)
         self.internal.currentIndexChanged.connect(self._revalidate)
         self._revalidate()
@@ -176,6 +183,7 @@ class NewVMDialog(QDialog):
         self.os_type.setEnabled(False)
         self.firmware.setCurrentIndex(0 if current["uefi"] else 1)
         self.firmware.setEnabled(False)
+        self.cpu_compat.setChecked(bool(current.get("cpu_compat", False)))
         self.memory.setValue(current["memory_mb"])
         self.cpus.setValue(current["cpus"])
         size = current["disk"]["size_gb"]
@@ -253,6 +261,7 @@ class NewVMDialog(QDialog):
                 tap=self.tap.currentText(),
                 internal=self.internal.currentData() or "",
                 hostonly=self.hostonly.currentData() or "",
+                cpu_compat=self.cpu_compat.isChecked(),
             )
         return validate_new_vm(
             name=self.name.text(),
@@ -266,6 +275,7 @@ class NewVMDialog(QDialog):
             tap=self.tap.currentText(),
             internal=self.internal.currentData() or "",
             hostonly=self.hostonly.currentData() or "",
+            cpu_compat=self.cpu_compat.isChecked(),
             existing_names=self._existing,
         )
 

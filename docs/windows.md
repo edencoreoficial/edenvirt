@@ -106,5 +106,30 @@ o padrão `host` sobe até o `login:` em BIOS e em UEFI. O pânico é próprio d
 aceita um modelo do QEMU com opções (letras, números e `, = + - . _`, até 64 caracteres).
 **Prevenção:** reportar o processador e a versão do Windows em que o padrão falha.
 
+**Sintoma:** a VM com Windows (visto com Windows 10 em UEFI) para no logo do firmware com o círculo
+girando, a janela do QEMU fica "(Not Responding)" e a lista do EdenVirt mostra o estado
+`desconhecido`.
+**Causa raiz:** o QEMU deixa de atender, inclusive o canal QMP. Com o WHPX e `-cpu host`, o
+convidado enxerga o recurso XSAVE e trava (hipótese: usa estados do XSAVE que o WHPX não salva e
+restaura nesse processador). O `qemu.log` só traz os avisos de sempre (`WHPX: Failed to set register`
+e `Ignoring request for interrupt vector 0`), que também aparecem em VMs que funcionam.
+**Medido (Ryzen 7 3800X, Windows 11 build 26300 físico, Windows 10 Enterprise LTSC 2021, UEFI,
+NVMe, 2 CPUs):** `host` trava no logo; `host,-xsave` instala e chega ao primeiro acesso.
+**Ação corretiva:** com a VM desligada, ligue **Compatibilidade de CPU (sem XSAVE)** em Editar, ou
+rode `edenvirt edit NOME --cpu-compat`, e inicie de novo. Para voltar: `--no-cpu-compat`. Se a VM
+já travou, encerre o QEMU dela (`Get-Process qemu-system-x86_64 | Stop-Process -Force`) antes.
+**Prevenção:** a opção vem desligada porque o convidado perde AVX e AVX2 (programas que exigem
+essas instruções deixam de rodar). Ligue só se a VM travar. A variável `EDENVIRT_CPU` continua
+valendo para diagnóstico e vale para o daemon inteiro; a opção por VM é preferível.
+
+**Sintoma:** com o ISO do Windows em UEFI, a VM cai no `UEFI Interactive Shell` em vez de
+instalar.
+**Causa raiz:** o DVD do Windows mostra "Press any key to boot from CD or DVD" por poucos
+segundos; sem tecla, o firmware desiste do DVD.
+**Ação corretiva:** reinicie a VM, clique dentro da janela do QEMU e aperte uma tecla (Enter) assim
+que a mensagem aparecer. Ou, no shell, digite `FS0:` (letra F, S e o número zero), `cd efi\boot` e
+`bootx64.efi`.
+**Prevenção:** o EdenVirt não aperta a tecla por você; fique com a janela em foco ao ligar.
+
 Para parar o daemon (as VMs continuam): `taskkill /IM edenvirtd.exe /F` (instalado) ou, rodando
 do código-fonte, encerre o `python.exe` do `edenvirt.daemon` pelo Gerenciador de Tarefas.

@@ -68,8 +68,8 @@ inspeciona o conteúdo do sistema dentro do disco.
   seu computador é recusado.
 - Tudo é extraído numa pasta temporária; se algo falhar, nada fica na pasta das VMs.
 
-## Formato (versão 1 e 2)
+## Formato (versão 1, 2 e 3)
 
 Um tar sem compressão com três itens, nesta ordem: `manifest.toml`, `disk.qcow2` (opcional) e
-`OVMF_VARS.fd` (opcional). O manifesto traz `format = "edenvirt-vm"` e `version = 1`; a versão 2 só é usada quando a VM está em rede host-only (campo `network.hostonly`), e o EdenVirt lê as duas. Uma versão
+`OVMF_VARS.fd` (opcional). O manifesto traz `format = "edenvirt-vm"` e `version = 1`; a versão 2 só é usada quando a VM está em rede host-only (campo `network.hostonly`) e a versão 3 só quando a VM tem a compatibilidade de CPU ligada (campo `cpu_compat`); o EdenVirt lê as três. Uma versão
 maior que a suportada é recusada com a orientação de atualizar o EdenVirt.

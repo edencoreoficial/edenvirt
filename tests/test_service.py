@@ -723,3 +723,38 @@ def test_hostonly_create_update_and_listing(svc, monkeypatch, tmp_path):
         call(svc, "vm.update", name="vm1", network_mode="hostonly")
     with pytest.raises(BackendError, match="não existe"):
         call(svc, "vm.update", name="vm1", hostonly="fantasma")
+
+
+# -- compatibilidade de CPU (sem XSAVE) ------------------------------------------
+def test_cpu_compat_create_update_diff_and_undo(svc):
+    plain = create_vm_with_disk(svc)
+    assert "cpu_compat" not in plain
+    with pytest.raises(ValidationError, match="cpu_compat"):
+        call(svc, "vm.update", name="vm1", cpu_compat="sim")
+    result = call(svc, "vm.update", name="vm1", cpu_compat=True)
+    assert result["changed"] is True and result["changes"] == {"cpu_compat": [False, True]}
+    assert call(svc, "vm.get", name="vm1")["cpu_compat"] is True
+    again = call(svc, "vm.update", name="vm1", cpu_compat=True)
+    assert again["changed"] is False
+    undone = call(svc, "vm.update", name="vm1", undo=True)
+    assert undone["changes"] == {"cpu_compat": [True, False]}
+    assert "cpu_compat" not in call(svc, "vm.get", name="vm1")
+    call(svc, "vm.update", name="vm1", cpu_compat=True)
+    off = call(svc, "vm.update", name="vm1", cpu_compat=False)
+    assert off["changes"] == {"cpu_compat": [True, False]}
+
+
+def test_cpu_compat_on_create(svc):
+    info = create_vm_with_disk(svc, "vm2", cpu_compat=True)
+    assert info["cpu_compat"] is True
+    with pytest.raises(ValidationError, match="cpu_compat"):
+        call(
+            svc,
+            "vm.create",
+            name="vm3",
+            os_type="linux",
+            memory_mb=1024,
+            cpus=1,
+            disk_gb=5,
+            cpu_compat="sim",
+        )

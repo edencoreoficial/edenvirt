@@ -14,7 +14,7 @@ do seu usuario, que a propria CLI inicia quando precisa. Nada aqui roda como roo
 .B list, show, status
 Lista as VMs, mostra a configuracao de uma VM ou o seu estado.
 .TP
-.B create NOME [--os linux|windows|other] [--memory MB] [--cpus N] [--disk GB] [--iso ARQUIVO]
+.B create NOME [--os linux|windows|other] [--memory MB] [--cpus N] [--disk GB] [--iso ARQUIVO] [--cpu-compat]
 Cria uma VM. Use
 .B --network nat|tap|hostonly|none
 e
@@ -25,6 +25,12 @@ para uma rede interna.
 .TP
 .B edit NOME, rename NOME NOVO, delete NOME [--disk]
 Altera, renomeia ou apaga uma VM parada.
+Em
+.B edit ,
+.B --cpu-compat
+liga a CPU sem XSAVE (para Windows que trava no logo com o WHPX; o sistema da VM perde AVX) e
+.B --no-cpu-compat
+volta ao padrão.
 .TP
 .B start, stop, pause, resume
 Controlam uma VM. O

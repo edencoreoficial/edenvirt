@@ -586,7 +586,8 @@ def test_edit_vm_through_window(harness, svc, monkeypatch):
     wait_until(lambda: vm_info(svc)["memory_mb"] == 3072)
     settle(h.window)
     assert vm_info(svc)["cpus"] == 3 and h.warnings == []
-    assert "Memória:   3072 MB" in h.window.details.toPlainText()
+    # os detalhes são relidos depois da edição, em outra chamada: espera em vez de supor
+    wait_until(lambda: "Memória:   3072 MB" in h.window.details.toPlainText())
 
 
 def test_repeated_clicks_open_a_single_new_vm_wizard(harness, svc, monkeypatch):

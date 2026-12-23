@@ -39,6 +39,7 @@ _TOP_KEYS = {
     "memory_mb",
     "cpus",
     "uefi",
+    "cpu_compat",
     "iso",
     "disk",
     "network",
@@ -170,6 +171,7 @@ class VMConfig:
     iso: Path | None = None
     uefi: bool = True
     internal: InternalConfig | None = None
+    cpu_compat: bool = False  # CPU sem XSAVE, para convidados que travam no WHPX
 
     def __post_init__(self) -> None:
         validate_name(self.name)
@@ -177,6 +179,7 @@ class VMConfig:
         validate_memory_mb(self.memory_mb)
         validate_cpus(self.cpus)
         validate_bool(self.uefi, "uefi")
+        validate_bool(self.cpu_compat, "cpu_compat")
         if not isinstance(self.disk, DiskConfig) or not isinstance(self.network, NetworkConfig):
             raise ValidationError("disk e network devem ser DiskConfig e NetworkConfig")
         if self.internal is not None and not isinstance(self.internal, InternalConfig):
@@ -203,6 +206,7 @@ class VMConfig:
         uefi: bool = True,
         internal: str = "",
         hostonly: str = "",
+        cpu_compat: bool = False,
     ) -> VMConfig:
         """Cria uma VM nova com o disco no diretório de dados padrão."""
         validate_name(name)
@@ -219,6 +223,7 @@ class VMConfig:
             iso=Path(iso) if iso else None,
             uefi=uefi,
             internal=InternalConfig(network=internal) if internal else None,
+            cpu_compat=cpu_compat,
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -229,6 +234,8 @@ class VMConfig:
             "cpus": self.cpus,
             "uefi": self.uefi,
         }
+        if self.cpu_compat:  # só é gravado quando ligado: arquivos antigos não mudam
+            data["cpu_compat"] = True
         if self.iso is not None:
             data["iso"] = str(self.iso)
         data["disk"] = self.disk.to_dict()
@@ -253,6 +260,7 @@ class VMConfig:
             memory_mb=data["memory_mb"],
             cpus=data["cpus"],
             uefi=data.get("uefi", True),
+            cpu_compat=data.get("cpu_compat", False),
             iso=Path(data["iso"]) if data.get("iso") else None,
             disk=DiskConfig.from_dict(data["disk"]),
             network=NetworkConfig.from_dict(data.get("network", {})),

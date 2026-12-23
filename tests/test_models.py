@@ -137,3 +137,20 @@ def test_hostonly_network_rules():
     for bad in ("Lab", "../x", "muito-longo-demais", "a b"):
         with pytest.raises(ValidationError, match="host-only"):
             NetworkConfig(mode="hostonly", hostonly=bad)
+
+
+def test_cpu_compat_is_off_by_default_and_not_written():
+    vm = make()
+    assert vm.cpu_compat is False
+    assert "cpu_compat" not in vm.to_dict()  # arquivos antigos e novos sem a opção são iguais
+
+
+def test_cpu_compat_roundtrip_and_validation():
+    vm = make(cpu_compat=True)
+    assert vm.to_dict()["cpu_compat"] is True
+    assert VMConfig.from_dict(vm.to_dict()) == vm
+    assert VMConfig.from_dict(make().to_dict()).cpu_compat is False
+    data = make().to_dict()
+    data["cpu_compat"] = "sim"
+    with pytest.raises(ValidationError, match="cpu_compat"):
+        VMConfig.from_dict(data)

@@ -210,7 +210,8 @@ class _NetworkPage(QWizardPage):
         self.setTitle("Rede")
         self.setSubTitle("NAT dá internet à VM sem configurar nada e sem root. Serve à maioria.")
         self.advanced = QCheckBox(
-            "Opções avançadas (rede só com o computador, laboratório, rede interna, BIOS)"
+            "Opções avançadas (rede só com o computador, laboratório, rede interna, BIOS, "
+            "compatibilidade de CPU)"
         )
         self.network = QComboBox()
         for key in NETWORK_LABELS:
@@ -246,6 +247,11 @@ class _NetworkPage(QWizardPage):
         self.firmware = QComboBox()
         self.firmware.addItem("UEFI (padrão)", True)
         self.firmware.addItem("BIOS", False)
+        self.cpu_compat = QCheckBox("Compatibilidade de CPU (sem XSAVE)")
+        self.cpu_compat.setToolTip(
+            "Para Windows que trava no logo ao iniciar com o WHPX. Desliga o XSAVE na CPU "
+            "da VM; o sistema convidado perde AVX e AVX2. Deixe desligado se a VM funciona."
+        )
 
         self.box = QWidget()
         form = QFormLayout(self.box)
@@ -254,6 +260,7 @@ class _NetworkPage(QWizardPage):
         form.addRow("Rede host-only", self.hostonly)
         form.addRow("Rede interna", internal_row)
         form.addRow("Firmware", self.firmware)
+        form.addRow("CPU", self.cpu_compat)
         self.box.setVisible(False)
         self.message = QLabel()
         self.message.setWordWrap(True)
@@ -269,6 +276,7 @@ class _NetworkPage(QWizardPage):
         self.tap.lineEdit().textChanged.connect(self._changed)
         self.hostonly.currentIndexChanged.connect(self._changed)
         self.internal.currentIndexChanged.connect(self._changed)
+        self.cpu_compat.toggled.connect(self._changed)
 
     def _toggle(self, on: bool) -> None:
         self.box.setVisible(on)
@@ -276,6 +284,7 @@ class _NetworkPage(QWizardPage):
             self.network.setCurrentIndex(self.network.findData("nat"))
             self.internal.setCurrentIndex(0)
             self.firmware.setCurrentIndex(0)
+            self.cpu_compat.setChecked(False)
         self._changed()
 
     def _on_network(self) -> None:
@@ -347,6 +356,7 @@ class _SummaryPage(QWizardPage):
             f"Memória: {params['memory_mb']} MB, CPUs: {params['cpus']}, "
             f"disco: {params['disk_gb']} GB",
             f"Firmware: {'UEFI' if params['uefi'] else 'BIOS'}",
+            *(["CPU: modo de compatibilidade (sem XSAVE)"] if params.get("cpu_compat") else []),
             f"Rede: {net}",
             f"Rede interna: {params.get('internal') or 'nenhuma'}",
             f"ISO: {params.get('iso') or 'nenhuma (escolha depois em Editar)'}",
@@ -415,6 +425,7 @@ class NewVMWizard(QWizard):
             tap=net.tap.currentText(),
             internal=net.internal.currentData() or "",
             hostonly=net.hostonly.currentData() or "",
+            cpu_compat=net.cpu_compat.isChecked(),
             existing_names=self._existing,
         )
 

@@ -91,8 +91,10 @@ não vai no arquivo em [exportar-importar.md](exportar-importar.md).
 
 Com a VM parada, **Editar** abre um formulário único (não o assistente), preenchido com a configuração
 atual. Nome, sistema e firmware ficam travados (só mudam recriando a VM). Dá para alterar
-memória, CPUs, ISO (apague o campo para ejetar), rede e disco. **Salvar** só liga quando algo
-mudou e tudo está válido.
+memória, CPUs, ISO (apague o campo para ejetar), rede e disco. A caixa **Compatibilidade de CPU
+(sem XSAVE)** serve a Windows que trava no logo ao iniciar com o WHPX (veja `docs/windows.md`);
+o sistema da VM perde AVX e AVX2, então deixe desligada se a VM funciona. **Salvar** só liga
+quando algo mudou e tudo está válido.
 
 O disco só pode aumentar: o campo não aceita valor menor que o atual. Ao salvar um aumento, a GUI
 pede confirmação e, depois, lembra que é preciso estender a partição dentro da VM. Se a VM tiver

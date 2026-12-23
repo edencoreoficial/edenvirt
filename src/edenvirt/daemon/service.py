@@ -58,6 +58,7 @@ _EDITABLE = {
     "hostonly",
     "disk_gb",
     "internal",
+    "cpu_compat",
 }
 
 
@@ -106,6 +107,8 @@ def _diff(old: VMConfig, new: VMConfig) -> dict[str, list[Any]]:
         changes["internal"] = [old_internal, new_internal]
     if old.disk.size_gb != new.disk.size_gb:
         changes["disk_gb"] = [old.disk.size_gb, new.disk.size_gb]
+    if old.cpu_compat != new.cpu_compat:
+        changes["cpu_compat"] = [old.cpu_compat, new.cpu_compat]
     return changes
 
 
@@ -310,6 +313,7 @@ class VMService:
             "hostonly",
             "uefi",
             "internal",
+            "cpu_compat",
         }
         _only(params, allowed, {"name", "os_type", "memory_mb", "cpus", "disk_gb"})
         internal = params.get("internal") or ""
@@ -322,6 +326,7 @@ class VMService:
             if not iso.is_file():
                 raise ValidationError(f"ISO não encontrada: {iso}")
         uefi = validate_bool(params.get("uefi", True), "uefi")
+        cpu_compat = validate_bool(params.get("cpu_compat", False), "cpu_compat")
         if params.get("network_mode") == "hostonly":
             nettap.check_hostonly(
                 validate_hostonly(params.get("hostonly", "")), current().user_id()
@@ -343,6 +348,7 @@ class VMService:
                 hostonly=params.get("hostonly", ""),
                 uefi=uefi,
                 internal=internal,
+                cpu_compat=cpu_compat,
             )
             if vm.disk.path.exists():
                 raise StoreError(
@@ -385,6 +391,8 @@ class VMService:
             fields["memory_mb"] = params["memory_mb"]
         if "cpus" in params:
             fields["cpus"] = params["cpus"]
+        if "cpu_compat" in params:
+            fields["cpu_compat"] = validate_bool(params["cpu_compat"], "cpu_compat")
         if "iso" in params:
             iso = params["iso"]
             if iso is not None:
@@ -706,6 +714,7 @@ class VMService:
             hostonly=hostonly,
             uefi=manifest.uefi,
             internal=internal,
+            cpu_compat=manifest.cpu_compat,
         )
         return vm, warnings
 

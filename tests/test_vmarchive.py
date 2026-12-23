@@ -333,7 +333,7 @@ def test_hostile_manifest(svc, tmp_path):
     real_disk(tmp_path / "d.qcow2")
     good = vmarchive._dump_manifest(good_manifest(tmp_path / "d.qcow2")).decode()
     bad = {
-        "versao": (good.replace("version = 1", "version = 3"), "não suportado"),
+        "versao": (good.replace("version = 1", "version = 4"), "não suportado"),
         "campo-extra": (good + '\nextra = "x"\n', "campos desconhecidos"),
         "formato": (good.replace(vmarchive.FORMAT_NAME, "outro"), "não é um arquivo"),
         "nome": (good.replace('name = "hostil"', 'name = "../x"'), "nome inválido"),
@@ -476,3 +476,45 @@ def test_manifest_rejects_inconsistent_hostonly_fields(svc, tmp_path):
     assert vmarchive.parse_manifest(v2.encode()).hostonly == "lab"
     with pytest.raises(EdenVirtError, match="host-only"):
         vmarchive.parse_manifest(v2.replace('hostonly = "lab"', 'hostonly = "../x"').encode())
+
+
+def manifest_text(path: Path) -> str:
+    with tarfile.open(path, "r:") as tar:
+        member = tar.extractfile(vmarchive.MANIFEST)
+        assert member is not None
+        return member.read().decode()
+
+
+def test_cpu_compat_travels_in_evm_version_3(svc, tmp_path):
+    make_vm(svc, "vm1", cpu_compat=True)
+    make_vm(svc, "vm2")
+    with_opt = tmp_path / "com.evm"
+    without = tmp_path / "sem.evm"
+    export(svc, "vm1", with_opt)
+    export(svc, "vm2", without)
+    assert "version = 3" in manifest_text(with_opt)
+    assert "cpu_compat = true" in manifest_text(with_opt)
+    text = manifest_text(without)
+    assert "version = 1" in text and "cpu_compat" not in text  # quem não usa continua na versão 1
+    do_import(svc, with_opt, name="copia")
+    assert svc.service.handle("vm.get", {"name": "copia"})["cpu_compat"] is True
+    do_import(svc, without, name="normal")
+    assert "cpu_compat" not in svc.service.handle("vm.get", {"name": "normal"})
+    no_leftovers(svc)
+
+
+def test_cpu_compat_needs_version_3_in_manifest(svc, tmp_path):
+    real_disk(tmp_path / "d.qcow2")
+    manifest = replace_manifest(good_manifest(tmp_path / "d.qcow2"), cpu_compat=True)
+    text = vmarchive._dump_manifest(manifest).decode()
+    assert "version = 3" in text
+    old = text.replace("version = 3", "version = 2")
+    archive = build_archive(
+        tmp_path / "v2.evm", disk=tmp_path / "d.qcow2", raw_manifest=old.encode()
+    )
+    refused(svc, archive, "exige a versão 3")
+    bad = text.replace("cpu_compat = true", 'cpu_compat = "sim"')
+    archive = build_archive(
+        tmp_path / "tipo.evm", disk=tmp_path / "d.qcow2", raw_manifest=bad.encode()
+    )
+    refused(svc, archive, "cpu_compat")

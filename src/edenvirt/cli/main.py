@@ -121,6 +121,8 @@ def cmd_show(client: Client, args: argparse.Namespace) -> int:
     print(f"Memória:   {info['memory_mb']} MB")
     print(f"CPUs:      {info['cpus']}")
     print(f"Firmware:  {'UEFI' if info['uefi'] else 'BIOS'}")
+    if info.get("cpu_compat"):
+        print("CPU:       modo de compatibilidade (sem XSAVE)")
     print(f"Disco:     {info['disk']['path']} ({info['disk']['size_gb']} GB)")
     print(f"ISO:       {info.get('iso', '-')}")
     extra = net.get("tap") or net.get("bridge") or net.get("hostonly")
@@ -146,6 +148,8 @@ def cmd_create(client: Client, args: argparse.Namespace) -> int:
         "network_mode": args.network,
         "uefi": not args.bios,
     }
+    if args.cpu_compat:
+        params["cpu_compat"] = True
     if args.iso:
         params["iso"] = os.path.abspath(args.iso)
     if args.bridge:
@@ -174,12 +178,15 @@ _EDIT_LABELS = {
     "network": "Rede",
     "internal": "Rede interna",
     "disk_gb": "Disco",
+    "cpu_compat": "CPU sem XSAVE",
 }
 
 
 def _edit_value(field: str, value: Any) -> str:
     if value is None:
         return "nenhuma"
+    if field == "cpu_compat":
+        return "ligado" if value else "desligado"
     if field == "memory_mb":
         return f"{value} MB"
     if field == "disk_gb":
@@ -212,6 +219,10 @@ def cmd_edit(client: Client, args: argparse.Namespace) -> int:
         params["memory_mb"] = args.memory
     if args.cpus is not None:
         params["cpus"] = args.cpus
+    if args.cpu_compat:
+        params["cpu_compat"] = True
+    if args.no_cpu_compat:
+        params["cpu_compat"] = False
     if args.iso:
         params["iso"] = os.path.abspath(args.iso)
     if args.no_iso:
@@ -518,10 +529,22 @@ def build_parser() -> argparse.ArgumentParser:
         help="liga uma segunda placa à rede interna REDE (só entre VMs; crie com 'network create')",
     )
     p.add_argument("--bios", action="store_true", help="usa BIOS em vez de UEFI")
+    p.add_argument(
+        "--cpu-compat",
+        action="store_true",
+        help="CPU sem XSAVE, para Windows que trava no logo com o WHPX (o convidado perde AVX)",
+    )
 
     p = add("edit", "altera uma VM parada (memória, CPUs, ISO, rede e disco)", cmd_edit)
     p.add_argument("--memory", type=int, metavar="MB", help="nova memória em MB")
     p.add_argument("--cpus", type=int, help="novo número de CPUs")
+    compat_group = p.add_mutually_exclusive_group()
+    compat_group.add_argument(
+        "--cpu-compat",
+        action="store_true",
+        help="liga a CPU sem XSAVE (Windows que trava no logo com o WHPX; perde AVX)",
+    )
+    compat_group.add_argument("--no-cpu-compat", action="store_true", help="volta à CPU padrão")
     iso_group = p.add_mutually_exclusive_group()
     iso_group.add_argument("--iso", metavar="ARQUIVO", help="monta ou troca a imagem ISO")
     iso_group.add_argument("--no-iso", action="store_true", help="ejeta a ISO")

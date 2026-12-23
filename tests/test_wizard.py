@@ -268,3 +268,21 @@ def test_hostonly_without_networks_explains_how_to_create(qapp):
     page.advanced.setChecked(True)
     page.network.setCurrentIndex(page.network.findData("hostonly"))
     assert not next_enabled(wizard) and "hostonly create" in page.message.text()
+
+
+def test_cpu_compat_option_in_advanced_and_summary(qapp):
+    wizard = make(qapp)
+    go_next(wizard)
+    wizard.name_page.name.setText("w10")
+    go_next(wizard)
+    go_next(wizard)
+    page = wizard.network_page
+    assert "cpu_compat" not in wizard.params()
+    page.advanced.setChecked(True)
+    page.cpu_compat.setChecked(True)
+    assert wizard.params()["cpu_compat"] is True
+    go_next(wizard)
+    assert "sem XSAVE" in wizard.summary_page.text.text()
+    wizard.back()
+    page.advanced.setChecked(False)  # fechar as opções volta ao padrão
+    assert not page.cpu_compat.isChecked() and "cpu_compat" not in wizard.params()

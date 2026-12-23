@@ -60,6 +60,8 @@ edenvirt edit debian13 --hostonly lab                  # rede host-only (implica
 edenvirt edit debian13 --network nat
 edenvirt edit debian13 --internal lab1                 # segunda placa em uma rede interna
 edenvirt edit debian13 --no-internal                   # remove a placa interna
+edenvirt edit win10 --cpu-compat                       # CPU sem XSAVE (veja docs/windows.md)
+edenvirt edit win10 --no-cpu-compat                    # volta à CPU padrão
 edenvirt edit debian13 --disk-size 40                  # só aumenta; pede confirmação
 edenvirt edit debian13 --undo                          # volta à configuração anterior
 ```

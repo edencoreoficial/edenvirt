@@ -3,6 +3,32 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Compatibilidade de CPU por VM. Nenhuma mudança para quem não liga a opção: os 98 comandos do
+QEMU congelados na 1.1.0 continuam idênticos e os arquivos de VM antigos não mudam.
+
+### Adicionado
+- Opção **Compatibilidade de CPU (sem XSAVE)** por VM, desligada por padrão: acrescenta
+  `-xsave` ao modelo de CPU do QEMU (`host,-xsave` com WHPX ou KVM, `max,-xsave` sem
+  aceleração). Serve a Windows que trava no logo do firmware com o WHPX. O sistema da VM
+  perde AVX e AVX2. Na CLI: `edenvirt create ... --cpu-compat` e
+  `edenvirt edit NOME --cpu-compat` ou `--no-cpu-compat`. Na GUI: caixa em **Editar**,
+  em **Nova VM** e nas opções avançadas do assistente. O `edenvirt show` e os detalhes da
+  janela mostram quando está ligada.
+- O campo `cpu_compat` só é gravado no arquivo da VM quando está ligado.
+- Arquivo `.evm` versão 3: só é usado quando a VM tem a opção ligada, para uma versão mais
+  antiga do EdenVirt recusar o arquivo em vez de ignorar a opção. A versão 1 e a 2 seguem
+  como antes e o EdenVirt lê as três.
+- `docs/windows.md`: sintoma, causa e correção do travamento no logo, e o aviso de que o ISO
+  do Windows em UEFI pede uma tecla nos primeiros segundos.
+
+### Medido
+- Windows 11 build 26300 direto no hardware (Ryzen 7 3800X), convidado Windows 10 Enterprise
+  LTSC 2021 em UEFI e NVMe: com `-cpu host` e 2 CPUs a VM trava no spinner (o QEMU para de
+  responder); com `host,-xsave` e 2 CPUs o instalador termina e chega ao primeiro acesso.
+  Em outro processador o padrão pode funcionar: a opção fica desligada por padrão.
+
 ## [1.2.1] - 2026-12-23
 
 Identidade visual. Nenhuma mudança de comportamento: os 98 comandos do QEMU congelados na

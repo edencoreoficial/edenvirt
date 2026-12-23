@@ -62,6 +62,8 @@ def build_command(vm: VMConfig, rt: VMRuntime, settings: BackendSettings) -> lis
     windows = vm.os_type == "windows"
     plat = current()
     cpu = plat.cpu_model(settings.accel)
+    if vm.cpu_compat and "-xsave" not in cpu.split(","):
+        cpu += ",-xsave"  # o WHPX trava alguns Windows com XSAVE; o convidado perde AVX
     if vm.network.mode == "bridge":
         raise BackendError(
             "a VM usa o modo bridge antigo, que não funciona com o sandbox do QEMU; "

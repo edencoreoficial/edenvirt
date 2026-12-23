@@ -186,6 +186,7 @@ def validate_new_vm(
     tap: str = "",
     internal: str = "",
     hostonly: str = "",
+    cpu_compat: bool = False,
     existing_names: frozenset[str] | set[str] = frozenset(),
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Valida o formulário. Devolve (parâmetros para vm.create, erros por campo)."""
@@ -209,6 +210,8 @@ def validate_new_vm(
     params["cpus"] = check("cpus", validate_cpus, cpus)
     params["disk_gb"] = check("disk_gb", validate_disk_gb, disk_gb)
     params["uefi"] = bool(uefi)
+    if cpu_compat:  # só vai na chamada quando ligado, como no arquivo da VM
+        params["cpu_compat"] = True
     params["network_mode"] = check(
         "network_mode", validate_choice, network_mode, "rede", NETWORK_MODES
     )
@@ -251,6 +254,7 @@ def validate_edit_vm(
     tap: str = "",
     internal: str = "",
     hostonly: str = "",
+    cpu_compat: bool = False,
 ) -> tuple[dict[str, Any], dict[str, str]]:
     """Valida o formulário de edição contra a VM atual (resposta de vm.get).
 
@@ -273,6 +277,8 @@ def validate_edit_vm(
     value = check("cpus", validate_cpus, cpus)
     if value is not None and value != current["cpus"]:
         changes["cpus"] = value
+    if bool(cpu_compat) != bool(current.get("cpu_compat", False)):
+        changes["cpu_compat"] = bool(cpu_compat)
     value = check("disk_gb", validate_disk_gb, disk_gb)
     size = current["disk"]["size_gb"]
     if value is not None and value < size:
@@ -372,6 +378,7 @@ def describe_vm(info: dict[str, Any]) -> str:
         f"Memória:   {info['memory_mb']} MB",
         f"CPUs:      {info['cpus']}",
         f"Firmware:  {'UEFI' if info['uefi'] else 'BIOS'}",
+        *(["CPU:       modo de compatibilidade (sem XSAVE)"] if info.get("cpu_compat") else []),
         f"Disco:     {info['disk']['path']} ({info['disk']['size_gb']} GB)",
         f"ISO:       {info.get('iso', '-')}",
         f"Rede:      {network}, MAC {net['mac']}"
