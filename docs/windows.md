@@ -99,6 +99,8 @@ do Windows (visto em Ryzen, com o Windows aninhado em outra virtualização). O 
 com WHPX é `-cpu host`.
 **Medido (Ryzen, Windows 11 build 26300 aninhado no KVM, Alpine 3.25 em BIOS):** `host` e `max`
 dão pânico; `qemu64` e `host,-xsave` sobem até o `login:`.
+**Medido (mesmo Ryzen, Windows 11 build 26300 direto no hardware, sem virtualização por baixo):**
+o padrão `host` sobe até o `login:` em BIOS e em UEFI. O pânico é próprio do ambiente aninhado.
 **Ação corretiva:** trocar o modelo de CPU antes de o daemon subir, por exemplo
 `$env:EDENVIRT_CPU = "host,-xsave"` ou `"max"` ou `"qemu64"`, e reiniciar o daemon. A variável só
 aceita um modelo do QEMU com opções (letras, números e `, = + - . _`, até 64 caracteres).

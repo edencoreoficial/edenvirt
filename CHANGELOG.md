@@ -61,6 +61,13 @@ continuam idênticos.
 
 - A mensagem do botão Mostrar no Windows citava um botão "Parar" que não existe; agora diz Desligar.
 
+### Validado em PC físico
+- Windows 11 build 26300 direto no hardware (Ryzen 7 3800X, WHPX): VMs BIOS e UEFI iniciam com o
+  `-cpu host` padrão e chegam ao `login:` (Alpine 3.25), sem `EDENVIRT_CPU`. O pânico visto antes
+  era do Windows aninhado.
+- O par de firmware UEFI do instalador passa a ser o do pacote Debian `ovmf 2025.02-8+deb13u1`
+  (`OVMF_CODE_4M.fd` novo; `OVMF_VARS_4M.fd` igual ao anterior). O `SHA256SUMS` foi atualizado.
+
 ### Corrigido (achado na validação do instalador)
 - O desinstalador deixava a pasta do programa no `PATH` do usuário, apontando para um caminho
   que não existe mais. Agora a entrada que o instalador adicionou é removida ao desinstalar, o
