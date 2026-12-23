@@ -36,10 +36,10 @@ Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass -Force
 5. Instalar por cima da versão anterior:
 
 ```
-.\dist\EdenVirt-1.3.0.dev0-setup.exe
+.\dist\EdenVirt-1.3.0-setup.exe
 ```
 
-6. Abrir o EdenVirt e conferir a versão na barra de status: `edenvirtd 1.3.0.dev0 (aceleração whpx)`.
+6. Abrir o EdenVirt e conferir a versão na barra de status: `edenvirtd 1.3.0 (aceleração whpx)`.
 
 ### Opção na VM com Windows 10 já instalada
 
@@ -126,6 +126,24 @@ edenvirt delete compat-y --disk --yes
 
 ## Linux (lab Debian 13)
 
+Antes de começar, confira a aceleração:
+
+```
+ls -l /dev/kvm
+```
+
+Se o arquivo não existir em uma VM de lab no VirtualBox sobre Windows:
+
+- Sintoma: `/dev/kvm` ausente e `grep -cE 'vmx|svm' /proc/cpuinfo` retorna `0`.
+- Causa raiz: o hipervisor do Windows ocupa a virtualização do processador e o VirtualBox não a
+  repassa à VM (no `VBox.log` da VM aparece `fall back to NEM`).
+- Ação corretiva: desligar o hipervisor só durante o teste, em PowerShell como administrador,
+  com `bcdedit /set hypervisorlaunchtype off` e reiniciar; depois do teste voltar com
+  `bcdedit /set hypervisorlaunchtype auto` e reiniciar. Enquanto está desligado, as proteções
+  baseadas em virtualização, o WSL2 e a aceleração do EdenVirt no Windows não funcionam. Com
+  BitLocker ativo, tenha a chave de recuperação antes.
+- Prevenção: conferir `/dev/kvm` antes de começar o roteiro.
+
 1. Atualizar o repositório do lab:
 
 ```
@@ -138,18 +156,22 @@ git -C ~/edenvirt pull
 cd ~/edenvirt && python3 -m pytest -q
 ```
 
-3. Gerar e instalar o pacote (a versão de desenvolvimento usa `~dev0`):
+3. Gerar e instalar o pacote e encerrar o daemon antigo:
 
 ```
 bash ~/edenvirt/packaging/build-deb.sh
 ```
 
 ```
-sudo apt install --reinstall ~/edenvirt/dist/edenvirt_1.3.0~dev0_all.deb
+sudo apt install --reinstall ~/edenvirt/dist/edenvirt_1.3.0_all.deb
 ```
 
 ```
-lintian ~/edenvirt/dist/edenvirt_1.3.0~dev0_all.deb
+lintian ~/edenvirt/dist/edenvirt_1.3.0_all.deb
+```
+
+```
+pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'
 ```
 
 4. Uma VM existente (da versão anterior) continua abrindo e iniciando sem mudança, e `edenvirt show`
@@ -173,7 +195,7 @@ Esperado: `host,-xsave` com KVM.
 6. Exportar, importar com outro nome e conferir `edenvirt show` da cópia (a linha `CPU:` aparece):
 
 ```
-edenvirt stop compat-l
+edenvirt stop compat-l --force --timeout 5
 ```
 
 ```

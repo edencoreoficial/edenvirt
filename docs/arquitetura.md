@@ -80,7 +80,7 @@ conexão. Toda plataforma nova precisa passar em `tests/test_platforms_contract.
 
 Recursos que nem todo sistema tem (`sandbox`, `tap`, `hostonly`) são indicados por
 `supports(CAP_...)`; o QEMU só recebe `-sandbox` quando a plataforma o oferece. Windows e macOS
-entram nas versões 1.2.0 e 1.3.0, cada uma com a sua implementação.
+entram nas versões 1.2.0 e 1.4.0, cada uma com a sua implementação.
 
 ## Decisões
 

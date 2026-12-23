@@ -172,7 +172,7 @@ qual item você quer pegar, para não duplicar esforço.
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
 - **Windows 10 e 11 como host** (WHPX): disponível na 1.2.0 ([docs/windows.md](docs/windows.md)).
   Falta testar o Windows 10 e processadores Intel, e levar ao Windows a rede interna, o tap, o
-  host-only e o console serial dentro da janela. **macOS** (HVF) fica para a 1.3.0.
+  host-only e o console serial dentro da janela. **macOS** (HVF) fica para a 1.4.0.
 - **Documentação:** revisão de texto, exemplos e traduções.
 
 ## Como contribuir

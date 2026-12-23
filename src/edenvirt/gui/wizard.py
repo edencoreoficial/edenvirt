@@ -209,10 +209,7 @@ class _NetworkPage(QWizardPage):
         self._new_networks: list[str] = []
         self.setTitle("Rede")
         self.setSubTitle("NAT dá internet à VM sem configurar nada e sem root. Serve à maioria.")
-        self.advanced = QCheckBox(
-            "Opções avançadas (rede só com o computador, laboratório, rede interna, BIOS, "
-            "compatibilidade de CPU)"
-        )
+        self.advanced = QCheckBox("Opções avançadas (rede, firmware e CPU)")
         self.network = QComboBox()
         for key in NETWORK_LABELS:
             self.network.addItem(NETWORK_LABELS[key], key)

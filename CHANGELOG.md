@@ -3,7 +3,7 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.3.0] - 2026-12-23
 
 Compatibilidade de CPU por VM. Nenhuma mudança para quem não liga a opção: os 98 comandos do
 QEMU congelados na 1.1.0 continuam idênticos e os arquivos de VM antigos não mudam.
@@ -20,6 +20,7 @@ QEMU congelados na 1.1.0 continuam idênticos e os arquivos de VM antigos não m
 - Arquivo `.evm` versão 3: só é usado quando a VM tem a opção ligada, para uma versão mais
   antiga do EdenVirt recusar o arquivo em vez de ignorar a opção. A versão 1 e a 2 seguem
   como antes e o EdenVirt lê as três.
+- O texto de **Opções avançadas** do assistente ficou mais curto, para não ser cortado.
 - `docs/windows.md`: sintoma, causa e correção do travamento no logo, e o aviso de que o ISO
   do Windows em UEFI pede uma tecla nos primeiros segundos.
 
@@ -28,6 +29,17 @@ QEMU congelados na 1.1.0 continuam idênticos e os arquivos de VM antigos não m
   LTSC 2021 em UEFI e NVMe: com `-cpu host` e 2 CPUs a VM trava no spinner (o QEMU para de
   responder); com `host,-xsave` e 2 CPUs o instalador termina e chega ao primeiro acesso.
   Em outro processador o padrão pode funcionar: a opção fica desligada por padrão.
+
+### Testado
+- Windows 11 build 26300 direto no hardware, pacote 1.3.0 de desenvolvimento: opção ligada na
+  VM Windows 10 com 2 CPUs (QEMU recebeu `host,-xsave`, instalação até o primeiro acesso,
+  **Desligar** funcionou); VM criada antes da opção segue sem ela; criar, mostrar, editar,
+  exportar e importar pela CLI; as duas flags juntas recusadas; caixa no assistente em todos
+  os tipos de sistema.
+- Debian 13 em VirtualBox com virtualização aninhada: atualização da 1.2.1, `lintian` limpo,
+  VM iniciada com KVM e `host,-xsave`, exportar e importar mantendo a opção.
+- Não testado: a caixa na GUI do Linux à mão (só teste automatizado), Windows 10 22H2 e
+  processadores Intel.
 
 ## [1.2.1] - 2026-12-23
 
