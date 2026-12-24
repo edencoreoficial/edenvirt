@@ -10,6 +10,10 @@ recurso novo, sem quebrar configurações nem comandos existentes.
 
 Esta release publica **só o pacote `.deb`**. No Windows, continue com o instalador da 1.3.0.
 
+### Documentação (depois da release)
+- Diagrama de arquitetura do README atualizado para a 1.4.0: `edenvirt-net`, modo ponte
+  e macOS na 1.5.0.
+
 ### Adicionado
 - Rede **Ponte** no Linux, na janela (botão **Ponte**) e na CLI (`--network bridge`).
 - `edenvirt-net bridged add|remove|list`, com uma interface `macvtap` por VM, refeita no
