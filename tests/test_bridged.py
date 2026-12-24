@@ -90,3 +90,19 @@ def test_bridge_commands_use_only_validated_values(tmp_path):
         logic.bridge_command(MAC, "eth0; reboot", helpers=(str(helper),))
     with pytest.raises(ValidationError):
         logic.bridge_command("x", helpers=(str(helper),))
+
+
+@pytest.mark.parametrize(
+    ("code", "stderr", "expected"),
+    [
+        (127, "Error creating textual authentication agent: no tty\n", "mate-polkit"),
+        (127, "Error executing command: No authentication agent found.\n", "mate-polkit"),
+        (126, "Error executing command as another user: Request dismissed\n", "cancelada"),
+        (127, "Error executing command as another user: Not authorized\n", "cancelada"),
+    ],
+)
+def test_bridge_error_tells_missing_agent_from_cancel(monkeypatch, code, stderr, expected):
+    done = logic.subprocess.CompletedProcess([], code, "", stderr)
+    monkeypatch.setattr(logic.subprocess, "run", lambda *_a, **_k: done)
+    command = ["pkexec", "/usr/sbin/edenvirt-net", "bridged", "remove", "--mac", MAC]
+    assert expected in logic.run_bridge_command(command)

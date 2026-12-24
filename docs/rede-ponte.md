@@ -54,6 +54,7 @@ sem internet ou o próprio Windows não montou a ponte, e a causa não foi deter
 | Sintoma | Causa Raiz | Ação Corretiva | Prevenção |
 |---------|------------|----------------|-----------|
 | "a ponte desta VM não está configurada" (Linux) | a interface `macvtap` não existe, a placa mudou de nome ou o serviço de boot falhou | conferir `systemctl status edenvirt-net.service`; depois botão **Ponte**, **Ativar ponte** | não trocar a placa sem refazer a ponte |
+| "não há agente de autenticação nesta sessão" (XFCE) | nenhum programa da sessão sabe pedir a senha | `sudo apt install mate-polkit`, sair e entrar de novo na sessão | conferir com `pgrep -af polkit`: além do `polkitd` deve haver um agente |
 | VM sem IP | cabo desconectado, Wi-Fi, ou a porta do switch só aceita um MAC | conferir o cabo; liberar mais de um MAC na porta (port security) | usar porta sem limite de MAC |
 | VM sem IP dentro do VirtualBox (lab) | a placa do Linux de teste descarta MAC desconhecido | `VBoxManage modifyvm "NOME" --nic-promisc1 allow-all`, com a VM desligada | configurar o modo promíscuo ao criar o lab |
 

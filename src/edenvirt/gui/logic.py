@@ -369,6 +369,13 @@ def run_bridge_command(command: list[str]) -> str:
         return "o pedido de autorização não foi respondido a tempo"
     if done.returncode == 0:
         return ""
+    # Sem agente gráfico o pkexec falha antes de perguntar a senha (visto no XFCE).
+    if done.returncode in (126, 127) and "authentication agent" in done.stderr.lower():
+        return (
+            "não há agente de autenticação nesta sessão para pedir a senha. No XFCE, instale "
+            "o pacote 'mate-polkit' e entre de novo na sessão. Pelo terminal: "
+            f"sudo {' '.join(command[1:])}"
+        )
     if done.returncode in (126, 127):
         return "a autorização foi cancelada ou recusada"
     lines = done.stderr.strip().splitlines()

@@ -18,6 +18,8 @@ recurso novo, sem quebrar configurações nem comandos existentes.
 ### Corrigido
 - Ponte no Linux depois de reiniciar: o serviço `edenvirt-net` não conseguia entregar o
   `/dev/tapN` ao usuário (`Operation not permitted`) e a VM não ligava.
+- Sessão sem agente gráfico do polkit (XFCE do Debian 13): a janela dizia que a autorização
+  foi cancelada; agora explica o que instalar e mostra o comando do terminal.
 
 ### Windows
 - A ponte **ainda não está disponível**: nos testes em hardware o computador ficou sem
