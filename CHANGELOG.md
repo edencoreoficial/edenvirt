@@ -5,32 +5,24 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não lançado]
 
-Modo ponte: a VM aparece na rede local como outro computador. Incremento MINOR: recurso novo,
-sem quebrar configurações nem comandos existentes.
+Modo ponte no Linux: a VM aparece na rede local como outro computador. Incremento MINOR:
+recurso novo, sem quebrar configurações nem comandos existentes.
 
 ### Adicionado
-- Rede **Ponte** na janela (botão **Ponte**) e na CLI (`--network bridge`).
-- Linux: `edenvirt-net bridged add|remove|list`, com uma interface `macvtap` por VM, refeita
-  no boot; o pacote `.deb` traz a política do polkit para a janela pedir a senha.
-- Windows: instalação "para todos os usuários", configurador `edenvirt-bridge.exe` (UAC) com
-  Configurar, Ligar, Desligar e Remover ponte, e o driver TAP-Windows6 9.27.0 (GPLv2).
-  Até 4 VMs em ponte ao mesmo tempo.
+- Rede **Ponte** no Linux, na janela (botão **Ponte**) e na CLI (`--network bridge`).
+- `edenvirt-net bridged add|remove|list`, com uma interface `macvtap` por VM, refeita no
+  boot; o pacote `.deb` traz a política do polkit para a janela pedir a senha.
 - Workflow de build no GitHub e política de assinatura de código (ainda sem assinatura).
 - `docs/rede-ponte.md`.
-- No Windows, o configurador confere o IPv4 e o gateway depois de montar a ponte e a desfaz
-  se o computador ficar sem rede.
-- No Windows, o EdenVirt confere se a ponte de rede existe antes de ligar a VM.
 
-### Corrigido
-- Configurar a ponte não para mais quando o `netsh` recusa ativar um adaptador já habilitado.
-- Remover a ponte não falha quando ela já foi apagada no Windows.
+### Windows
+- A ponte **ainda não está disponível**: nos testes em hardware o computador ficou sem
+  internet ou o Windows não montou a ponte. O código está no repositório, mas o instalador
+  não traz o configurador nem o driver.
 
 ### Segurança
 - Em ponte a VM fica exposta na LAN; a janela avisa antes de ativar.
-- Só o configurador roda elevado, com verbos fechados, placa conferida no sistema e SHA-256
-  dos arquivos do driver. No Linux, só o `edenvirt-net`, com senha de administrador a cada uso.
-- No Windows, com a ponte ligada e sem uso, outro programa local pode abrir o adaptador;
-  o botão **Desligar** resolve.
+- Só o `edenvirt-net` roda como root, com senha de administrador a cada uso.
 - O macOS passa para a 1.5.0.
 
 ## [1.3.0] - 2026-12-23

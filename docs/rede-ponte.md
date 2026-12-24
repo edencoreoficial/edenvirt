@@ -46,34 +46,8 @@ precisa disso, adicione uma segunda rede ou use o modo tap com uma bridge sua
 
 ## Windows 10 e 11
 
-O EdenVirt precisa estar instalado **para todos os usuários** (opção no início do
-instalador). Na instalação "só para mim" o botão Ponte fica desabilitado.
-
-1. Crie ou edite a VM e escolha a rede **Ponte**.
-2. Na janela "Ponte do EdenVirt", escolha a placa cabeada e quantas VMs em ponte você quer
-   ligar ao mesmo tempo (1 a 4).
-3. Clique em **Configurar** e aceite o pedido de administrador. A internet do computador cai
-   enquanto a ponte é montada. O EdenVirt espera até um minuto o endereço IPv4 e o gateway
-   voltarem; se não voltarem, ele remove a ponte e os adaptadores e avisa.
-
-O que é criado: um adaptador virtual `EdenVirtTap` por VM simultânea (driver TAP-Windows6,
-GPLv2) e a "Ponte de Rede" do Windows unindo a placa a eles. A ponte vale para o computador
-todo, não para uma VM só.
-
-| Botão | O que faz |
-|-------|-----------|
-| Configurar | cria os adaptadores e monta a ponte |
-| Desligar | desativa os adaptadores; nenhum programa consegue usá-los |
-| Ligar | reativa os adaptadores |
-| Remover ponte | apaga os adaptadores e a ponte que o EdenVirt criou |
-
-**Segurança no Windows:** enquanto a ponte está ligada e sem uso, outro programa do mesmo
-computador pode abrir o adaptador `EdenVirtTap` e enviar quadros na sua rede. Use
-**Desligar** quando não estiver usando.
-
-No **Windows 10** (e no Windows 11 sem a atualização KB5030310) o sistema não monta a ponte
-por comando. O EdenVirt cria os adaptadores e abre "Conexões de Rede": selecione a placa e os
-adaptadores `EdenVirtTap` (Ctrl + clique), botão direito, **Conexões de Ponte**.
+A ponte **ainda não está disponível** no Windows. Nos testes em hardware o computador ficou
+sem internet ou o próprio Windows não montou a ponte, e a causa não foi determinada. Use NAT.
 
 ## Solução de problemas
 
@@ -81,11 +55,7 @@ adaptadores `EdenVirtTap` (Ctrl + clique), botão direito, **Conexões de Ponte*
 |---------|------------|----------------|-----------|
 | "a ponte desta VM não está configurada" (Linux) | a interface `macvtap` não existe ou a placa mudou de nome | botão **Ponte**, **Ativar ponte** | não trocar a placa sem refazer a ponte |
 | VM sem IP | cabo desconectado, Wi-Fi, ou a porta do switch só aceita um MAC | conferir o cabo; liberar mais de um MAC na porta (port security) | usar porta sem limite de MAC |
-| Aviso de que a ponte foi desfeita | a ponte de rede do Windows ficou sem IPv4 ou gateway | conferir a internet e o Visualizador de Eventos; com IP fixo, anote a configuração antes | o configurador desfaz a ponte sozinho quando a rede não volta |
 | VM sem IP dentro do VirtualBox (lab) | a placa do Linux de teste descarta MAC desconhecido | `VBoxManage modifyvm "NOME" --nic-promisc1 allow-all`, com a VM desligada | configurar o modo promíscuo ao criar o lab |
-| "a ponte está desligada" (Windows) | adaptadores desativados | botão **Ponte**, **Ligar** | |
-| "Could not open" no log (Windows) | outro programa está usando o adaptador, ou ele foi desativado | fechar o programa; **Desligar** e **Ligar** | |
-| "o Windows não montou a ponte sozinho" | Windows sem `netsh bridge` | montar em "Conexões de Rede", como descrito acima | |
 
 Removeu uma VM em ponte no Linux pelo terminal? O `edenvirt delete` mostra o comando para
 retirar a interface que sobrou.

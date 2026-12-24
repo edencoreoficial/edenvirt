@@ -50,3 +50,10 @@ def test_daemon_is_stopped_on_upgrade_and_uninstall():
 def test_path_task_is_always_checked_by_default():
     # com checkedonce a caixa vinha desmarcada nas atualizações por cima
     assert "checkedonce" not in ISS
+
+
+def test_bridge_is_only_packaged_when_asked_for():
+    block = ISS.split("#ifdef WithBridge")[1].split("#else")
+    assert 'edenvirt-bridge.exe"; DestDir' in block[0] and "tap\\*" in block[0]
+    assert "[InstallDelete]" in block[1].split("#endif")[0]
+    assert ISS.count('edenvirt-bridge.exe"; DestDir') == 1

@@ -49,7 +49,7 @@ ambiente.
 - Inicia, pausa, retoma e desliga VMs, de forma idempotente.
 - Controla o QEMU pelo QMP, em socket Unix.
 - Cria disco qcow2 e faz snapshots offline.
-- Modo ponte, para a VM aparecer na rede local ([docs/rede-ponte.md](docs/rede-ponte.md)).
+- Modo ponte no Linux, para a VM aparecer na rede local ([docs/rede-ponte.md](docs/rede-ponte.md)).
 - Guarda a configuração em TOML com backup automático e rollback.
 - Interface gráfica `edenvirt-gui`: lista de VMs, nova VM, iniciar, desligar,
   pausar, snapshots e botão para abrir o console.

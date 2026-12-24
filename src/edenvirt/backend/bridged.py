@@ -137,6 +137,11 @@ def status(mac: str, uid: int) -> dict[str, Any]:
 
 
 def _open_windows(busy: frozenset[str]) -> Bridge:
+    if windows_bridge.configurator() is None:
+        raise BackendError(
+            "a ponte no Windows ainda não está disponível nesta versão. Com a VM desligada, "
+            "mude a rede para NAT em 'Editar'"
+        )
     info = _windows_status()
     if info["missing"]:
         raise BackendError(

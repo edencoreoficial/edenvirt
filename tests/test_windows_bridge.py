@@ -195,6 +195,7 @@ def windows(monkeypatch):
     monkeypatch.setattr(bridged, "_on_windows", lambda: True)
     monkeypatch.setattr(wb, "net_devices", lambda: devices)
     monkeypatch.setattr(wb, "read_config", lambda: config)
+    monkeypatch.setattr(wb, "configurator", lambda: Path("edenvirt-bridge.exe"))
 
 
 def test_each_running_vm_gets_a_free_adapter(windows):
@@ -315,4 +316,10 @@ def test_missing_bridge_is_reported_before_starting_a_vm(windows, monkeypatch):
     info = bridged.status("52:54:00:00:00:01", -1)
     assert info["missing"] and not info["ready"]
     with pytest.raises(BackendError, match="não existe mais"):
+        bridged.open_bridge("52:54:00:00:00:01", -1)
+
+
+def test_vm_in_bridge_mode_is_told_to_use_nat_without_the_configurator(windows, monkeypatch):
+    monkeypatch.setattr(wb, "configurator", lambda: None)
+    with pytest.raises(BackendError, match="mude a rede para NAT"):
         bridged.open_bridge("52:54:00:00:00:01", -1)

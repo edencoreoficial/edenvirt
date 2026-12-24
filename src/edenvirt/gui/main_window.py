@@ -167,7 +167,7 @@ class MainWindow(QMainWindow):
         self._add_action(toolbar, "show", "Mostrar", self._show_vm)
         self._add_action(toolbar, "serial", "Console serial", self._serial_vm)
         self._add_action(toolbar, "edit", "Editar", self._edit_vm)
-        if current().supports(CAP_BRIDGE) or current().name == "windows":
+        if current().supports(CAP_BRIDGE):
             self._add_action(toolbar, "bridge", "Ponte", self._bridge_vm)
         self._add_action(toolbar, "rename", "Renomear", self._rename_vm)
         self._add_action(toolbar, "export", "Exportar", self._export_vm)
@@ -355,13 +355,7 @@ class MainWindow(QMainWindow):
         allowed = available_actions(state or "unknown", busy=name in self._busy)
         for key, action in self.act.items():
             if key == "bridge":
-                supported = current().supports(CAP_BRIDGE)
-                action.setEnabled(supported and bool(name) and name not in self._busy)
-                if not supported:
-                    action.setToolTip(
-                        "A ponte precisa do EdenVirt instalado para todos os usuários. "
-                        "Desinstale e instale de novo escolhendo essa opção."
-                    )
+                action.setEnabled(bool(name) and name not in self._busy)
             else:
                 action.setEnabled(key in ("new", "import") or key in allowed)
         can_snap = "snapshots" in allowed

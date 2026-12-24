@@ -1,8 +1,9 @@
 ; Inno Setup. Compile pelo build.ps1.
 ; Duas opções na instalação:
-;  - só para mim (padrão): sem administrador, sem o modo ponte;
-;  - para todos os usuários: em Program Files, pede administrador e inclui o configurador da
-;    ponte e o driver TAP. O EdenVirt em si continua rodando sem administrador.
+;  - só para mim (padrão): sem administrador;
+;  - para todos os usuários: em Program Files, pede administrador.
+; O configurador da ponte e o driver TAP só entram com /DWithBridge=1 (desenvolvimento), e só
+; na instalação para todos. O EdenVirt em si continua rodando sem administrador.
 #define AppName "EdenVirt"
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -37,8 +38,15 @@ Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortugue
 
 [Files]
 Source: "..\..\build\windows\dist\edenvirt\*"; DestDir: "{app}"; Excludes: "\edenvirt-bridge.exe,\tap"; Flags: recursesubdirs createallsubdirs ignoreversion
+#ifdef WithBridge
 Source: "..\..\build\windows\dist\edenvirt\edenvirt-bridge.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: IsAdminInstallMode
 Source: "..\..\build\windows\dist\edenvirt\tap\*"; DestDir: "{app}\tap"; Flags: ignoreversion; Check: IsAdminInstallMode
+#else
+; Atualização sobre uma versão de desenvolvimento que trazia a ponte.
+[InstallDelete]
+Type: files; Name: "{app}\edenvirt-bridge.exe"
+Type: filesandordirs; Name: "{app}\tap"
+#endif
 
 [Icons]
 Name: "{group}\EdenVirt"; Filename: "{app}\edenvirt-gui.exe"
@@ -181,7 +189,8 @@ procedure RemoveBridge();
 var
   ResultCode: Integer;
 begin
-  if not RegKeyExists(HKLM, 'SOFTWARE\EdenCore\EdenVirt\Bridge') then
+  if (not RegKeyExists(HKLM, 'SOFTWARE\EdenCore\EdenVirt\Bridge'))
+     or (not FileExists(ExpandConstant('{app}\edenvirt-bridge.exe'))) then
     exit;
   if (not Exec(ExpandConstant('{app}\edenvirt-bridge.exe'), 'remove', '', SW_HIDE,
                ewWaitUntilTerminated, ResultCode)) or (ResultCode <> 0) then
