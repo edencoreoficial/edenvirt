@@ -1,8 +1,8 @@
 """Ponte no Windows: leitura das placas e adaptadores, sem privilégio.
 
 Segurança por Design
-- Privilégios: nenhum. Só lê o registro (o que qualquer usuário pode ler) e, quando a
-  pessoa pede, chama o configurador pelo UAC.
+- Privilégios: nenhum. Só lê o registro (o que qualquer usuário pode ler), consulta
+  `netsh bridge list` e, quando a pessoa pede, chama o configurador pelo UAC.
 - Arquivos sensíveis: nenhum. A configuração da ponte fica em
   HKLM\\SOFTWARE\\EdenCore\\EdenVirt\\Bridge, que só administradores alteram.
 - Mitigação: o configurador só é oferecido quando o EdenVirt foi instalado em
@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import re
+import subprocess
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
@@ -151,6 +152,24 @@ def read_config() -> BridgeConfig:
             )
     except OSError:
         return BridgeConfig()
+
+
+def bridge_exists() -> bool | None:
+    """Há uma ponte de rede no Windows? None quando não dá para saber (sem `netsh bridge`)."""
+    system = os.environ.get("SYSTEMROOT", r"C:\Windows")
+    try:
+        done = subprocess.run(  # noqa: S603
+            [os.path.join(system, "System32", "netsh.exe"), "bridge", "list"],
+            capture_output=True,
+            timeout=15,
+            check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode != 0:
+        return None
+    return bool(GUID_RE.search(done.stdout.decode("utf-8", errors="replace")))
 
 
 def wired_cards(devices: Sequence[NetDevice]) -> list[NetDevice]:

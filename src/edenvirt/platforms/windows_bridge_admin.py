@@ -132,13 +132,14 @@ class Configurator:
         clear: Callable[[], None] = delete_config,
         pause: Callable[[float], None] = time.sleep,
         status: Callable[[], list[NetStatus]] = net_status,
+        warn: Callable[[str], None] = lambda message: _event(message, error=True),
     ) -> None:
         self.driver_dir = driver_dir
         self.netsh = str(system32 / "netsh.exe")
         self.pnputil = str(system32 / "pnputil.exe")
         self.run, self.devices, self.pause = run, devices, pause
         self.load, self.save, self.clear = load, save, clear
-        self.status = status
+        self.status, self.warn = status, warn
 
     # -- passos ---------------------------------------------------------------
     def verify_driver(self) -> None:
@@ -159,6 +160,21 @@ class Configurator:
         )
         if code != 0:
             raise ConfigureError(FAILED, f"netsh não alterou '{name}': {out.strip()}")
+
+    def _try_enable(self, name: str) -> None:
+        """Na configuração o adaptador já costuma estar habilitado, e há Windows em que o
+        netsh responde "a conexão não existe" mesmo assim. Tenta, registra e segue: se ele
+        estiver mesmo desabilitado, a montagem da ponte falha logo depois.
+        """
+        for attempt in range(3):
+            try:
+                self._set_admin(name, "enabled")
+                return
+            except ConfigureError as exc:
+                if attempt == 2:
+                    self.warn(f"ponte: aviso, segui sem ativar o adaptador: {exc}")
+                else:
+                    self.pause(2)
 
     def _remove_device(self, device: NetDevice) -> None:
         code, out = self.run([self.pnputil, "/remove-device", device.instance_id])
@@ -301,7 +317,7 @@ class Configurator:
                 self._remove_device(adapters.pop(name))
         chosen = [adapters[name] for name in ADAPTER_NAMES[:count]]
         for device in chosen:
-            self._set_admin(device.name, "enabled")
+            self._try_enable(device.name)
         old = self.load()
         guids = tuple(d.guid for d in chosen)
         created_bridge, members = old.created_bridge, old.bridged
@@ -335,7 +351,9 @@ class Configurator:
     def remove(self) -> None:
         config = self.load()
         left_over = ""
-        if config.created_bridge:
+        # Ponte apagada por fora não é erro: não há o que destruir.
+        existing = {g.lower() for g in self._existing_bridges()}
+        if config.created_bridge and config.created_bridge.lower() in existing:
             code, out = self.run([self.netsh, "bridge", "destroy", config.created_bridge])
             if code != 0:
                 left_over = f"apague a ponte de rede em Conexões de Rede: {out.strip()}"

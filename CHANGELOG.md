@@ -19,6 +19,11 @@ sem quebrar configurações nem comandos existentes.
 - `docs/rede-ponte.md`.
 - No Windows, o configurador confere o IPv4 e o gateway depois de montar a ponte e a desfaz
   se o computador ficar sem rede.
+- No Windows, o EdenVirt confere se a ponte de rede existe antes de ligar a VM.
+
+### Corrigido
+- Configurar a ponte não para mais quando o `netsh` recusa ativar um adaptador já habilitado.
+- Remover a ponte não falha quando ela já foi apagada no Windows.
 
 ### Segurança
 - Em ponte a VM fica exposta na LAN; a janela avisa antes de ativar.

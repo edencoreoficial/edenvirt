@@ -102,9 +102,13 @@ def _windows_status() -> dict[str, Any]:
     config = windows_bridge.read_config()
     mine = windows_bridge.own_adapters(devices)
     card = next((d.name for d in devices if d.guid.lower() == config.card.lower()), "")
+    ready = bool(mine) and config.enabled and bool(card)
+    # A configuração pode sobreviver à ponte (apagada em "Conexões de Rede").
+    missing = bool(mine) and windows_bridge.bridge_exists() is False
     return {
         "interface": ", ".join(d.name for d in mine),
-        "ready": bool(mine) and config.enabled and bool(card),
+        "ready": ready and not missing,
+        "missing": missing,
         "card": card,
         "per_vm": False,  # a ponte é do computador, não de cada VM
         "adapters": len(mine),
@@ -134,6 +138,11 @@ def status(mac: str, uid: int) -> dict[str, Any]:
 
 def _open_windows(busy: frozenset[str]) -> Bridge:
     info = _windows_status()
+    if info["missing"]:
+        raise BackendError(
+            "a ponte de rede do Windows não existe mais. Na janela, selecione a VM, clique "
+            "em 'Ponte' e em 'Configurar'"
+        )
     if not info["ready"]:
         raise BackendError(
             "a ponte está desligada ou não foi configurada. Na janela, selecione a VM e use "

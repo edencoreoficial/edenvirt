@@ -106,8 +106,11 @@ class WindowsBridgeDialog(QDialog):
         self.count.setRange(1, 4)
         self.count.setValue(max(configured, 1))
 
+        missing = bool(vm.get("missing"))
         if not configured:
             state = "Não configurada"
+        elif missing:
+            state = "A ponte de rede não existe mais; clique em Configurar"
         else:
             state = f"Ligada na placa {vm['card']}" if vm["ready"] else "Desligada"
         form = QFormLayout()
@@ -126,7 +129,7 @@ class WindowsBridgeDialog(QDialog):
         buttons = QDialogButtonBox()
         enabled = {
             "setup": bool(info["cards"]) and vm["mode"] == "bridge",
-            "on": bool(configured) and not vm["ready"],
+            "on": bool(configured) and not vm["ready"] and not missing,
             "off": bool(configured) and vm["ready"],
             "remove": bool(configured),
         }

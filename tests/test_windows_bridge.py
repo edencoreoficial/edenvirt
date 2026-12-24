@@ -41,6 +41,7 @@ class FakeSystem:
         self.commands: list[list[str]] = []
         self.config = wb.BridgeConfig()
         self.counter = 10
+        self.warnings: list[str] = []
         self.bridge_gets_ip = True
 
     def status(self):
@@ -91,6 +92,7 @@ class FakeSystem:
             clear=lambda: setattr(self, "config", wb.BridgeConfig()),
             pause=lambda _s: None,
             status=self.status,
+            warn=self.warnings.append,
         )
         obj.verify_driver = lambda: None
         return obj
@@ -281,3 +283,36 @@ def test_address_left_on_the_card_does_not_count(tmp_path):
     with pytest.raises(admin.ConfigureError) as error:
         configurator.setup(CARD, 1)
     assert error.value.code == wb.NETWORK_LOST and system.bridges == []
+
+
+def test_setup_goes_on_when_netsh_refuses_to_enable(tmp_path):
+    system = FakeSystem([card()])
+    real_run = system.run
+
+    def refuse_enable(command):
+        if list(command[-1:]) == ["admin=enabled"]:
+            return 1, "Esta conexão de rede não existe."
+        return real_run(command)
+
+    system.run = refuse_enable
+    system.configurator(tmp_path).setup(CARD, 1)
+    assert system.bridges == [BRIDGE] and len(system.warnings) == 1
+
+
+def test_remove_after_the_bridge_was_deleted_by_hand(tmp_path):
+    system = FakeSystem([card()])
+    configurator = system.configurator(tmp_path)
+    configurator.setup(CARD, 1)
+    system.bridges = []
+    system.commands.clear()
+    configurator.remove()
+    assert not [c for c in system.commands if c[1:3] == ["bridge", "destroy"]]
+    assert system.taps() == [] and system.config == wb.BridgeConfig()
+
+
+def test_missing_bridge_is_reported_before_starting_a_vm(windows, monkeypatch):
+    monkeypatch.setattr(wb, "bridge_exists", lambda: False)
+    info = bridged.status("52:54:00:00:00:01", -1)
+    assert info["missing"] and not info["ready"]
+    with pytest.raises(BackendError, match="não existe mais"):
+        bridged.open_bridge("52:54:00:00:00:01", -1)
