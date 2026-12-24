@@ -3,10 +3,12 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.4.0] - 2026-12-23
 
 Modo ponte no Linux: a VM aparece na rede local como outro computador. Incremento MINOR:
 recurso novo, sem quebrar configurações nem comandos existentes.
+
+Esta release publica **só o pacote `.deb`**. No Windows, continue com o instalador da 1.3.0.
 
 ### Adicionado
 - Rede **Ponte** no Linux, na janela (botão **Ponte**) e na CLI (`--network bridge`).
@@ -25,6 +27,10 @@ recurso novo, sem quebrar configurações nem comandos existentes.
 - A ponte **ainda não está disponível**: nos testes em hardware o computador ficou sem
   internet ou o Windows não montou a ponte. O código está no repositório, mas o instalador
   não traz o configurador nem o driver.
+
+### Limitações conhecidas
+- Testado em Debian 13 dentro do VirtualBox, ainda não em Linux físico. Nesse lab a VM só
+  recebeu IP com a placa do Linux de teste em modo promíscuo (veja `docs/rede-ponte.md`).
 
 ### Segurança
 - Em ponte a VM fica exposta na LAN; a janela avisa antes de ativar.

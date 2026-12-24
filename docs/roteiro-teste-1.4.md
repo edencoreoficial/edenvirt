@@ -11,7 +11,7 @@ Preparação no computador que roda o VirtualBox, com a VM de lab desligada:
 ```
 
 - [ ] `packaging/build-deb.sh` gera o pacote
-- [ ] `sudo apt install ./dist/edenvirt_1.4.0~dev5_all.deb` instala
+- [ ] `sudo apt install ./dist/edenvirt_1.4.0_all.deb` instala
 - [ ] Nova VM com rede **Ponte** e um ISO; a janela "Ponte" abre
 - [ ] **Ativar ponte** pede a senha de administrador e conclui
 - [ ] Cancelar a senha mostra "a autorização foi cancelada ou recusada" e nada muda
@@ -23,7 +23,7 @@ Preparação no computador que roda o VirtualBox, com a VM de lab desligada:
 - [ ] Apagar uma VM em ponte pela janela oferece remover a ponte
 - [ ] VM em NAT continua funcionando como antes
 
-## Windows (só regressão: a ponte fica de fora)
+## Windows (fica para a próxima versão com instalador; a 1.4.0 publica só o `.deb`)
 
 - [ ] `packaging\windows\build.ps1` gera o instalador, sem `dist\tap-windows6` novo
 - [ ] Atualização "para todos os usuários" apaga `edenvirt-bridge.exe` e a pasta `tap`
