@@ -11,13 +11,13 @@ Preparação no computador que roda o VirtualBox, com a VM de lab desligada:
 ```
 
 - [ ] `packaging/build-deb.sh` gera o pacote
-- [ ] `sudo apt install ./dist/edenvirt_1.4.0~dev3_all.deb` instala
+- [ ] `sudo apt install ./dist/edenvirt_1.4.0~dev4_all.deb` instala
 - [ ] Nova VM com rede **Ponte** e um ISO; a janela "Ponte" abre
 - [ ] **Ativar ponte** pede a senha de administrador e conclui
 - [ ] Cancelar a senha mostra "a autorização foi cancelada ou recusada" e nada muda
 - [ ] A VM liga e recebe IP da sua rede (`ip -br a` dentro dela)
 - [ ] Outro equipamento da rede faz ping na VM
-- [ ] Depois de `sudo reboot`, `sudo edenvirt-net bridged list` mostra a ponte e a VM liga
+- [ ] Depois de `sudo reboot`, `systemctl status edenvirt-net.service` sem falha e a VM liga
 - [ ] **Remover ponte** apaga a interface (`ip -br link` sem nome começando com `ev`)
 - [ ] Apagar uma VM em ponte pela janela oferece remover a ponte
 - [ ] VM em NAT continua funcionando como antes

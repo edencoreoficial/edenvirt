@@ -15,6 +15,10 @@ recurso novo, sem quebrar configurações nem comandos existentes.
 - Workflow de build no GitHub e política de assinatura de código (ainda sem assinatura).
 - `docs/rede-ponte.md`.
 
+### Corrigido
+- Ponte no Linux depois de reiniciar: o serviço `edenvirt-net` não conseguia entregar o
+  `/dev/tapN` ao usuário (`Operation not permitted`) e a VM não ligava.
+
 ### Windows
 - A ponte **ainda não está disponível**: nos testes em hardware o computador ficou sem
   internet ou o Windows não montou a ponte. O código está no repositório, mas o instalador
@@ -23,6 +27,8 @@ recurso novo, sem quebrar configurações nem comandos existentes.
 ### Segurança
 - Em ponte a VM fica exposta na LAN; a janela avisa antes de ativar.
 - Só o `edenvirt-net` roda como root, com senha de administrador a cada uso.
+- O serviço de boot ganha `CAP_CHOWN`, além de `CAP_NET_ADMIN`, para entregar o
+  dispositivo da ponte ao dono da VM.
 - O macOS passa para a 1.5.0.
 
 ## [1.3.0] - 2026-12-23

@@ -89,6 +89,15 @@ def test_systemd_unit_points_to_the_installed_path(deb, tmp_path):
     assert launcher.startswith("#!/usr/bin/python3\n") and "edenvirt.daemon.__main__" in launcher
 
 
+def test_boot_service_can_hand_the_bridge_device_to_the_user(deb, tmp_path):
+    subprocess.run(["dpkg-deb", "-x", str(deb), str(tmp_path)], check=True)  # noqa: S603
+    unit = (tmp_path / "usr/lib/systemd/system/edenvirt-net.service").read_text()
+    assert "\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN\n" in unit
+    script = (tmp_path / "usr/sbin/edenvirt-net").read_text()
+    # Sem CAP_FOWNER, o chmod só funciona enquanto o dispositivo ainda é do root.
+    assert script.index('chmod 600 -- "${device}"') < script.index('chown -- "${user}" "${device}"')
+
+
 def test_maintainer_scripts_do_not_touch_network_or_services(deb, tmp_path):
     subprocess.run(["dpkg-deb", "-e", str(deb), str(tmp_path)], check=True)  # noqa: S603
     for name in ("postinst", "prerm", "postrm"):

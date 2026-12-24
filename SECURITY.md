@@ -19,7 +19,9 @@ observou. Não inclua credenciais, chaves ou dados reais de clientes.
 Um gerenciador de VMs é superfície de ataque crítica. São de interesse especial:
 injeção de argumentos no QEMU, travessia de diretório, permissões de sockets e
 arquivos, e qualquer caminho que exija privilégio além do acesso a `/dev/kvm`. Também o
-`edenvirt-net` (Linux), que roda como root para configurar rede. O `edenvirt-bridge.exe`
+`edenvirt-net` (Linux), que roda como root para configurar rede. O serviço de boot
+fica restrito a `CAP_NET_ADMIN` e `CAP_CHOWN` (entregar o dispositivo da ponte ao dono
+da VM). O `edenvirt-bridge.exe`
 (Windows) está no código, mas não é distribuído no instalador.
 
 ## Versões suportadas

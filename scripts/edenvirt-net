@@ -605,8 +605,10 @@ ensure_macvtap() {
   if command -v udevadm >/dev/null 2>&1; then
     udevadm settle --timeout=5 || log "AVISO: o udev demorou; confira a permissão de ${device}"
   fi
+  # O chmod vem antes do chown: depois de entregar o arquivo, o serviço de boot
+  # não tem CAP_FOWNER para mexer nele.
+  [[ "$(stat -c '%a' -- "${device}")" == "600" ]] || chmod 600 -- "${device}"
   chown -- "${user}" "${device}"
-  chmod 600 -- "${device}"
 }
 
 bridged_entry() {

@@ -10,7 +10,8 @@ Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/local/sbin/edenvirt-net apply
 # Só mexe em interfaces de rede; sem acesso a /home e sem ganhar privilégios.
-CapabilityBoundingSet=CAP_NET_ADMIN
+# CAP_CHOWN serve apenas para entregar o /dev/tapN da ponte ao dono da VM.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_CHOWN
 NoNewPrivileges=yes
 ProtectHome=yes
 PrivateTmp=yes
