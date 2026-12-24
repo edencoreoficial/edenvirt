@@ -9,6 +9,7 @@ from edenvirt.core.errors import BackendError, ValidationError
 from edenvirt.gui import logic
 from edenvirt.platforms import windows_bridge as wb
 from edenvirt.platforms import windows_bridge_admin as admin
+from edenvirt.platforms import windows_netstatus as ns
 
 CARD = "{92145683-D1AD-4887-BA44-9B2A6A29B8F1}"
 BRIDGE = "{5F2845CB-7ADA-44F5-AF2C-2BD9D2B94AB1}"
@@ -20,6 +21,10 @@ def guid(n: int) -> str:
 
 def card(name="Ethernet", media=14, chars=0x84, gid=CARD, component="pci\\ven_10ec"):
     return wb.NetDevice(gid, name, component, 6, media, chars, "PCI\\X")
+
+
+def online(gid=CARD, mac="a8a1592cfb5f", address="192.168.20.10", gateway="192.168.20.1"):
+    return ns.NetStatus(gid, mac, True, address, gateway)
 
 
 def tap(name, n):
@@ -36,6 +41,17 @@ class FakeSystem:
         self.commands: list[list[str]] = []
         self.config = wb.BridgeConfig()
         self.counter = 10
+        self.bridge_gets_ip = True
+
+    def status(self):
+        if not self.bridges:
+            return [online()]
+        if self.config.created_bridge or self.bridges == [BRIDGE]:
+            found = (
+                online(BRIDGE) if self.bridge_gets_ip else online(BRIDGE, address="", gateway="")
+            )
+            return [found]
+        return [online(self.bridges[0])]
 
     def run(self, command):
         cmd = [str(c) for c in command]
@@ -74,6 +90,7 @@ class FakeSystem:
             save=lambda c: setattr(self, "config", c),
             clear=lambda: setattr(self, "config", wb.BridgeConfig()),
             pause=lambda _s: None,
+            status=self.status,
         )
         obj.verify_driver = lambda: None
         return obj
@@ -205,3 +222,62 @@ def test_changing_the_card_rebuilds_our_bridge(tmp_path):
     verbs = [c[1:4] for c in system.commands if c[1] == "bridge"]
     assert ["bridge", "destroy", BRIDGE] in verbs
     assert ["bridge", "create", other] in verbs and system.config.card == other
+
+
+def test_bridge_without_ip_is_undone(tmp_path):
+    system = FakeSystem([card(), tap("OpenVPN Connect", 1)])
+    system.bridge_gets_ip = False
+    with pytest.raises(admin.ConfigureError) as error:
+        system.configurator(tmp_path).setup(CARD, 2)
+    assert error.value.code == wb.NETWORK_LOST and "a rede voltou" in str(error.value)
+    assert system.bridges == [] and system.taps() == ["OpenVPN Connect"]
+    assert system.config == wb.BridgeConfig()
+
+
+def test_half_built_bridge_is_undone_too(tmp_path):
+    system = FakeSystem([card()])
+    system.bridge_gets_ip = False
+    real_run = system.run
+
+    def fail_add(command):
+        if list(command[1:3]) == ["bridge", "add"]:
+            return 1, "recusado"
+        return real_run(command)
+
+    system.run = fail_add
+    with pytest.raises(admin.ConfigureError) as error:
+        system.configurator(tmp_path).setup(CARD, 2)
+    assert error.value.code == wb.NETWORK_LOST and system.bridges == []
+
+
+def test_unreadable_network_changes_nothing(tmp_path):
+    system = FakeSystem([card()])
+    configurator = system.configurator(tmp_path)
+    configurator.status = list
+    with pytest.raises(admin.ConfigureError, match="nada foi alterado"):
+        configurator.setup(CARD, 1)
+    assert system.taps() == [] and system.bridges == []
+
+
+def test_adapter_structure_matches_windows_x64():
+    import ctypes
+
+    if ctypes.sizeof(ctypes.c_void_p) == 8:
+        assert ctypes.sizeof(ns._Address) == 48
+        assert ctypes.sizeof(ns._Adapter) == 704
+    assert ns._usable(b"169.254.1.2") == "" and ns._usable(b"10.0.0.2") == "10.0.0.2"
+
+
+def test_address_left_on_the_card_does_not_count(tmp_path):
+    system = FakeSystem([card()])
+    configurator = system.configurator(tmp_path)
+
+    def stale():
+        if not system.bridges:
+            return [online()]
+        return [online(), online(BRIDGE, address="", gateway="")]
+
+    configurator.status = stale
+    with pytest.raises(admin.ConfigureError) as error:
+        configurator.setup(CARD, 1)
+    assert error.value.code == wb.NETWORK_LOST and system.bridges == []

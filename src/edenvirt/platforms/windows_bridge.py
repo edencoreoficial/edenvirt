@@ -256,6 +256,11 @@ RESULTS = {
         "nada mais precisa ser feito"
     ),
     8: "o configurador falhou; veja o Visualizador de Eventos, origem EdenVirt",
+    9: (
+        "a ponte deixaria este computador sem internet e foi desfeita. Confira a conexão. "
+        "Se a placa usa IP fixo, a ponte não herda essa configuração"
+    ),
     _ERROR_CANCELLED: "a autorização foi cancelada",
 }
 BRIDGE_BY_HAND = 7
+NETWORK_LOST = 9

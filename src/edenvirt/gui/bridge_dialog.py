@@ -118,7 +118,8 @@ class WindowsBridgeDialog(QDialog):
         warning = QLabel(
             WARNING.replace("Este computador não conversa com a VM por essa rede, e o", "O")
             + " O Windows vai pedir permissão de administrador; a internet deste computador "
-            "pode cair por alguns segundos enquanto a ponte é montada."
+            "cai enquanto a ponte é montada (até um minuto). Se não voltar, o EdenVirt "
+            "desfaz a ponte sozinho."
         )
         warning.setWordWrap(True)
 

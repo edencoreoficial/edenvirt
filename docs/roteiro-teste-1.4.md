@@ -31,6 +31,8 @@ mão nos testes, apague-a em "Conexões de Rede".
 - [ ] O instalador pergunta "só para mim" ou "todos os usuários"
 - [ ] "Todos os usuários" instala em `C:\Program Files\EdenVirt`
 - [ ] Botão **Ponte** habilitado; **Configurar** pede o UAC uma vez
+- [ ] Depois de Configurar, `ping -n 4 1.1.1.1` no computador responde; se a ponte não receber
+      IP, ela é desfeita sozinha em cerca de um minuto, com aviso, e o `ping` volta
 - [ ] Depois: `EdenVirtTap` e "Ponte de Rede" aparecem em "Conexões de Rede"
 - [ ] A internet do computador continua funcionando
 - [ ] A VM em ponte recebe IP da rede

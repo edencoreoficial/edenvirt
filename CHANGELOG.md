@@ -17,6 +17,8 @@ sem quebrar configurações nem comandos existentes.
   Até 4 VMs em ponte ao mesmo tempo.
 - Workflow de build no GitHub e política de assinatura de código (ainda sem assinatura).
 - `docs/rede-ponte.md`.
+- No Windows, o configurador confere o IPv4 e o gateway depois de montar a ponte e a desfaz
+  se o computador ficar sem rede.
 
 ### Segurança
 - Em ponte a VM fica exposta na LAN; a janela avisa antes de ativar.

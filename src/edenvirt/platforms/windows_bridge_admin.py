@@ -10,7 +10,8 @@ Segurança por Design
 - Mitigação: programas do Windows chamados por caminho absoluto, em lista e sem shell;
   SHA-256 dos arquivos do driver conferido antes de instalar; só mexe nos adaptadores
   EdenVirtTap; desfaz os adaptadores novos se a instalação falhar; só apaga a ponte de
-  rede se foi o EdenVirt que a criou.
+  rede se foi o EdenVirt que a criou. Se o computador perder o endereço IPv4 ou o
+  gateway depois de montar a ponte, desfaz tudo sozinho.
 """
 
 from __future__ import annotations
@@ -29,6 +30,7 @@ from .windows_bridge import (
     CONFIG_KEY,
     GUID_RE,
     MAX_ADAPTERS,
+    NETWORK_LOST,
     BridgeConfig,
     NetDevice,
     net_devices,
@@ -36,8 +38,11 @@ from .windows_bridge import (
     read_config,
     wired_cards,
 )
+from .windows_netstatus import NetStatus, net_status
 
 OK, BAD_ARGS, NOT_ADMIN, NO_CARD, BAD_DRIVER, INSTALL_FAILED, FAILED = 0, 2, 3, 4, 5, 6, 8
+NETWORK_WAIT = 60  # segundos para a ponte receber IPv4 e gateway
+NETWORK_STABLE = 5  # leituras boas seguidas; logo após o netsh o estado antigo ainda aparece
 
 # tap-windows6 9.27.0 oficial (amd64), de github.com/OpenVPN/tap-windows6/releases
 DRIVER_FILES = {
@@ -126,12 +131,14 @@ class Configurator:
         save: Callable[[BridgeConfig], None] = write_config,
         clear: Callable[[], None] = delete_config,
         pause: Callable[[float], None] = time.sleep,
+        status: Callable[[], list[NetStatus]] = net_status,
     ) -> None:
         self.driver_dir = driver_dir
         self.netsh = str(system32 / "netsh.exe")
         self.pnputil = str(system32 / "pnputil.exe")
         self.run, self.devices, self.pause = run, devices, pause
         self.load, self.save, self.clear = load, save, clear
+        self.status = status
 
     # -- passos ---------------------------------------------------------------
     def verify_driver(self) -> None:
@@ -215,6 +222,60 @@ class Configurator:
             self.save(config)
         return config
 
+    # -- rede do computador ---------------------------------------------------
+    def _baseline(self, card: str) -> NetStatus:
+        """A rede da placa antes de mexer: nela mesma ou na ponte que já a contém."""
+        wanted = [card, self.load().created_bridge, *self._existing_bridges()]
+        entries = {s.guid.lower(): s for s in self.status()}
+        for guid in wanted:
+            if guid and guid.lower() in entries:
+                return entries[guid.lower()]
+        raise ConfigureError(
+            FAILED,
+            "não foi possível ler a rede da placa; nada foi alterado. "
+            "Remova a ponte e configure de novo",
+        )
+
+    def _existing_bridges(self) -> list[str]:
+        try:
+            return self._bridge_ids()
+        except ConfigureError:
+            return []
+
+    def _network_back(self, before: NetStatus, ignore: str = "") -> bool:
+        """Espera o computador ter de novo o que tinha (IPv4 e, se havia, gateway).
+
+        `ignore` é a placa que entrou na ponte: o endereço que ainda aparecer nela não vale.
+        """
+        if not before.address:
+            return True  # a placa já estava sem rede: não há o que perder
+        bridges = {g.lower() for g in self._existing_bridges()}
+        good = 0
+        for _ in range(NETWORK_WAIT):
+            ok = False
+            for now in self.status():
+                guid = now.guid.lower()
+                if guid == ignore.lower():
+                    continue
+                same = now.mac == before.mac or guid in bridges or guid == before.guid.lower()
+                ok = ok or bool(same and now.address and (now.gateway or not before.gateway))
+            good = good + 1 if ok else 0
+            if good >= NETWORK_STABLE:
+                return True
+            self.pause(1)
+        return False
+
+    def _undo_if_offline(self, before: NetStatus, card: str) -> None:
+        if self._network_back(before, ignore=card):
+            return
+        addressing = "DHCP" if before.dhcp else "IP fixo"
+        self.remove()
+        restored = "a rede voltou" if self._network_back(before) else "a rede NÃO voltou"
+        raise ConfigureError(
+            NETWORK_LOST,
+            f"a ponte ficou sem IPv4 ou gateway (placa com {addressing}); desfeita, {restored}",
+        )
+
     # -- verbos ---------------------------------------------------------------
     def setup(self, card: str, count: int) -> None:
         if not GUID_RE.fullmatch(card) or not 1 <= count <= MAX_ADAPTERS:
@@ -223,6 +284,7 @@ class Configurator:
         if card.lower() not in {d.guid.lower() for d in wired_cards(devices)}:
             raise ConfigureError(NO_CARD, "placa não encontrada")
         self.verify_driver()
+        before = self._baseline(card)
         adapters = {d.name: d for d in own_adapters(devices)}
         created: list[NetDevice] = []
         try:
@@ -255,7 +317,12 @@ class Configurator:
             bridged=tuple(g for g in members if g in guids),
         )
         self.save(config)
-        self._join_bridge(config)
+        try:
+            self._join_bridge(config)
+        finally:
+            # Também no caminho de erro: a ponte pode ter sido criada pela metade.
+            if self.load().created_bridge:
+                self._undo_if_offline(before, card)
 
     def switch(self, enabled: bool) -> None:
         mine = own_adapters(self.devices())
