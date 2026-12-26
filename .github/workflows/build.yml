@@ -46,6 +46,19 @@ jobs:
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
               choco install innosetup -y --no-progress
           }
+      - name: Firmware UEFI
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          # Origem documentada em packaging\windows\firmware\README.md.
+          $url = "https://mirrors.edge.kernel.org/debian/pool/main/e/edk2/ovmf_2025.02-8+deb13u1_all.deb"
+          $tmp = Join-Path $env:RUNNER_TEMP "ovmf"
+          New-Item -ItemType Directory -Force $tmp | Out-Null
+          Invoke-WebRequest -UseBasicParsing $url -OutFile "$tmp\ovmf.deb"
+          tar -xf "$tmp\ovmf.deb" -C $tmp
+          tar -xf "$tmp\data.tar.xz" -C $tmp "*OVMF_CODE_4M.fd" "*OVMF_VARS_4M.fd"
+          # O build.ps1 confere o SHA-256 dos dois antes de empacotar.
+          Copy-Item "$tmp\usr\share\OVMF\OVMF_CODE_4M.fd", "$tmp\usr\share\OVMF\OVMF_VARS_4M.fd" packaging\windows\firmware
       - name: Instalador
         shell: powershell
         run: powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1

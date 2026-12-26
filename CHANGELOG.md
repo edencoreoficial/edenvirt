@@ -3,6 +3,13 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não publicado]
+
+### Corrigido
+- CI: o instalador do Windows não era gerado no GitHub Actions. O `build.ps1` recusava o
+  runner, que roda como administrador, e o firmware UEFI não era baixado. A recusa continua
+  valendo fora dos runners hospedados pelo GitHub. O pacote publicado não muda.
+
 ## [1.4.1] - 2026-12-25
 
 Correções de segurança. Incremento PATCH: nenhum recurso novo e nenhuma mudança de

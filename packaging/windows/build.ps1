@@ -20,8 +20,12 @@ $ErrorActionPreference = "Stop"
 $root = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 Set-Location $root
 
+# Os runners Windows hospedados pelo GitHub rodam como administrador e são descartados ao
+# fim do job. Só neles a trava é dispensada; em máquina própria ela continua valendo.
+$hosted = $env:GITHUB_ACTIONS -eq "true" -and $env:RUNNER_ENVIRONMENT -eq "github-hosted"
 $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-if (([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+$admin = ([Security.Principal.WindowsPrincipal]$id).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if ($admin -and -not $hosted) {
     throw "Rode em um PowerShell comum, nao como administrador."
 }
 
@@ -85,6 +89,7 @@ if ($PonteExperimental) {
 
 $iscc = (Get-Command iscc.exe -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" }
+if (-not (Test-Path $iscc)) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
 if (-not (Test-Path $iscc)) { throw "Inno Setup nao encontrado. Instale: winget install --id JRSoftware.InnoSetup -e" }
 New-Item -ItemType Directory -Force dist | Out-Null
 $options = @("/DAppVersion=$version")
