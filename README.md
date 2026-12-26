@@ -19,8 +19,8 @@ didático.
 
 Versão **1.5.0** para Linux desktop: Debian e derivados, com pacote `.deb`
 ([instalação](docs/instalacao-deb.md)), e Arch, com `PKGBUILD`
-([instalação no Arch](docs/instalacao-arch.md)). Para **Windows 10 e 11** de 64 bits, o instalador mais
-recente é o da 1.3.0, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
+([instalação no Arch](docs/instalacao-arch.md)). Para **Windows 10 e 11** de 64 bits há o instalador
+`EdenVirt-1.5.0-setup.exe`, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
 "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
 tap e host-only (no Windows, por enquanto só NAT). O instalador do Windows não é assinado, então o
 SmartScreen avisa na primeira execução, e o QEMU precisa estar instalado (o EdenVirt não o leva

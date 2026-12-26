@@ -1,4 +1,4 @@
-# EdenVirt no Windows 10 e 11 (1.2.0)
+# EdenVirt no Windows 10 e 11 (1.5.0)
 
 O EdenVirt roda no Windows 10 e 11 de 64 bits usando o QEMU com a aceleração WHPX (Windows
 Hypervisor Platform), a mesma que o Hyper-V usa. Esta página explica a instalação, o que
@@ -25,8 +25,7 @@ funciona, o que não funciona e como a segurança foi tratada sem o sandbox do L
 
 ## Instalação
 
-Baixe `EdenVirt-X.Y.Z-setup.exe` e o `SHA256SUMS-windows` na página de releases (a 1.4.0 não
-tem instalador do Windows: use o da 1.3.0), confira a soma
+Baixe `EdenVirt-X.Y.Z-setup.exe` e o `SHA256SUMS-windows` na página de releases, confira a soma
 e execute o instalador. Ele instala só para o seu usuário (não pede administrador) e oferece
 adicionar o comando `edenvirt` ao PATH. Para compilar você mesmo, veja `packaging/windows/build.ps1`.
 

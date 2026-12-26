@@ -19,6 +19,11 @@ funcionava.
 - O aviso do `install.sh` sobre o KVM confere o acesso ao `/dev/kvm`, não o grupo.
 - CI: actions atualizadas para versões com Node.js 24.
 
+### Windows
+- O instalador volta a ser publicado e traz as correções de segurança da 1.4.1, que o
+  instalador 1.3.0 não tem. **Atualização recomendada.** A instalação por cima mantém as VMs.
+- A rede continua só em NAT; o modo ponte não é distribuído no Windows.
+
 ### Corrigido
 - CI: o instalador do Windows não era gerado no GitHub Actions. O `build.ps1` recusava o
   runner, que roda como administrador, e o firmware UEFI não era baixado. A recusa continua
