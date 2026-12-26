@@ -53,7 +53,8 @@ read_version() {
   [[ -n "${v_py}" ]] || die "não achei a versão no pyproject.toml"
   [[ "${v_py}" == "${v_init}" ]] || die "versão diferente: pyproject=${v_py}, __init__=${v_init}"
   [[ "${v_py}" =~ ^[0-9]+\.[0-9]+\.[0-9]+(\.dev[0-9]+)?$ ]] || die "versão '${v_py}' inválida (use X.Y.Z ou X.Y.Z.devN)"
-  top="$(sed -n 's/^## \[\(.*\)\].*/\1/p' "${ROOT}/CHANGELOG.md" | head -n1)"
+  # "Não publicado" reúne mudanças que não alteram o pacote (CI, docs) e não conta como versão.
+  top="$(sed -n -e '/^## \[Não publicado\]/d' -e 's/^## \[\(.*\)\].*/\1/p' "${ROOT}/CHANGELOG.md" | head -n1)"
   if [[ "${v_py}" == *.dev* ]]; then
     # Versão de desenvolvimento: o CHANGELOG ainda está em "Não lançado"; no Debian vira X.Y.Z~devN.
     [[ "${top}" == "Não lançado" ]] || die "versão ${v_py} em desenvolvimento, mas o topo do CHANGELOG é '${top}'"
