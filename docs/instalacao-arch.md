@@ -13,7 +13,38 @@ No Arch não se instala pacote sobre um sistema desatualizado. Se o kernel for a
 reinicie antes de continuar, porque os módulos do kernel antigo saem do disco e o KVM ou a
 rede podem falhar.
 
-## Opção 1: pacote (recomendada)
+## Opção 1: pacote pronto (recomendada)
+
+Baixe o pacote e a soma da [release](https://github.com/edencoreoficial/edenvirt/releases/latest):
+
+```bash
+curl -fLO https://github.com/edencoreoficial/edenvirt/releases/download/v1.5.0/edenvirt-1.5.0-2-any.pkg.tar.zst
+```
+
+```bash
+curl -fLO https://github.com/edencoreoficial/edenvirt/releases/download/v1.5.0/SHA256SUMS-arch
+```
+
+Confira. Só continue se a resposta for `OK`, porque o pacote não é assinado:
+
+```bash
+sha256sum -c SHA256SUMS-arch
+```
+
+```bash
+sudo pacman -U ./edenvirt-1.5.0-2-any.pkg.tar.zst
+```
+
+Para a interface gráfica e o console:
+
+```bash
+sudo pacman -S --needed pyside6 python-pyte virt-viewer
+```
+
+O `pacman -Syu` não atualiza o EdenVirt: para uma versão nova, baixe o pacote novo e repita o
+`pacman -U`. Remoção: `sudo pacman -Rs edenvirt`.
+
+## Opção 2: montar o pacote
 
 ```bash
 sudo pacman -S --needed base-devel git pyside6 python-pyte virt-viewer
@@ -33,11 +64,7 @@ makepkg -si
 
 Rode o `makepkg` como usuário comum. Remoção: `sudo pacman -Rs edenvirt`.
 
-O código fica na pasta da versão atual do Python. Depois de uma atualização do Python (por
-exemplo 3.14 para 3.15), o `pacman` acusa a dependência: remova o EdenVirt, atualize e
-rode `makepkg -si` de novo.
-
-## Opção 2: install.sh (só para o seu usuário)
+## Opção 3: install.sh (só para o seu usuário)
 
 ```bash
 ./install.sh --gui --net
@@ -50,7 +77,7 @@ Os comandos ficam em `~/.local/bin`, que o Arch não coloca no `PATH`. Adicione 
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Não use as duas opções na mesma máquina.
+Não misture o `install.sh` com o pacote na mesma máquina.
 
 ## Solução de problemas
 
