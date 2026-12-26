@@ -17,8 +17,9 @@ didático.
 
 ## Estado do projeto
 
-Versão **1.4.1** para Linux desktop (Debian e derivados, com pacote `.deb`, veja a
-[instalação](docs/instalacao-deb.md)). Para **Windows 10 e 11** de 64 bits, o instalador mais
+Versão **1.5.0** para Linux desktop: Debian e derivados, com pacote `.deb`
+([instalação](docs/instalacao-deb.md)), e Arch, com `PKGBUILD`
+([instalação no Arch](docs/instalacao-arch.md)). Para **Windows 10 e 11** de 64 bits, o instalador mais
 recente é o da 1.3.0, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
 "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
 tap e host-only (no Windows, por enquanto só NAT). O instalador do Windows não é assinado, então o
@@ -29,7 +30,7 @@ processadores Intel ainda não foram testados. O projeto, antes chamado edenvm-m
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 
 Núcleo, backend, daemon `edenvirtd`, CLI `edenvirt` e interface gráfica `edenvirt-gui` foram
-testados em VM de lab Debian 13 com KVM real. A rede de laboratório usa o modo `tap` com o
+testados em VM de lab Debian 13 e Arch com KVM. A rede de laboratório usa o modo `tap` com o
 `edenvirt-net`, que substitui o modo bridge (este nunca funcionou com o sandbox do QEMU). As
 unidades systemd do daemon e do `edenvirt-net` foram validadas no lab, inclusive depois de
 reiniciar a máquina.
@@ -58,7 +59,7 @@ ambiente.
 
 ## Requisitos
 
-- Debian 12/13, Ubuntu 22.04+ ou Arch e derivados (em teste, 1.5.0), com virtualização ativa
+- Debian 12/13, Ubuntu 22.04+ ou Arch (os derivados do Arch ainda não foram testados), com virtualização ativa
   (`/dev/kvm`).
 - Python 3.11 ou superior.
 - Pacotes: `qemu-system-x86`, `qemu-system-modules-spice`, `qemu-utils`, `ovmf`, `virt-viewer`

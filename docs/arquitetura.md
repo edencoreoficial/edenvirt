@@ -79,8 +79,8 @@ O contrato (`platforms/base.py`) tem uma regra de segurança: na dúvida, recusa
 conexão. Toda plataforma nova precisa passar em `tests/test_platforms_contract.py`.
 
 Recursos que nem todo sistema tem (`sandbox`, `tap`, `hostonly`) são indicados por
-`supports(CAP_...)`; o QEMU só recebe `-sandbox` quando a plataforma o oferece. Windows e macOS
-entram nas versões 1.2.0 e 1.5.0, cada uma com a sua implementação.
+`supports(CAP_...)`; o QEMU só recebe `-sandbox` quando a plataforma o oferece. O Windows
+entrou na 1.2.0; o macOS fica para depois, sem versão definida.
 
 ## Decisões
 

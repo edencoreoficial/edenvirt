@@ -3,13 +3,16 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.5.0] - 2026-12-26
 
-Versão em desenvolvimento 1.5.0. Incremento MINOR: suporte a uma nova família de distribuições.
+Suporte ao Arch Linux. Incremento MINOR: nova família de distribuições, sem quebrar o que já
+funcionava.
 
 ### Adicionado
 - Arch e derivados: `install.sh` usa o `pacman` e há um `PKGBUILD` em `packaging/arch`.
 - Firmware UEFI no caminho do Arch (`/usr/share/edk2/x64/`).
+- Documentação: instalação no Arch e, para quem testa a ponte dentro do VirtualBox, o modo
+  promíscuo também na placa do Linux convidado.
 
 ### Alterado
 - As mensagens de pacote ausente mostram o comando da sua distribuição (`apt-get` ou `pacman`).

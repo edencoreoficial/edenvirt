@@ -10,7 +10,7 @@ rede do seu computador.
 Só funciona em **rede cabeada**. Em Wi-Fi o ponto de acesso descarta os quadros com o MAC da
 VM; use NAT.
 
-## Linux (pacote .deb)
+## Linux
 
 1. Crie ou edite a VM (desligada) e escolha a rede **Ponte**.
 2. Na janela "Ponte", escolha a placa e clique em **Ativar ponte**.
@@ -54,9 +54,10 @@ sem internet ou o próprio Windows não montou a ponte, e a causa não foi deter
 | Sintoma | Causa Raiz | Ação Corretiva | Prevenção |
 |---------|------------|----------------|-----------|
 | "a ponte desta VM não está configurada" (Linux) | a interface `macvtap` não existe, a placa mudou de nome ou o serviço de boot falhou | conferir `systemctl status edenvirt-net.service`; depois botão **Ponte**, **Ativar ponte** | não trocar a placa sem refazer a ponte |
-| "não há agente de autenticação nesta sessão" (XFCE) | nenhum programa da sessão sabe pedir a senha | `sudo apt install mate-polkit`, sair e entrar de novo na sessão | conferir com `pgrep -af polkit`: além do `polkitd` deve haver um agente |
+| "não há agente de autenticação nesta sessão" (XFCE) | nenhum programa da sessão sabe pedir a senha | instalar um agente do polkit (no Debian, `sudo apt install mate-polkit`; no lab Arch, `polkit-gnome`), sair e entrar de novo na sessão | conferir com `pgrep -af polkit`: além do `polkitd` deve haver um agente |
 | VM sem IP | cabo desconectado, Wi-Fi, ou a porta do switch só aceita um MAC | conferir o cabo; liberar mais de um MAC na porta (port security) | usar porta sem limite de MAC |
 | VM sem IP dentro do VirtualBox (lab) | a placa do Linux de teste descarta MAC desconhecido | `VBoxManage modifyvm "NOME" --nic-promisc1 allow-all`, com a VM desligada | configurar o modo promíscuo ao criar o lab |
+| VM sem IP no VirtualBox mesmo com `allow-all` | a placa virtual do convidado descarta o quadro endereçado ao MAC da VM (visto no lab; não confirmado em hardware real) | só em lab: `sudo ip link set PLACA promisc on`; desfazer com `promisc off` | não deixar ligado fora do lab, porque a placa passa a receber quadros de outros destinos |
 
 Removeu uma VM em ponte no Linux pelo terminal? O `edenvirt delete` mostra o comando para
 retirar a interface que sobrou.

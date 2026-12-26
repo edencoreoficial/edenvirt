@@ -1,7 +1,7 @@
-# Instalação no Arch e derivados (1.5.0, em teste)
+# Instalação no Arch e derivados
 
-Vale para Arch, CachyOS, EndeavourOS e Manjaro. A versão ainda está em desenvolvimento:
-use em máquina de teste.
+Testado no Arch Linux, em VM. CachyOS, EndeavourOS e Manjaro usam os mesmos pacotes, mas
+ainda não foram testados: relate o resultado numa issue.
 
 ## Antes
 
@@ -41,6 +41,13 @@ rode `makepkg -si` de novo.
 
 ```bash
 ./install.sh --gui --net
+```
+
+Os comandos ficam em `~/.local/bin`, que o Arch não coloca no `PATH`. Adicione ao seu
+`~/.profile` e entre de novo na sessão:
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
 Não use as duas opções na mesma máquina.
