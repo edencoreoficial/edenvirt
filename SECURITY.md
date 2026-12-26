@@ -24,6 +24,14 @@ fica restrito a `CAP_NET_ADMIN` e `CAP_CHOWN` (entregar o dispositivo da ponte a
 da VM). O `edenvirt-bridge.exe`
 (Windows) está no código, mas não é distribuído no instalador.
 
+## Agradecimentos
+
+Quem reportou falhas de forma responsável:
+
+| Pesquisador | Achados | Corrigido em |
+|---|---|---|
+| Marcos Silva Maia, [RED HACKER CYBERSECURITY](https://www.linkedin.com/company/145592011/) ([@sdmasmf](https://github.com/sdmasmf)) | Execução de código pela pasta atual, `.evm` esparso, conexões sem autenticação | 1.4.1 |
+
 ## Versões suportadas
 
 Apenas a versão mais recente.

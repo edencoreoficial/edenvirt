@@ -159,9 +159,9 @@ def test_spice_uri_rejects_symlink_escape(runtime, tmp_path):
 
 def test_viewer_command(runtime, monkeypatch):
     sock = str(runtime / "vm1" / "spice.sock")
-    monkeypatch.setattr(logic.shutil, "which", lambda _n: "/usr/bin/remote-viewer")
+    monkeypatch.setattr(logic, "find_program", lambda _n: "/usr/bin/remote-viewer")
     assert logic.viewer_command(sock) == ["/usr/bin/remote-viewer", f"spice+unix://{sock}"]
-    monkeypatch.setattr(logic.shutil, "which", lambda _n: None)
+    monkeypatch.setattr(logic, "find_program", lambda _n: None)
     with pytest.raises(EdenVirtError, match="virt-viewer"):
         logic.viewer_command(sock)
 

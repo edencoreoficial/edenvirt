@@ -17,7 +17,7 @@ didático.
 
 ## Estado do projeto
 
-Versão **1.4.0** para Linux desktop (Debian e derivados, com pacote `.deb`, veja a
+Versão **1.4.1** para Linux desktop (Debian e derivados, com pacote `.deb`, veja a
 [instalação](docs/instalacao-deb.md)). Para **Windows 10 e 11** de 64 bits, o instalador mais
 recente é o da 1.3.0, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
 "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
@@ -197,6 +197,11 @@ bloco "Segurança por Design". Vulnerabilidade não vai em issue pública: veja
   quem conecta.
 - Entradas são validadas antes de chegar ao QEMU. Vírgulas em caminhos são rejeitadas.
 - Para reportar uma vulnerabilidade, veja [SECURITY.md](SECURITY.md).
+
+Agradecimento a **Marcos Silva Maia**, da
+[RED HACKER CYBERSECURITY](https://www.linkedin.com/company/145592011/)
+([github.com/sdmasmf](https://github.com/sdmasmf)), que revisou o código e reportou as falhas
+corrigidas na 1.4.1. Veja [SECURITY.md](SECURITY.md).
 
 ## Assinatura de código e privacidade
 

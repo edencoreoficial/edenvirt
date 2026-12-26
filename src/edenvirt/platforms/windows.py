@@ -21,7 +21,6 @@ from __future__ import annotations
 import functools
 import os
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -35,6 +34,7 @@ from ..core.errors import BackendError, EdenVirtError
 from . import windows_bridge
 from .base import CAP_BRIDGE, Channel, InstanceLockedError
 from .channel import SocketChannel, esc
+from .search import find_program
 
 APP_NAME = "edenvirt"
 
@@ -208,6 +208,16 @@ def _unix_socket(path: str, timeout: float) -> socket.socket:
     return sock
 
 
+def _system_tool(name: str) -> str | None:
+    """Ferramenta do Windows, sempre de System32 (nunca pela busca no PATH)."""
+    path = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / name
+    return str(path) if path.is_file() else None
+
+
+def _default_qemu_dir() -> Path:
+    return Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "qemu"
+
+
 class WindowsPlatform:
     name = "windows"
 
@@ -307,7 +317,7 @@ class WindowsPlatform:
         Por isso a ordem: zerar (`/reset`), cortar a herança, conceder só ao SID do usuário.
         """
         sid = _current_sid()
-        icacls = shutil.which("icacls")
+        icacls = _system_tool("icacls.exe")
         if icacls is None:
             raise EdenVirtError("icacls não encontrado; o Windows está incompleto")
         steps = (
@@ -379,7 +389,7 @@ class WindowsPlatform:
         if override:
             return override
         for name in _QEMU_NAMES:
-            found = shutil.which(name)
+            found = find_program(name)
             if found:
                 return found
         for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):
@@ -388,7 +398,9 @@ class WindowsPlatform:
                 candidate = Path(base) / "qemu" / name if base else None
                 if candidate is not None and candidate.is_file():
                     return str(candidate)
-        return _QEMU_NAMES[0]  # o erro de "não encontrado" vem do runtime, com a ação corretiva
+        # Caminho absoluto mesmo sem QEMU: um nome solto faria o Windows procurar na pasta
+        # atual. O erro de "não encontrado" vem do runtime, com a ação corretiva.
+        return str(_default_qemu_dir() / _QEMU_NAMES[0])
 
     def daemon_transport(self) -> str:
         return "tcp"
@@ -399,7 +411,7 @@ class WindowsPlatform:
     def daemon_command(self) -> list[str]:
         if getattr(sys, "frozen", False):  # instalado: edenvirtd.exe fica ao lado dos outros
             return [str(Path(sys.executable).with_name("edenvirtd.exe"))]
-        return [sys.executable, "-m", "edenvirt.daemon"]
+        return [sys.executable, "-P", "-m", "edenvirt.daemon"]
 
     def qemu_img_binary(self) -> str:
         override = os.environ.get("EDENVIRT_QEMU_IMG", "")
@@ -408,7 +420,7 @@ class WindowsPlatform:
         sibling = Path(self.qemu_binary()).with_name("qemu-img.exe")
         if sibling.is_file():
             return str(sibling)
-        return shutil.which("qemu-img.exe") or "qemu-img.exe"
+        return find_program("qemu-img.exe") or str(_default_qemu_dir() / "qemu-img.exe")
 
     def qemu_install_hint(self) -> str:
         return "instale o QEMU: winget install --id SoftwareFreedomConservancy.QEMU -e"

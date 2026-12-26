@@ -299,7 +299,7 @@ def test_delete_keeps_disk_by_default(harness, svc):
 
 def test_show_opens_viewer_for_running_vm(harness, svc, monkeypatch):
     create_vm_with_disk(svc, "vm1")
-    monkeypatch.setattr(logic.shutil, "which", lambda _n: "/usr/bin/remote-viewer")
+    monkeypatch.setattr(logic, "find_program", lambda _n: "/usr/bin/remote-viewer")
     monkeypatch.setattr(logic.paths, "runtime_dir", lambda: svc.run_root / "r")
     h = harness().open()
     h.select("vm1")
@@ -314,7 +314,7 @@ def test_show_opens_viewer_for_running_vm(harness, svc, monkeypatch):
 
 def test_show_refuses_socket_outside_runtime(harness, svc, monkeypatch):
     create_vm_with_disk(svc, "vm1")
-    monkeypatch.setattr(logic.shutil, "which", lambda _n: "/usr/bin/remote-viewer")
+    monkeypatch.setattr(logic, "find_program", lambda _n: "/usr/bin/remote-viewer")
     monkeypatch.setattr(logic.paths, "runtime_dir", lambda: svc.run_root / "r")
     h = harness({"vm.console": lambda _p: {"spice": "/tmp/alheio/spice.sock", "serial": "x"}})
     h.open()

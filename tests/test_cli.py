@@ -149,7 +149,7 @@ def test_console_opens_viewer_without_shell(edenvirt, monkeypatch):
     create_vm_with_disk(edenvirt.svc)
     edenvirt("start", "vm1")
     launched = []
-    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(cli, "find_program", lambda name: f"/usr/bin/{name}")
     monkeypatch.setenv("DISPLAY", ":0")
     monkeypatch.setattr(subprocess, "Popen", lambda cmd, **kw: launched.append((cmd, kw)))
     code, out, _ = edenvirt("console", "vm1")
@@ -189,7 +189,7 @@ def serial_socat_args(edenvirt, monkeypatch, *extra):
     create_vm_with_disk(edenvirt.svc)
     edenvirt("start", "vm1")
     calls = []
-    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(cli, "find_program", lambda name: f"/usr/bin/{name}")
     monkeypatch.setattr(subprocess, "call", lambda cmd, **kw: calls.append(cmd) or 0)
     code, out, err = edenvirt("console", "vm1", "--serial", *extra)
     return code, out, err, calls
@@ -222,7 +222,7 @@ def test_serial_console_invalid_escape_does_not_launch_socat(edenvirt, monkeypat
 def test_console_without_display_explains(edenvirt, monkeypatch):
     create_vm_with_disk(edenvirt.svc)
     edenvirt("start", "vm1")
-    monkeypatch.setattr(cli.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setattr(cli, "find_program", lambda name: f"/usr/bin/{name}")
     monkeypatch.delenv("DISPLAY", raising=False)
     monkeypatch.delenv("WAYLAND_DISPLAY", raising=False)
     code, _, err = edenvirt("console", "vm1")
@@ -232,7 +232,7 @@ def test_console_without_display_explains(edenvirt, monkeypatch):
 def test_console_viewer_missing(edenvirt, monkeypatch):
     create_vm_with_disk(edenvirt.svc)
     edenvirt("start", "vm1")
-    monkeypatch.setattr(cli.shutil, "which", lambda name: None)
+    monkeypatch.setattr(cli, "find_program", lambda name: None)
     code, _, err = edenvirt("console", "vm1")
     assert code == 1 and "virt-viewer" in err
 

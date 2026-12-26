@@ -164,7 +164,8 @@ class LinuxPlatform:
         return int(memory), os.cpu_count() or 0
 
     def daemon_command(self) -> list[str]:
-        return [sys.executable, "-m", "edenvirt.daemon"]
+        # -P: sem ele o "-m" põe a pasta atual no sys.path
+        return [sys.executable, "-P", "-m", "edenvirt.daemon"]
 
     def qemu_img_binary(self) -> str:
         return "qemu-img"

@@ -14,7 +14,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import shutil
 import sys
 import time
 from collections.abc import Callable
@@ -25,6 +24,7 @@ from ..core.errors import EdenVirtError
 from ..core.validation import NETWORK_MODES, OS_TYPES
 from ..daemon.client import Client, DaemonError, ensure_daemon
 from ..platforms import current
+from ..platforms.search import find_program
 
 STATE_LABELS = {
     "stopped": "parada",
@@ -476,7 +476,7 @@ def cmd_console(client: Client, args: argparse.Namespace) -> int:
             "neste sistema o console gráfico é a janela do próprio QEMU, aberta quando a VM "
             "inicia. Para o console no terminal use 'edenvirt console NOME --serial'."
         )
-    viewer = shutil.which("remote-viewer")
+    viewer = find_program("remote-viewer")
     if viewer is None:
         raise EdenVirtError(
             "remote-viewer não encontrado; instale com: sudo apt-get install virt-viewer"

@@ -8,7 +8,8 @@ Segurança por Design
 - Mitigação: defesa em camadas. (1) diretório 700, (2) socket 600, (3) conferência
   do UID do outro lado via SO_PEERCRED em cada conexão, recusando em caso de
   dúvida. Linha de pedido limitada a 64 KiB, tempo ocioso limitado, no máximo 32
-  conexões simultâneas. Erros inesperados viram "internal" no cliente e o
+  conexões simultâneas. No TCP, a autenticação tem prazo total de 5 s e no máximo 16
+  conexões aguardam por ela. Erros inesperados viram "internal" no cliente e o
   detalhe vai só para o log. Uma única instância por usuário (flock).
 
 Parar o daemon não para as VMs: cada QEMU vive em sessão própria e o estado é
@@ -48,6 +49,7 @@ from .service import UnknownMethodError, VMService
 log = logging.getLogger("edenvirt.daemon")
 
 MAX_CONNECTIONS = 32
+MAX_PENDING_AUTH = 16  # conexões TCP que ainda não mostraram o token
 IDLE_TIMEOUT = 60.0
 
 
@@ -77,14 +79,25 @@ class _Handler(socketserver.StreamRequestHandler):
         self.request.settimeout(IDLE_TIMEOUT)
         self._slot = False
 
-    def handle(self) -> None:
+    def _authenticate(self) -> bool:
         if not current().peer_is_self(self.request):
             log.warning("conexão recusada: cliente não identificado ou de outro usuário")
-            return
-        if self.server.token is not None and not transport.check_auth(
-            self.rfile, self.server.token
-        ):
+            return False
+        if self.server.token is None:
+            return True
+        if not transport.check_auth(self.request, self.server.token):
             log.warning("conexão recusada: token ausente ou inválido")
+            return False
+        self.request.settimeout(IDLE_TIMEOUT)
+        return True
+
+    def handle(self) -> None:
+        try:
+            authenticated = self._authenticate()
+        finally:
+            if self.server.token is not None:  # vaga tomada em process_request
+                self.server.pending.release()
+        if not authenticated:
             return
         if not self.server.slots.acquire(blocking=False):
             self.wfile.write(error_response(None, ERR_BUSY, "daemon ocupado; tente de novo"))
@@ -139,6 +152,7 @@ class DaemonServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
         self.socket_path = Path(socket_path)
         self.service = service
         self.slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+        self.pending = threading.BoundedSemaphore(MAX_PENDING_AUTH)
         self.token: str | None = None
         if transport.is_tcp():
             self.token = transport.new_token()
@@ -147,6 +161,21 @@ class DaemonServer(socketserver.ThreadingMixIn, socketserver.TCPServer):
             self.address_family = socket.AF_UNIX
             address = str(self.socket_path)
         super().__init__(address, _Handler)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        """No TCP, limita as conexões sem autenticação ANTES de criar a thread."""
+        if self.token is None:
+            super().process_request(request, client_address)
+            return
+        if not self.pending.acquire(blocking=False):
+            log.debug("conexão recusada: muitas aguardando autenticação")
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.pending.release()
+            raise
 
     def server_bind(self) -> None:
         if self.token is not None:

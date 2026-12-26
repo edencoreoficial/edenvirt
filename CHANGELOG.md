@@ -3,6 +3,35 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [1.4.1] - 2026-12-25
+
+Correções de segurança. Incremento PATCH: nenhum recurso novo e nenhuma mudança de
+configuração. **Atualização recomendada.**
+
+As três falhas foram encontradas e reportadas por **Marcos Silva Maia**
+([RED HACKER CYBERSECURITY](https://www.linkedin.com/company/145592011/),
+[github.com/sdmasmf](https://github.com/sdmasmf)), relatório RH-2026-1225-EDV.
+Obrigado pela divulgação responsável.
+
+Depois de atualizar, encerre o daemon antigo (as VMs ligadas continuam rodando):
+`pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'`.
+
+### Segurança
+- **A-01 (alta):** ao iniciar o daemon ou o switch de rede interna, um pacote `edenvirt/`
+  plantado na pasta atual era importado e executado. Os dois agora são iniciados com
+  `python -P`.
+- **A-01, variante no Windows (achada durante a correção):** `icacls`, `qemu-system-x86_64`,
+  `qemu-img` e `remote-viewer` podiam ser procurados primeiro na pasta atual. O `icacls` vem
+  sempre de `System32` e os demais só de pastas absolutas do PATH.
+- **A-02 (média):** um `.evm` pequeno com item tar esparso enchia o disco antes de ser
+  recusado. Item esparso agora é recusado e o espaço livre é conferido antes de gravar.
+- **A-03 (baixa, Windows):** conexões locais sem token não tinham limite nem prazo total. A
+  autenticação agora tem prazo de 5 s e no máximo 16 conexões aguardam por ela.
+
+### Windows
+- O instalador 1.3.0 é afetado pela variante do A-01 e pelo A-03. Até instalar uma versão
+  corrigida, não rode o `edenvirt` de dentro de pastas com arquivos de terceiros.
+
 ## [1.4.0] - 2026-12-23
 
 Modo ponte no Linux: a VM aparece na rede local como outro computador. Incremento MINOR:

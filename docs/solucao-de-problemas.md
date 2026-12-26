@@ -195,7 +195,7 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** `./install.sh --gui --net`, depois
   `pkill -TERM -u "$USER" -f 'edenvirt.daemon|bin/edenvirtd'` e `pkill -f edenvirt-gui`. As VMs
   ligadas não são afetadas. Use o padrão com os dois nomes: `pkill -f edenvirtd` não encontra o
-  daemon que a CLI inicia sozinha (`python3 -m edenvirt.daemon`).
+  daemon que a CLI inicia sozinha (`python3 -P -m edenvirt.daemon`).
 - **Prevenção:** rode essa sequência a cada atualização.
 
 ## A VM não desliga com o stop
@@ -330,3 +330,11 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
   da VM. Se continuar sem resposta, libere a interface `ho-lab` no firewall do computador.
 - **Prevenção:** anote a sub-rede de cada rede (`sudo edenvirt-net hostonly list`) e use uma por
   laboratório.
+
+## A importação do .evm é recusada
+
+- **Sintoma:** "item esparso não é aceito" ou "sem espaço livre para importar".
+- **Causa raiz:** o arquivo foi refeito com `tar -S` (esparso), ou o conteúdo, mais 256 MiB de
+  folga, não cabe no volume das VMs.
+- **Ação corretiva:** exporte de novo pelo EdenVirt (`edenvirt export`) ou libere espaço.
+- **Prevenção:** não remonte o `.evm` à mão e importe só arquivos de origem confiável.

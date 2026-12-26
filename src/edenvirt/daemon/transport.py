@@ -18,16 +18,16 @@ import hmac
 import json
 import secrets
 import socket
+import time
 from pathlib import Path
-from typing import IO
 
 from ..platforms import current
-from .protocol import MAX_LINE_BYTES
 
 HOST = "127.0.0.1"
 TOKEN_BYTES = 32
 _MAX_ENDPOINT_BYTES = 4096
 _AUTH_TIMEOUT = 5.0
+_MAX_AUTH_BYTES = 256  # {"auth": "<64 hex>"} tem menos de 80
 
 
 def is_tcp() -> bool:
@@ -83,13 +83,26 @@ def connect(path: Path, timeout: float) -> socket.socket:
     return sock
 
 
-def check_auth(rfile: IO[bytes], token: str) -> bool:
-    """Lê a primeira linha e confere o token. Falso em qualquer dúvida."""
+def check_auth(sock: socket.socket, token: str) -> bool:
+    """Lê a primeira linha e confere o token. Falso em qualquer dúvida.
+
+    O prazo vale para a autenticação inteira, não para cada leitura. Lê um byte por vez
+    para não consumir nada do pedido que vem depois. Deixa o timeout do socket alterado.
+    """
+    deadline = time.monotonic() + _AUTH_TIMEOUT
+    line = bytearray()
     try:
-        line = rfile.readline(MAX_LINE_BYTES + 1)
-        data = json.loads(line.decode("utf-8"))
-        sent = data["auth"]
-    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError):
+        while not line.endswith(b"\n"):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or len(line) >= _MAX_AUTH_BYTES:
+                return False
+            sock.settimeout(remaining)
+            chunk = sock.recv(1)
+            if not chunk:
+                return False
+            line += chunk
+        sent = json.loads(line.decode("utf-8"))["auth"]
+    except (OSError, UnicodeDecodeError, ValueError, KeyError, TypeError, RecursionError):
         return False
     if not isinstance(sent, str):
         return False

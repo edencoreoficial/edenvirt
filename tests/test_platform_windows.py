@@ -130,7 +130,7 @@ def test_qemu_binary_override_and_fallback(win, monkeypatch, tmp_path):
     monkeypatch.setenv("PATH", str(tmp_path))
     for var in ("ProgramFiles", "ProgramW6432", "ProgramFiles(x86)"):
         monkeypatch.setenv(var, str(tmp_path / "nada"))
-    assert win.qemu_binary() == "qemu-system-x86_64.exe"
+    assert win.qemu_binary() == str(tmp_path / "nada" / "qemu" / "qemu-system-x86_64.exe")
 
 
 def test_qemu_binary_found_in_program_files(win, monkeypatch, tmp_path):
@@ -447,7 +447,7 @@ def test_restrict_resets_then_removes_inheritance_then_grants_only_user(win, mon
         returncode = 0
 
     monkeypatch.setattr(win_mod, "_current_sid", lambda: "S-1-5-21-1-2-3-1001")
-    monkeypatch.setattr(win_mod.shutil, "which", lambda _n: "icacls.exe")
+    monkeypatch.setattr(win_mod, "_system_tool", lambda _n: "icacls.exe")
     monkeypatch.setattr(win_mod.subprocess, "run", lambda cmd, **_k: calls.append(cmd) or Done())
     win.restrict_dir(tmp_path)
     assert [c[2] for c in calls] == ["/reset", "/inheritance:r", "/grant:r"]
@@ -464,7 +464,7 @@ def test_restrict_fails_closed_when_any_step_fails(win, monkeypatch, tmp_path):
 
     answers = iter([Done(0), Done(5), Done(0)])
     monkeypatch.setattr(win_mod, "_current_sid", lambda: "S-1-5-21-1-2-3-1001")
-    monkeypatch.setattr(win_mod.shutil, "which", lambda _n: "icacls.exe")
+    monkeypatch.setattr(win_mod, "_system_tool", lambda _n: "icacls.exe")
     monkeypatch.setattr(win_mod.subprocess, "run", lambda *_a, **_k: next(answers))
     with pytest.raises(EdenVirtError, match="restringir"):
         win.restrict_dir(tmp_path)

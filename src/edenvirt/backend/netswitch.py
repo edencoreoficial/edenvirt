@@ -51,6 +51,11 @@ def network_active(net_root: Path, network: str) -> bool:
     return is_active(switch_sock(net_root, network))
 
 
+def switch_command(sock: Path) -> list[str]:
+    """Linha de comando do switch. O -P impede importar um pacote plantado na pasta atual."""
+    return [sys.executable, "-P", "-m", "edenvirt.backend.switch", "--socket", str(sock)]
+
+
 def ensure(net_root: Path, network: str, *, wait: float = 5.0) -> None:
     """Garante o switch da rede. Idempotente."""
     _reap()
@@ -66,7 +71,7 @@ def ensure(net_root: Path, network: str, *, wait: float = 5.0) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             proc = current().spawn_detached(
-                [sys.executable, "-m", "edenvirt.backend.switch", "--socket", str(sock)],
+                switch_command(sock),
                 output=handle,
             )
     except OSError as exc:

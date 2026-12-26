@@ -6,10 +6,11 @@ Segurança por Design
   O arquivo de saída nasce com modo 600 e some se a exportação falhar.
 - Mitigação na importação, tratando o arquivo como NÃO confiável: o tar é lido sem
   descompressão e sem `extractall`; só três nomes fixos, só arquivo comum (sem link,
-  dispositivo ou diretório), cada um com limite de tamanho e extraído para uma pasta
-  temporária própria; o manifesto tem campos estritos; o SHA-256 do disco e das variáveis é
-  conferido; e o disco é inspecionado pelo qemu-img (sem arquivo de apoio, sem arquivo de
-  dados externo, sem criptografia, só qcow2) antes de entrar na pasta da VM.
+  dispositivo, diretório ou item esparso), cada um com limite de tamanho; o espaço livre é
+  conferido antes de gravar e a extração vai para uma pasta temporária própria; o manifesto
+  tem campos estritos; o SHA-256 do disco e das variáveis é conferido; e o disco é
+  inspecionado pelo qemu-img (sem arquivo de apoio, sem arquivo de dados externo, sem
+  criptografia, só qcow2) antes de entrar na pasta da VM.
 - Segredos: nenhum entra no arquivo além do conteúdo do disco. O MAC e o tap não são
   exportados (a importação gera MAC novo e não leva o tap, que é do computador de origem).
 """
@@ -65,6 +66,7 @@ _MAX_DISK = (MAX_DISK_GB + 1) * 2**30
 _ALLOWED = {MANIFEST: _MAX_MANIFEST, DISK: _MAX_DISK, VARS: _MAX_VARS}
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 _CHUNK = 1024 * 1024
+_FREE_MARGIN = 256 * 1024 * 1024  # sobra mínima no volume depois da extração
 _IMPORT_MODES = ("nat", "tap", "hostonly", "none")
 _READABLE_VERSIONS = (1, 2, 3)
 _TOP_KEYS = {
@@ -364,6 +366,8 @@ def _members(tar: tarfile.TarFile) -> list[tarfile.TarInfo]:
         for info in tar:
             if info.name not in _ALLOWED or not info.isreg() or info.name in seen:
                 raise ValidationError("arquivo .evm inválido: conteúdo inesperado")
+            if info.issparse():  # poucos KB no tar, gigabytes de zeros no disco
+                raise ValidationError("arquivo .evm inválido: item esparso não é aceito")
             if info.size > _ALLOWED[info.name]:
                 raise ValidationError("arquivo .evm inválido: item grande demais")
             seen.add(info.name)
@@ -373,6 +377,17 @@ def _members(tar: tarfile.TarFile) -> list[tarfile.TarInfo]:
     if not members or members[0].name != MANIFEST:
         raise ValidationError("arquivo .evm inválido: manifesto ausente ou fora de ordem")
     return members
+
+
+def _check_free_space(members: list[tarfile.TarInfo], workdir: Path) -> None:
+    """Recusa antes de gravar se o conteúdo não cabe no volume de destino."""
+    needed = sum(info.size for info in members)
+    free = shutil.disk_usage(workdir).free
+    if needed + _FREE_MARGIN > free:
+        raise ValidationError(
+            f"sem espaço livre para importar: são necessários {(needed + _FREE_MARGIN) >> 20} MiB "
+            f"e há {free >> 20} MiB"
+        )
 
 
 def _read_manifest(tar: tarfile.TarFile, info: tarfile.TarInfo) -> Manifest:
@@ -422,6 +437,7 @@ def extract(path: Path, workdir: Path, settings: BackendSettings) -> Extracted:
         disk_path: Path | None = None
         vars_path: Path | None = None
         virtual = 0
+        _check_free_space(members[1:], workdir)
         for info in members[1:]:
             dest = workdir / info.name
             sha, total = _copy_verified(tar, info, dest)

@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import os
 import re
-import shutil
 import subprocess
 import time
 from dataclasses import dataclass
@@ -38,6 +37,7 @@ from ..core.validation import (
     validate_snapshot_name,
 )
 from ..platforms import CAP_GUI_SERIAL, current, windows_bridge
+from ..platforms.search import find_program
 
 STATE_LABELS = {
     "stopped": "parada",
@@ -525,7 +525,7 @@ def serial_socket_path(socket_path: str) -> str:
 
 
 def viewer_command(socket_path: str) -> list[str]:
-    viewer = shutil.which("remote-viewer")
+    viewer = find_program("remote-viewer")
     if viewer is None:
         raise EdenVirtError(
             "remote-viewer não encontrado; instale com: sudo apt-get install virt-viewer"
