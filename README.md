@@ -80,8 +80,15 @@ ambiente.
 
 ## Instalação
 
-No Debian e derivados, o jeito mais simples é o pacote `.deb` da página de releases
-([guia](docs/instalacao-deb.md)): `sudo apt install ./edenvirt_VERSAO_all.deb`.
+No Linux, o jeito mais simples é o pacote da [página de releases](https://github.com/edencoreoficial/edenvirt/releases/latest):
+
+| Sistema | Pacote | Guia |
+|---|---|---|
+| Debian e derivados | `.deb` | [instalação](docs/instalacao-deb.md) |
+| Fedora 44 e 45 | `.rpm` | [instalação no Fedora](docs/instalacao-fedora.md) |
+| Arch | `.pkg.tar.zst` | [instalação no Arch](docs/instalacao-arch.md) |
+
+No Windows 10 e 11, use o instalador `.exe` ([guia](docs/windows.md)).
 
 Para instalar a partir do código, no terminal da máquina onde as VMs vão rodar:
 
@@ -153,7 +160,7 @@ src/edenvirt/
 ├── cli/       edenvirt: comandos de linha de comando
 └── gui/       edenvirt-gui: interface PySide6 (janela, diálogos, ponte com o daemon)
 scripts/       edenvirt-net (único script que roda como root) e testes de fumaça de lab
-packaging/     unidade systemd edenvirt-net.service
+packaging/     pacotes (deb, rpm, Arch e Windows), unidade systemd e política do polkit
 ```
 
 Detalhes em [docs/arquitetura.md](docs/arquitetura.md).
@@ -178,12 +185,9 @@ qual item você quer pegar, para não duplicar esforço.
   [roteiro da 0.2.0](docs/roteiro-teste-lab-0.2.md) e relatar numa issue.
 - **Unidade systemd de usuário para o daemon:** validada no Debian 13; testar em outras
   distros ([docs/uso-cli.md](docs/uso-cli.md)).
-- **Rede host-only nomeada:** a rede interna (VM com VM) já existe; falta a que também enxerga o
-  host, que hoje se faz com tap ([docs/rede-tap.md](docs/rede-tap.md)).
-- **GUI em PySide6:** assistente "Nova VM" passo a passo, edição de VM existente e tela de
-  configurações (a janela principal já existe na 0.3.0).
-- **Console embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
-- **Snapshots a quente, exportar e importar VMs.**
+- **Console gráfico embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
+- **Snapshots a quente**, com a VM ligada.
+- **RHEL, AlmaLinux e Rocky:** previstos para a 1.7.0.
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
 - **Windows 10 e 11 como host** (WHPX): disponível na 1.2.0 ([docs/windows.md](docs/windows.md)).
   Falta testar o Windows 10 e processadores Intel, e levar ao Windows a rede interna, o tap, o
@@ -205,7 +209,8 @@ bloco "Segurança por Design". Vulnerabilidade não vai em issue pública: veja
 
 ## Segurança
 
-- Tudo roda como usuário comum. O único privilégio é o acesso a `/dev/kvm`.
+- VMs, daemon, CLI e interface rodam como usuário comum, com acesso ao `/dev/kvm`. A exceção é o
+  `edenvirt-net`, que roda como root para criar as redes do Linux (tap, host-only e ponte).
 - O socket QMP dá controle total da VM e fica em diretório `700`.
 - O socket do daemon tem modo `600`, fica em diretório `700` e o daemon confere o UID de
   quem conecta.
