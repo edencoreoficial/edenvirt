@@ -7,6 +7,15 @@
 
 <h1 align="center">EdenVirt</h1>
 
+<p align="center">
+  <a href="https://github.com/edencoreoficial/edenvirt/releases/latest">
+    <img src="https://img.shields.io/github/v/release/edencoreoficial/edenvirt?label=vers%C3%A3o" alt="Última versão">
+  </a>
+  <a href="https://github.com/edencoreoficial/edenvirt/releases">
+    <img src="https://img.shields.io/github/downloads/edencoreoficial/edenvirt/total?label=downloads" alt="Total de downloads das releases">
+  </a>
+</p>
+
 EdenVirt é o gerenciador de máquinas virtuais da EdenCore, sobre QEMU/KVM, com interface gráfica
 no estilo do VirtualBox. Projeto open source (MIT) para operação real e para uso
 didático.
