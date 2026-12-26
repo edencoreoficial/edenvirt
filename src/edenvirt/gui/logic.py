@@ -37,6 +37,7 @@ from ..core.validation import (
     validate_snapshot_name,
 )
 from ..platforms import CAP_GUI_SERIAL, current, windows_bridge
+from ..platforms.distro import install_hint
 from ..platforms.search import find_program
 
 STATE_LABELS = {
@@ -341,14 +342,15 @@ def validate_edit_vm(
     return changes, errors
 
 
-_HELPERS = ("/usr/sbin/edenvirt-net", "/usr/local/sbin/edenvirt-net")
+# No Arch o pacote instala em /usr/bin, o caminho real que a política do polkit precisa citar.
+_HELPERS = ("/usr/bin/edenvirt-net", "/usr/sbin/edenvirt-net", "/usr/local/sbin/edenvirt-net")
 
 
 def bridge_command(mac: str, card: str = "", *, helpers: tuple[str, ...] = _HELPERS) -> list[str]:
     """Comando que pede a senha de administrador e ativa (com `card`) ou remove a ponte."""
     helper = next((path for path in helpers if os.path.isfile(path)), "")
     if not helper:
-        raise ValidationError("edenvirt-net não encontrado; instale o pacote .deb do EdenVirt")
+        raise ValidationError("edenvirt-net não encontrado; instale o pacote do EdenVirt")
     mac = validate_mac(mac)
     if card:
         tail = ["add", "--iface", validate_iface(card), "--mac", mac]
@@ -527,7 +529,5 @@ def serial_socket_path(socket_path: str) -> str:
 def viewer_command(socket_path: str) -> list[str]:
     viewer = find_program("remote-viewer")
     if viewer is None:
-        raise EdenVirtError(
-            "remote-viewer não encontrado; instale com: sudo apt-get install virt-viewer"
-        )
+        raise EdenVirtError(f"remote-viewer não encontrado; {install_hint('viewer')}")
     return [viewer, spice_uri(socket_path)]

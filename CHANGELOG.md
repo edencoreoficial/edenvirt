@@ -3,12 +3,24 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não publicado]
+## [Não lançado]
+
+Versão em desenvolvimento 1.5.0. Incremento MINOR: suporte a uma nova família de distribuições.
+
+### Adicionado
+- Arch e derivados: `install.sh` usa o `pacman` e há um `PKGBUILD` em `packaging/arch`.
+- Firmware UEFI no caminho do Arch (`/usr/share/edk2/x64/`).
+
+### Alterado
+- As mensagens de pacote ausente mostram o comando da sua distribuição (`apt-get` ou `pacman`).
+- O aviso do `install.sh` sobre o KVM confere o acesso ao `/dev/kvm`, não o grupo.
+- CI: actions atualizadas para versões com Node.js 24.
 
 ### Corrigido
 - CI: o instalador do Windows não era gerado no GitHub Actions. O `build.ps1` recusava o
   runner, que roda como administrador, e o firmware UEFI não era baixado. A recusa continua
   valendo fora dos runners hospedados pelo GitHub. O pacote publicado não muda.
+- CI: o `build-deb.sh` parava ao encontrar no CHANGELOG uma seção que não é versão.
 
 ## [1.4.1] - 2026-12-25
 

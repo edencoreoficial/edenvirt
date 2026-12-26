@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Instalador do edenvirt para Debian e Ubuntu.
+# Instalador do edenvirt para Debian, Ubuntu, Arch e derivados.
 #
 # Segurança por Design
-# - Privilégios: roda como usuário comum. O sudo é pedido só para o apt-get, e só
-#   se faltar pacote. O script recusa rodar como root.
+# - Privilégios: roda como usuário comum. O sudo é pedido só para o apt-get ou o
+#   pacman, e só se faltar pacote. O script recusa rodar como root.
 # - Arquivos sensíveis: cria ~/.local/share/edenvirt (modo 700) com o
 #   ambiente virtual Python e links simbólicos edenvirt e edenvirtd em ~/.local/bin.
 #   Sem --net, não altera /etc, grupos nem serviços.
 # - Mitigação: não adiciona o usuário ao grupo kvm sozinho (mostra o comando),
 #   não baixa nada fora dos repositórios da distribuição e do projeto local.
-# - Rollback: apt-get remove dos pacotes listados, rm -rf do diretório do venv e
+# - Rollback: apt-get remove (ou pacman -Rs) dos pacotes listados, rm -rf do diretório do venv e
 #   rm ~/.local/bin/edenvirt ~/.local/bin/edenvirtd ~/.local/bin/edenvirt-gui.
 #
 # Uso: ./install.sh [--gui] [--net]
@@ -21,13 +21,19 @@
 #          o `sudo edenvirt-net setup` a ativa. Rollback: sudo rm /usr/local/sbin/edenvirt-net
 #          /etc/systemd/system/edenvirt-net.service e sudo systemctl daemon-reload.
 #
+# No Arch o script não roda `pacman -Sy` (atualização parcial quebra o sistema): se um
+# pacote não for encontrado, atualize antes com `sudo pacman -Syu`.
+#
 # Idempotente: pode ser executado quantas vezes quiser.
 
 set -euo pipefail
 
 readonly APP="edenvirt"
-readonly REQUIRED_PACKAGES=(qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf virt-viewer python3 python3-venv)
-readonly GUI_PACKAGES=(libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 libdbus-1-3)
+readonly DEBIAN_PACKAGES=(qemu-system-x86 qemu-system-modules-spice qemu-utils ovmf virt-viewer python3 python3-venv)
+readonly DEBIAN_GUI_PACKAGES=(libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 libdbus-1-3)
+readonly ARCH_PACKAGES=(qemu-desktop qemu-img edk2-ovmf virt-viewer python socat)
+readonly ARCH_GUI_PACKAGES=(libglvnd libxkbcommon libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil fontconfig dbus)
+OS_FAMILY=""
 WITH_GUI=0
 WITH_NET=0
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -65,26 +71,47 @@ check_not_root() {
 }
 
 check_os() {
-  [[ -r /etc/os-release ]] || die "/etc/os-release não encontrado."
+  local release="$1"
+  [[ -r "${release}" ]] || die "${release} não encontrado."
+  local ID="" ID_LIKE="" PRETTY_NAME=""
   # shellcheck source=/dev/null
-  . /etc/os-release
-  case "${ID:-}:${ID_LIKE:-}" in
-    *debian* | *ubuntu*) ;;
-    *) die "sistema não suportado (${PRETTY_NAME:-desconhecido}). Use Debian ou Ubuntu." ;;
+  . "${release}"
+  case " ${ID} ${ID_LIKE} " in
+    *" debian "* | *" ubuntu "*) OS_FAMILY="debian" ;;
+    *" arch "*) OS_FAMILY="arch" ;;
+    *) die "sistema não suportado (${PRETTY_NAME:-desconhecido}). Use Debian, Ubuntu, Arch ou derivados." ;;
   esac
 }
 
 package_installed() {
+  if [[ "${OS_FAMILY}" == "arch" ]]; then
+    # -T considera o "provides": um pacote equivalente conta como instalado.
+    pacman -T "$1" >/dev/null 2>&1
+    return
+  fi
   # shellcheck disable=SC2016
   dpkg-query -W -f='${Status}' "$1" 2>/dev/null | grep -q 'install ok installed'
 }
 
+pkg_install() {
+  command -v sudo >/dev/null 2>&1 || die "sudo não encontrado. Instale manualmente: $*"
+  log "instalando pacotes: $*"
+  if [[ "${OS_FAMILY}" == "arch" ]]; then
+    sudo pacman -S --needed "$@" ||
+      die "o pacman falhou. Se o pacote não foi encontrado, rode 'sudo pacman -Syu' e tente de novo."
+  else
+    sudo apt-get install -y "$@"
+  fi
+}
+
 install_packages() {
-  local missing=()
-  local pkg
-  local wanted=("${REQUIRED_PACKAGES[@]}")
-  if ((WITH_GUI == 1)); then
-    wanted+=("${GUI_PACKAGES[@]}")
+  local missing=() wanted=() pkg
+  if [[ "${OS_FAMILY}" == "arch" ]]; then
+    wanted=("${ARCH_PACKAGES[@]}")
+    ((WITH_GUI == 0)) || wanted+=("${ARCH_GUI_PACKAGES[@]}")
+  else
+    wanted=("${DEBIAN_PACKAGES[@]}")
+    ((WITH_GUI == 0)) || wanted+=("${DEBIAN_GUI_PACKAGES[@]}")
   fi
   for pkg in "${wanted[@]}"; do
     package_installed "${pkg}" || missing+=("${pkg}")
@@ -94,10 +121,7 @@ install_packages() {
     log "pacotes do sistema já instalados."
     return
   fi
-
-  command -v sudo >/dev/null 2>&1 || die "sudo não encontrado. Instale manualmente: ${missing[*]}"
-  log "instalando pacotes: ${missing[*]}"
-  sudo apt-get install -y "${missing[@]}"
+  pkg_install "${missing[@]}"
 }
 
 setup_venv() {
@@ -140,8 +164,9 @@ check_kvm() {
     warn "/dev/kvm não existe. Ative a virtualização na BIOS (ou a virtualização aninhada, se for VM)."
     return
   fi
-  if [[ " $(id -nG) " != *" kvm "* ]]; then
-    warn "seu usuário não está no grupo kvm. Execute: sudo usermod -aG kvm \"\$USER\""
+  # No Arch o /dev/kvm é 666: o que vale é o acesso, não o grupo.
+  if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+    warn "seu usuário não acessa o /dev/kvm. Execute: sudo usermod -aG kvm \"\$USER\""
     warn "depois saia da sessão e entre de novo."
     return
   fi
@@ -154,10 +179,7 @@ install_net() {
   local unit="${SCRIPT_DIR}/packaging/edenvirt-net.service"
   [[ -f "${script}" && -f "${unit}" ]] || die "arquivos do edenvirt-net não encontrados em ${SCRIPT_DIR}"
   command -v sudo >/dev/null 2>&1 || die "preciso do sudo para instalar o edenvirt-net"
-  if ! command -v ip >/dev/null 2>&1; then
-    log "instalando iproute2 (comando 'ip')..."
-    sudo apt-get install -y iproute2
-  fi
+  command -v ip >/dev/null 2>&1 || pkg_install iproute2
   log "instalando edenvirt-net em /usr/local/sbin (root:root) e a unidade systemd..."
   sudo install -m 0755 -o root -g root "${script}" /usr/local/sbin/edenvirt-net
   sudo install -m 0644 -o root -g root "${unit}" /etc/systemd/system/edenvirt-net.service
@@ -181,7 +203,7 @@ warn_old_install() {
 main() {
   parse_args "$@"
   check_not_root
-  check_os
+  check_os /etc/os-release
   install_packages
   setup_venv
   link_commands
@@ -191,4 +213,7 @@ main() {
   log "instalação concluída."
 }
 
-main "$@"
+# Só executa quando chamado direto; os testes carregam as funções com `source`.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

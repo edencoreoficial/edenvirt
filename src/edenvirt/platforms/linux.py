@@ -1,4 +1,4 @@
-"""Implementação de Linux (Debian e Ubuntu como referência) da interface Platform.
+"""Implementação de Linux (Debian, Ubuntu e Arch) da interface Platform.
 
 Segurança por Design
 - Privilégios: nenhum. Tudo roda como o usuário comum. Só o `edenvirt-net` (script à
@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import IO
 
 from ..core.errors import BackendError, EdenVirtError
+from . import distro
 from .base import (
     CAP_BRIDGE,
     CAP_GUI_SERIAL,
@@ -48,6 +49,7 @@ _OVMF_CANDIDATES = (
     ("/usr/share/OVMF/OVMF_CODE_4M.fd", "/usr/share/OVMF/OVMF_VARS_4M.fd"),
     ("/usr/share/OVMF/OVMF_CODE.fd", "/usr/share/OVMF/OVMF_VARS.fd"),
     ("/usr/share/edk2/ovmf/OVMF_CODE.fd", "/usr/share/edk2/ovmf/OVMF_VARS.fd"),
+    ("/usr/share/edk2/x64/OVMF_CODE.4m.fd", "/usr/share/edk2/x64/OVMF_VARS.4m.fd"),  # Arch
 )
 
 
@@ -171,10 +173,10 @@ class LinuxPlatform:
         return "qemu-img"
 
     def qemu_install_hint(self) -> str:
-        return "instale o pacote qemu-system-x86"
+        return distro.install_hint("qemu")
 
     def firmware_install_hint(self) -> str:
-        return "instale o pacote 'ovmf'"
+        return distro.install_hint("firmware")
 
     def qemu_binary(self) -> str:
         return "qemu-system-x86_64"
@@ -258,7 +260,7 @@ class LinuxPlatform:
     def serial_console(self, serial_path: str, escape_code: int) -> int:
         socat = shutil.which("socat")
         if socat is None:
-            raise EdenVirtError("socat não encontrado; instale com: sudo apt-get install socat")
+            raise EdenVirtError(f"socat não encontrado; {distro.install_hint('socat')}")
         if any(c in serial_path for c in ",:"):
             raise EdenVirtError("o caminho do socket serial tem caractere que o socat não aceita")
         return subprocess.call(  # noqa: S603

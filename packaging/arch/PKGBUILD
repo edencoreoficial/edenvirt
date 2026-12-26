@@ -1,0 +1,84 @@
+# Maintainer: EdenCore <github@edencore.com.br>
+# Pacote do EdenVirt para Arch e derivados, montado a partir deste repositório.
+#
+# Segurança por Design
+# - Privilégios: o `makepkg` roda como usuário comum (recusa root). O sudo é pedido só
+#   pelo pacman, para instalar as dependências e o pacote (`makepkg -si`).
+# - Arquivos sensíveis: nenhum é criado na instalação. O /etc/edenvirt/net.conf só passa
+#   a existir se você rodar o edenvirt-net.
+# - Mitigação: não baixa nada (usa o código desta pasta) e a instalação não cria rede,
+#   não mexe em firewall nem ativa serviço. O edenvirt-net fica em /usr/bin, root:root,
+#   e é esse caminho real que a política do polkit autoriza.
+# - Rollback: sudo pacman -Rs edenvirt
+#
+# Uso: cd packaging/arch && makepkg -si
+
+pkgname=edenvirt
+pkgver=1.5.0dev0
+pkgrel=1
+pkgdesc="Gerenciador de máquinas virtuais da EdenCore sobre QEMU/KVM"
+arch=('any')
+url="https://github.com/edencoreoficial/edenvirt"
+license=('MIT')
+depends=('python' 'qemu-desktop' 'qemu-img' 'edk2-ovmf' 'socat' 'iproute2')
+optdepends=(
+  'pyside6: interface gráfica'
+  'python-pyte: console serial dentro da janela'
+  'virt-viewer: console gráfico das VMs'
+  'polkit: pedir a senha de administrador na interface gráfica'
+)
+install=edenvirt.install
+
+package() {
+  local root="${startdir}/../.."
+  local pyver next site
+  pyver="$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+  next="${pyver%.*}.$((${pyver#*.} + 1))"
+  site="/usr/lib/python${pyver}/site-packages"
+  # O código vai para a pasta desta versão do Python: ao atualizar o Python, refaça o pacote.
+  depends+=("python>=${pyver}" "python<${next}")
+
+  install -d "${pkgdir}${site}"
+  cp -r "${root}/src/edenvirt" "${pkgdir}${site}/edenvirt"
+  find "${pkgdir}${site}/edenvirt" -name '__pycache__' -type d -prune -exec rm -rf {} +
+  find "${pkgdir}${site}/edenvirt" -type d -exec chmod 0755 {} +
+  find "${pkgdir}${site}/edenvirt" -type f -exec chmod 0644 {} +
+  python -m compileall -q -s "${pkgdir}" -p / "${pkgdir}${site}/edenvirt"
+
+  local cmd module
+  install -d "${pkgdir}/usr/bin"
+  for cmd in edenvirt:edenvirt.cli.main edenvirtd:edenvirt.daemon.__main__ edenvirt-gui:edenvirt.gui.app; do
+    module="${cmd#*:}"
+    cmd="${cmd%%:*}"
+    printf '#!/usr/bin/python\nimport sys\n\nfrom %s import main\n\nsys.exit(main())\n' \
+      "${module}" >"${pkgdir}/usr/bin/${cmd}"
+    chmod 0755 "${pkgdir}/usr/bin/${cmd}"
+  done
+  install -m 0755 "${root}/scripts/edenvirt-net" "${pkgdir}/usr/bin/edenvirt-net"
+
+  # No repositório a unidade e a política apontam para os caminhos do install.sh e do .deb.
+  install -d "${pkgdir}/usr/lib/systemd/system" "${pkgdir}/usr/share/polkit-1/actions"
+  sed 's#/usr/local/sbin/edenvirt-net#/usr/bin/edenvirt-net#' \
+    "${root}/packaging/edenvirt-net.service" >"${pkgdir}/usr/lib/systemd/system/edenvirt-net.service"
+  sed 's#/usr/sbin/edenvirt-net#/usr/bin/edenvirt-net#g' \
+    "${root}/packaging/br.com.edencore.edenvirt.policy" \
+    >"${pkgdir}/usr/share/polkit-1/actions/br.com.edencore.edenvirt.policy"
+  chmod 0644 "${pkgdir}/usr/lib/systemd/system/edenvirt-net.service" \
+    "${pkgdir}/usr/share/polkit-1/actions/br.com.edencore.edenvirt.policy"
+
+  install -Dm0644 "${root}/packaging/edenvirt.desktop" "${pkgdir}/usr/share/applications/edenvirt.desktop"
+  local size page section
+  for size in 16 32 48 64 128 256; do
+    install -Dm0644 "${root}/src/edenvirt/gui/resources/icone-${size}.png" \
+      "${pkgdir}/usr/share/icons/hicolor/${size}x${size}/apps/edenvirt.png"
+  done
+  for page in "${root}"/packaging/man/*; do
+    section="${page##*.}"
+    install -Dm0644 "${page}" "${pkgdir}/usr/share/man/man${section}/$(basename "${page}")"
+  done
+
+  install -Dm0644 "${root}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm0644 -t "${pkgdir}/usr/share/doc/${pkgname}" \
+    "${root}/README.md" "${root}/SECURITY.md" "${root}/CHANGELOG.md" "${root}/CONTRIBUTING.md"
+  install -Dm0644 -t "${pkgdir}/usr/share/doc/${pkgname}/docs" "${root}"/docs/*.md
+}

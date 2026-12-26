@@ -20,6 +20,7 @@ from typing import Any
 from ..core.errors import BackendError
 from ..core.validation import validate_disk_gb, validate_path, validate_snapshot_name
 from ..platforms import current
+from ..platforms.distro import install_hint
 from .qemu import BackendSettings
 
 log = logging.getLogger("edenvirt.backend.disk")
@@ -42,7 +43,7 @@ def _run(args: list[str], timeout: float = 120.0) -> str:
             args, capture_output=True, text=True, timeout=timeout, check=False
         )
     except FileNotFoundError as exc:
-        raise BackendError(f"'{args[0]}' não encontrado; instale o pacote qemu-utils") from exc
+        raise BackendError(f"'{args[0]}' não encontrado; {install_hint('qemu-img')}") from exc
     except subprocess.TimeoutExpired as exc:
         raise BackendError(f"'{args[0]}' excedeu o tempo limite de {timeout:.0f}s") from exc
     if proc.returncode != 0:

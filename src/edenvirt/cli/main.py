@@ -24,6 +24,7 @@ from ..core.errors import EdenVirtError
 from ..core.validation import NETWORK_MODES, OS_TYPES
 from ..daemon.client import Client, DaemonError, ensure_daemon
 from ..platforms import current
+from ..platforms.distro import install_hint
 from ..platforms.search import find_program
 
 STATE_LABELS = {
@@ -478,9 +479,7 @@ def cmd_console(client: Client, args: argparse.Namespace) -> int:
         )
     viewer = find_program("remote-viewer")
     if viewer is None:
-        raise EdenVirtError(
-            "remote-viewer não encontrado; instale com: sudo apt-get install virt-viewer"
-        )
+        raise EdenVirtError(f"remote-viewer não encontrado; {install_hint('viewer')}")
     if not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")):
         raise EdenVirtError(
             "sem ambiente gráfico nesta sessão. Use 'edenvirt console NOME --serial' "

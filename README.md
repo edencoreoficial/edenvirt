@@ -58,11 +58,13 @@ ambiente.
 
 ## Requisitos
 
-- Debian 12/13 ou Ubuntu 22.04+, com virtualização ativa (`/dev/kvm`).
+- Debian 12/13, Ubuntu 22.04+ ou Arch e derivados (em teste, 1.5.0), com virtualização ativa
+  (`/dev/kvm`).
 - Python 3.11 ou superior.
 - Pacotes: `qemu-system-x86`, `qemu-system-modules-spice`, `qemu-utils`, `ovmf`, `virt-viewer`
   (e `socat`, opcional, para o console serial).
-- Usuário no grupo `kvm`.
+- Acesso ao `/dev/kvm` (no Debian e Ubuntu, usuário no grupo `kvm`).
+- No Arch os nomes dos pacotes mudam: veja [docs/instalacao-arch.md](docs/instalacao-arch.md).
 
 ## Instalação
 
@@ -173,7 +175,7 @@ qual item você quer pegar, para não duplicar esforço.
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
 - **Windows 10 e 11 como host** (WHPX): disponível na 1.2.0 ([docs/windows.md](docs/windows.md)).
   Falta testar o Windows 10 e processadores Intel, e levar ao Windows a rede interna, o tap, o
-  host-only e o console serial dentro da janela. **macOS** (HVF) fica para a 1.5.0.
+  host-only e o console serial dentro da janela. **macOS** (HVF) e **ARM** ficam para depois, sem versão definida.
 - **Documentação:** revisão de texto, exemplos e traduções.
 
 ## Como contribuir

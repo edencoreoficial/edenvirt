@@ -9,3 +9,8 @@ dist/
 *.qcow2
 *.iso
 *.fd
+
+# saída do makepkg
+packaging/arch/pkg/
+packaging/arch/src/
+packaging/arch/*.pkg.tar.*

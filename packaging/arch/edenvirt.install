@@ -1,0 +1,4 @@
+# Na remoção, desfaz a ativação que o primeiro uso do edenvirt-net criou em /etc.
+pre_remove() {
+  systemctl disable edenvirt-net.service >/dev/null 2>&1 || true
+}
