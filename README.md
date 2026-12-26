@@ -26,10 +26,11 @@ didático.
 
 ## Estado do projeto
 
-Versão **1.5.0** para Linux desktop: Debian e derivados, com pacote `.deb`
-([instalação](docs/instalacao-deb.md)), e Arch, com pacote pronto ou `PKGBUILD`
+Versão **1.6.0** para Linux desktop: Debian e derivados, com pacote `.deb`
+([instalação](docs/instalacao-deb.md)); Fedora, com pacote `.rpm`
+([instalação no Fedora](docs/instalacao-fedora.md)); e Arch, com pacote pronto ou `PKGBUILD`
 ([instalação no Arch](docs/instalacao-arch.md)). Para **Windows 10 e 11** de 64 bits há o instalador
-`EdenVirt-1.5.0-setup.exe`, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
+`EdenVirt-1.6.0-setup.exe`, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
 "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
 tap e host-only (no Windows, por enquanto só NAT). O instalador do Windows não é assinado, então o
 SmartScreen avisa na primeira execução, e o QEMU precisa estar instalado (o EdenVirt não o leva
@@ -39,7 +40,7 @@ processadores Intel ainda não foram testados. O projeto, antes chamado edenvm-m
 0.4.0 ou anterior segue [docs/migracao-edenvirt.md](docs/migracao-edenvirt.md).
 
 Núcleo, backend, daemon `edenvirtd`, CLI `edenvirt` e interface gráfica `edenvirt-gui` foram
-testados em VM de lab Debian 13 e Arch com KVM. A rede de laboratório usa o modo `tap` com o
+testados em VM de lab Debian 13, Arch e Fedora 45 com KVM. A rede de laboratório usa o modo `tap` com o
 `edenvirt-net`, que substitui o modo bridge (este nunca funcionou com o sandbox do QEMU). As
 unidades systemd do daemon e do `edenvirt-net` foram validadas no lab, inclusive depois de
 reiniciar a máquina.
@@ -68,13 +69,14 @@ ambiente.
 
 ## Requisitos
 
-- Debian 12/13, Ubuntu 22.04+ ou Arch (os derivados do Arch ainda não foram testados), com virtualização ativa
-  (`/dev/kvm`).
+- Debian 12/13, Ubuntu 22.04+, Fedora 44/45 (o 44 ainda não foi testado em VM) ou Arch (os
+  derivados do Arch ainda não foram testados), com virtualização ativa (`/dev/kvm`).
 - Python 3.11 ou superior.
 - Pacotes: `qemu-system-x86`, `qemu-system-modules-spice`, `qemu-utils`, `ovmf`, `virt-viewer`
   (e `socat`, opcional, para o console serial).
 - Acesso ao `/dev/kvm` (no Debian e Ubuntu, usuário no grupo `kvm`).
-- No Arch os nomes dos pacotes mudam: veja [docs/instalacao-arch.md](docs/instalacao-arch.md).
+- No Arch e no Fedora os nomes dos pacotes mudam: veja [docs/instalacao-arch.md](docs/instalacao-arch.md)
+  e [docs/instalacao-fedora.md](docs/instalacao-fedora.md).
 
 ## Instalação
 

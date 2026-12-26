@@ -16,7 +16,7 @@
 # Uso: cd packaging/arch && makepkg -si
 
 pkgname=edenvirt
-pkgver=1.6.0dev0
+pkgver=1.6.0
 pkgrel=1
 pkgdesc="Gerenciador de máquinas virtuais da EdenCore sobre QEMU/KVM"
 arch=('any')

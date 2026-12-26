@@ -32,5 +32,5 @@ Correções de segurança saem como versão de correção e entram no CHANGELOG 
 
 ## Sistemas suportados
 
-Linux desktop (Debian e derivados; Arch a partir da 1.5.0) e Windows 10 e 11 (a partir da
+Linux desktop (Debian e derivados; Arch a partir da 1.5.0; Fedora a partir da 1.6.0) e Windows 10 e 11 (a partir da
 1.2.0). O macOS fica para depois, sem versão definida, e só entra depois de testado.

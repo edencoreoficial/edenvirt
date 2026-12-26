@@ -1,6 +1,7 @@
 # Instalação no Fedora
 
-Em desenvolvimento (1.6.0). Para Fedora 44 e 45. **Ainda não testado em VM.**
+A partir da 1.6.0, para Fedora 44 e 45. Testado em VM no Fedora 45; o 44 **ainda não foi testado
+em VM** (passou só na verificação automática do GitHub Actions).
 RHEL, AlmaLinux e Rocky não são suportados nesta versão.
 
 ## Opção 1: pacote (recomendada)
@@ -16,8 +17,25 @@ sha256sum -c SHA256SUMS-fedora45
 sudo dnf install ./edenvirt-*.fc45.noarch.rpm
 ```
 
-As dependências, inclusive a interface gráfica, são instaladas pelo `dnf`. Remoção:
-`sudo dnf remove edenvirt`.
+As dependências, inclusive a interface gráfica, são instaladas pelo `dnf`. O aviso
+"ignorada a verificação de OpenPGP" é esperado, porque o pacote não é assinado.
+
+## Remover
+
+Remova antes as redes que você criou, porque desinstalar não as desfaz. Ponte: na interface,
+selecione a VM, **Ponte**, **Remover ponte**. Host-only (troque NOME):
+
+```bash
+sudo edenvirt-net hostonly delete NOME
+```
+
+```bash
+sudo dnf remove edenvirt
+```
+
+As VMs (`~/.local/share/edenvirt`), as configurações (`~/.config/edenvirt`) e o registro de
+redes (`/etc/edenvirt/net.conf`) ficam. Se o pacote já foi removido e sobrou uma interface de
+rede, ela some ao reiniciar o computador.
 
 ## Opção 2: install.sh (só para o seu usuário)
 
@@ -42,3 +60,9 @@ sudo ausearch -m avc -ts recent
 **Causa raiz:** falta o pacote `edk2-ovmf`.
 **Ação corretiva:** `sudo dnf install edk2-ovmf`.
 **Prevenção:** instalar pelo `.rpm`, que já traz a dependência.
+
+**Sintoma:** VM em ponte sem IP, com o Fedora rodando dentro do VirtualBox.
+**Causa raiz:** a placa virtual descarta quadros endereçados ao MAC da VM.
+**Ação corretiva:** modo promíscuo "Permitir Tudo" no VirtualBox e, no Fedora,
+`sudo ip link set PLACA promisc on`.
+**Prevenção:** só em laboratório; desfazer com `promisc off`.
