@@ -29,7 +29,7 @@ def release(tmp_path: Path, text: str) -> Path:
         ("ID=manjaro\nID_LIKE=arch\n", "arch"),
         ("ID=debian\n", "debian"),
         ('ID=linuxmint\nID_LIKE="ubuntu debian"\n', "debian"),
-        ("ID=fedora\n", "other"),
+        ("ID=opensuse\n", "other"),
         ("ID=notarch\n", "other"),
     ],
 )
@@ -73,7 +73,7 @@ def test_installer_uses_pacman_only_for_missing(tmp_path):
 
 @posix_only
 def test_installer_refuses_unknown_system(tmp_path):
-    done = run_installer(tmp_path, "ID=fedora\n", "true")
+    done = run_installer(tmp_path, "ID=opensuse\n", "true")
     assert done.returncode == 1 and "não suportado" in done.stderr
 
 

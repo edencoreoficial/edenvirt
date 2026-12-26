@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Instalador do edenvirt para Debian, Ubuntu, Arch e derivados.
+# Instalador do edenvirt para Debian, Ubuntu, Arch, Fedora e derivados.
 #
 # Segurança por Design
-# - Privilégios: roda como usuário comum. O sudo é pedido só para o apt-get ou o
-#   pacman, e só se faltar pacote. O script recusa rodar como root.
+# - Privilégios: roda como usuário comum. O sudo é pedido só para o apt-get, o
+#   pacman ou o dnf, e só se faltar pacote. O script recusa rodar como root.
 # - Arquivos sensíveis: cria ~/.local/share/edenvirt (modo 700) com o
 #   ambiente virtual Python e links simbólicos edenvirt e edenvirtd em ~/.local/bin.
 #   Sem --net, não altera /etc, grupos nem serviços.
 # - Mitigação: não adiciona o usuário ao grupo kvm sozinho (mostra o comando),
 #   não baixa nada fora dos repositórios da distribuição e do projeto local.
-# - Rollback: apt-get remove (ou pacman -Rs) dos pacotes listados, rm -rf do diretório do venv e
+# - Rollback: apt-get remove (ou pacman -Rs, dnf remove) dos pacotes listados, rm -rf do diretório do venv e
 #   rm ~/.local/bin/edenvirt ~/.local/bin/edenvirtd ~/.local/bin/edenvirt-gui.
 #
 # Uso: ./install.sh [--gui] [--net]
@@ -33,6 +33,8 @@ readonly DEBIAN_PACKAGES=(qemu-system-x86 qemu-system-modules-spice qemu-utils o
 readonly DEBIAN_GUI_PACKAGES=(libgl1 libegl1 libxkbcommon0 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 libfontconfig1 libdbus-1-3)
 readonly ARCH_PACKAGES=(qemu-desktop qemu-img edk2-ovmf virt-viewer python socat)
 readonly ARCH_GUI_PACKAGES=(libglvnd libxkbcommon libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil fontconfig dbus)
+readonly FEDORA_PACKAGES=(qemu-system-x86 qemu-img qemu-ui-spice-core qemu-char-spice qemu-device-display-virtio-vga qemu-device-display-virtio-gpu edk2-ovmf virt-viewer python3 socat)
+readonly FEDORA_GUI_PACKAGES=(libglvnd-glx libglvnd-egl libxkbcommon libxkbcommon-x11 xcb-util-cursor xcb-util-wm xcb-util-image xcb-util-keysyms xcb-util-renderutil fontconfig dbus-libs)
 OS_FAMILY=""
 WITH_GUI=0
 WITH_NET=0
@@ -79,7 +81,10 @@ check_os() {
   case " ${ID} ${ID_LIKE} " in
     *" debian "* | *" ubuntu "*) OS_FAMILY="debian" ;;
     *" arch "*) OS_FAMILY="arch" ;;
-    *) die "sistema não suportado (${PRETTY_NAME:-desconhecido}). Use Debian, Ubuntu, Arch ou derivados." ;;
+    # RHEL e clones declaram "fedora" no ID_LIKE, mas ainda não são suportados.
+    *" rhel "* | *" centos "*) die "${PRETTY_NAME:-RHEL e derivados} ainda não é suportado." ;;
+    *" fedora "*) OS_FAMILY="fedora" ;;
+    *) die "sistema não suportado (${PRETTY_NAME:-desconhecido}). Use Debian, Ubuntu, Arch, Fedora ou derivados." ;;
   esac
 }
 
@@ -87,6 +92,10 @@ package_installed() {
   if [[ "${OS_FAMILY}" == "arch" ]]; then
     # -T considera o "provides": um pacote equivalente conta como instalado.
     pacman -T "$1" >/dev/null 2>&1
+    return
+  fi
+  if [[ "${OS_FAMILY}" == "fedora" ]]; then
+    rpm -q --whatprovides "$1" >/dev/null 2>&1
     return
   fi
   # shellcheck disable=SC2016
@@ -99,6 +108,8 @@ pkg_install() {
   if [[ "${OS_FAMILY}" == "arch" ]]; then
     sudo pacman -S --needed "$@" ||
       die "o pacman falhou. Se o pacote não foi encontrado, rode 'sudo pacman -Syu' e tente de novo."
+  elif [[ "${OS_FAMILY}" == "fedora" ]]; then
+    sudo dnf install -y "$@"
   else
     sudo apt-get install -y "$@"
   fi
@@ -109,6 +120,9 @@ install_packages() {
   if [[ "${OS_FAMILY}" == "arch" ]]; then
     wanted=("${ARCH_PACKAGES[@]}")
     ((WITH_GUI == 0)) || wanted+=("${ARCH_GUI_PACKAGES[@]}")
+  elif [[ "${OS_FAMILY}" == "fedora" ]]; then
+    wanted=("${FEDORA_PACKAGES[@]}")
+    ((WITH_GUI == 0)) || wanted+=("${FEDORA_GUI_PACKAGES[@]}")
   else
     wanted=("${DEBIAN_PACKAGES[@]}")
     ((WITH_GUI == 0)) || wanted+=("${DEBIAN_GUI_PACKAGES[@]}")
@@ -179,7 +193,9 @@ install_net() {
   local unit="${SCRIPT_DIR}/packaging/edenvirt-net.service"
   [[ -f "${script}" && -f "${unit}" ]] || die "arquivos do edenvirt-net não encontrados em ${SCRIPT_DIR}"
   command -v sudo >/dev/null 2>&1 || die "preciso do sudo para instalar o edenvirt-net"
-  command -v ip >/dev/null 2>&1 || pkg_install iproute2
+  local iproute="iproute2"
+  [[ "${OS_FAMILY}" != "fedora" ]] || iproute="iproute"
+  command -v ip >/dev/null 2>&1 || pkg_install "${iproute}"
   log "instalando edenvirt-net em /usr/local/sbin (root:root) e a unidade systemd..."
   sudo install -m 0755 -o root -g root "${script}" /usr/local/sbin/edenvirt-net
   sudo install -m 0644 -o root -g root "${unit}" /etc/systemd/system/edenvirt-net.service

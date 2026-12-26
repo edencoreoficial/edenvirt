@@ -1,4 +1,4 @@
-# Gera o .deb, o pacote do Arch e o instalador do Windows a partir do código público.
+# Gera o .deb, os pacotes do Arch e do Fedora e o instalador do Windows.
 #
 # Segurança por Design
 # - Privilégios: o token do workflow só lê o repositório (contents: read).
@@ -60,6 +60,47 @@ jobs:
           path: |
             dist/*.pkg.tar.zst
             dist/SHA256SUMS-arch
+          if-no-files-found: error
+
+  fedora:
+    strategy:
+      fail-fast: false
+      matrix:
+        release: ["44", "45"]
+    runs-on: ubuntu-latest
+    # Imagem oficial da versão do Fedora; os pacotes vêm só dos repositórios dela.
+    container: fedora:${{ matrix.release }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Pacote
+        run: |
+          dnf install -y rpm-build python3
+          # Monta com um usuário comum, em uma cópia do código.
+          useradd -m builder
+          cp -r . /home/builder/src
+          chown -R builder: /home/builder/src
+          su builder -c 'cd /home/builder/src && rpmbuild -bb --define "srcroot $PWD" packaging/rpm/edenvirt.spec'
+          mkdir -p dist
+          cp /home/builder/rpmbuild/RPMS/noarch/*.rpm dist/
+          (cd dist && sha256sum *.rpm > SHA256SUMS-fedora${{ matrix.release }})
+      - name: Instalar e conferir
+        run: |
+          dnf install -y dist/*.rpm
+          su builder -c 'export XDG_RUNTIME_DIR=$(mktemp -d); edenvirt --version && edenvirt list'
+          PYTHONPATH=/usr/lib/edenvirt python3 -c 'from edenvirt.backend.qemu import find_ovmf; print(find_ovmf())'
+          qemu-system-x86_64 -netdev help | grep -x user
+          # SPICE e vídeo virtio são módulos separados: o QEMU tem que subir com os dois.
+          echo quit | qemu-system-x86_64 -machine q35 -S -nodefaults -display none \
+            -device virtio-vga -spice unix=on,addr=/tmp/spice.sock,disable-ticketing=on \
+            -chardev spicevmc,id=agent,name=vdagent -monitor stdio
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: fedora${{ matrix.release }}
+          path: |
+            dist/*.rpm
+            dist/SHA256SUMS-fedora${{ matrix.release }}
           if-no-files-found: error
 
   windows:

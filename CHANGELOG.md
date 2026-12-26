@@ -3,6 +3,18 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Versão em desenvolvimento 1.6.0. Incremento MINOR: suporte a uma nova família de distribuições.
+
+### Adicionado
+- Fedora 44 e 45: `install.sh` usa o `dnf`, há um `.spec` em `packaging/rpm` e o GitHub
+  Actions gera o `.rpm`. Ainda não testado em VM.
+
+### Alterado
+- As mensagens de pacote ausente mostram o comando `dnf` no Fedora.
+- RHEL, AlmaLinux e Rocky são recusados pelo `install.sh` com aviso (previstos na 1.7.0).
+
 ## [1.5.0] - 2026-12-26
 
 Suporte ao Arch Linux. Incremento MINOR: nova família de distribuições, sem quebrar o que já
