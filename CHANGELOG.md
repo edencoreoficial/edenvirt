@@ -30,6 +30,11 @@ funcionava.
   valendo fora dos runners hospedados pelo GitHub. O pacote publicado não muda.
 - CI: o `build-deb.sh` parava ao encontrar no CHANGELOG uma seção que não é versão.
 
+### Empacotamento (depois da release)
+- Arch: pacote pronto `edenvirt-1.5.0-2-any.pkg.tar.zst`, gerado pelo GitHub Actions. O
+  código passa para `/usr/lib/edenvirt` e o pacote deixa de ficar preso à versão do Python.
+  O programa não muda.
+
 ## [1.4.1] - 2026-12-25
 
 Correções de segurança. Incremento PATCH: nenhum recurso novo e nenhuma mudança de

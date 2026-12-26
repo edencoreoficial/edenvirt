@@ -8,19 +8,21 @@
 #   a existir se você rodar o edenvirt-net.
 # - Mitigação: não baixa nada (usa o código desta pasta) e a instalação não cria rede,
 #   não mexe em firewall nem ativa serviço. O edenvirt-net fica em /usr/bin, root:root,
-#   e é esse caminho real que a política do polkit autoriza.
+#   e é esse caminho real que a política do polkit autoriza. O código fica em
+#   /usr/lib/edenvirt (root:root, só leitura para o usuário) e os lançadores apontam o
+#   PYTHONPATH só para essa pasta, para o daemon iniciado por eles achar o mesmo código.
 # - Rollback: sudo pacman -Rs edenvirt
 #
 # Uso: cd packaging/arch && makepkg -si
 
 pkgname=edenvirt
 pkgver=1.5.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Gerenciador de máquinas virtuais da EdenCore sobre QEMU/KVM"
 arch=('any')
 url="https://github.com/edencoreoficial/edenvirt"
 license=('MIT')
-depends=('python' 'qemu-desktop' 'qemu-img' 'edk2-ovmf' 'socat' 'iproute2')
+depends=('python>=3.11' 'qemu-desktop' 'qemu-img' 'edk2-ovmf' 'socat' 'iproute2')
 optdepends=(
   'pyside6: interface gráfica'
   'python-pyte: console serial dentro da janela'
@@ -31,27 +33,25 @@ install=edenvirt.install
 
 package() {
   local root="${startdir}/../.."
-  local pyver next site
-  pyver="$(python -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
-  next="${pyver%.*}.$((${pyver#*.} + 1))"
-  site="/usr/lib/python${pyver}/site-packages"
-  # O código vai para a pasta desta versão do Python: ao atualizar o Python, refaça o pacote.
-  depends+=("python>=${pyver}" "python<${next}")
+  # Pasta própria, fora do site-packages: o mesmo pacote continua servindo depois que o
+  # Arch troca a versão do Python.
+  local lib="/usr/lib/edenvirt"
 
-  install -d "${pkgdir}${site}"
-  cp -r "${root}/src/edenvirt" "${pkgdir}${site}/edenvirt"
-  find "${pkgdir}${site}/edenvirt" -name '__pycache__' -type d -prune -exec rm -rf {} +
-  find "${pkgdir}${site}/edenvirt" -type d -exec chmod 0755 {} +
-  find "${pkgdir}${site}/edenvirt" -type f -exec chmod 0644 {} +
-  python -m compileall -q -s "${pkgdir}" -p / "${pkgdir}${site}/edenvirt"
+  install -d "${pkgdir}${lib}"
+  cp -r "${root}/src/edenvirt" "${pkgdir}${lib}/edenvirt"
+  find "${pkgdir}${lib}" -name '__pycache__' -type d -prune -exec rm -rf {} +
+  find "${pkgdir}${lib}" -type d -exec chmod 0755 {} +
+  find "${pkgdir}${lib}" -type f -exec chmod 0644 {} +
+  # Bytecode só acelera a partida; outra versão do Python ignora e usa o fonte.
+  python -m compileall -q -s "${pkgdir}" -p / "${pkgdir}${lib}"
 
   local cmd module
   install -d "${pkgdir}/usr/bin"
   for cmd in edenvirt:edenvirt.cli.main edenvirtd:edenvirt.daemon.__main__ edenvirt-gui:edenvirt.gui.app; do
     module="${cmd#*:}"
     cmd="${cmd%%:*}"
-    printf '#!/usr/bin/python\nimport sys\n\nfrom %s import main\n\nsys.exit(main())\n' \
-      "${module}" >"${pkgdir}/usr/bin/${cmd}"
+    printf '#!/usr/bin/python\nimport os\nimport sys\n\nsys.path.insert(0, "%s")\nos.environ["PYTHONPATH"] = "%s"\n\nfrom %s import main\n\nsys.exit(main())\n' \
+      "${lib}" "${lib}" "${module}" >"${pkgdir}/usr/bin/${cmd}"
     chmod 0755 "${pkgdir}/usr/bin/${cmd}"
   done
   install -m 0755 "${root}/scripts/edenvirt-net" "${pkgdir}/usr/bin/edenvirt-net"

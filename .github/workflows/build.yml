@@ -1,4 +1,4 @@
-# Gera o .deb e o instalador do Windows a partir do código público.
+# Gera o .deb, o pacote do Arch e o instalador do Windows a partir do código público.
 #
 # Segurança por Design
 # - Privilégios: o token do workflow só lê o repositório (contents: read).
@@ -29,6 +29,37 @@ jobs:
           path: |
             dist/*.deb
             dist/SHA256SUMS
+          if-no-files-found: error
+
+  arch:
+    runs-on: ubuntu-latest
+    # Arch é rolling release: a imagem é a oficial atual, atualizada antes de montar.
+    container: archlinux:base-devel
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - name: Pacote
+        run: |
+          pacman -Syu --noconfirm python
+          # O makepkg recusa root: monta com um usuário comum, em uma cópia do código.
+          useradd -m builder
+          cp -r . /home/builder/src
+          chown -R builder: /home/builder/src
+          su builder -c 'cd /home/builder/src/packaging/arch && makepkg --nodeps --noconfirm'
+          mkdir -p dist
+          cp /home/builder/src/packaging/arch/*.pkg.tar.zst dist/
+          (cd dist && sha256sum *.pkg.tar.zst > SHA256SUMS-arch)
+      - name: Instalar e conferir
+        run: |
+          pacman -U --noconfirm dist/*.pkg.tar.zst
+          su builder -c 'export XDG_RUNTIME_DIR=$(mktemp -d); edenvirt --version && edenvirt list'
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: arch
+          path: |
+            dist/*.pkg.tar.zst
+            dist/SHA256SUMS-arch
           if-no-files-found: error
 
   windows:

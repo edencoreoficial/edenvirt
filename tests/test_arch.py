@@ -100,3 +100,13 @@ def test_pkgbuild_package_tree(tmp_path):
     assert ">/usr/bin/edenvirt-net<" in policy.read_text()
     assert (pkg / "usr/bin/edenvirtd").read_text().startswith("#!/usr/bin/python\n")
     assert list(pkg.rglob("*.pyc"))
+    assert (pkg / "usr/lib/edenvirt/edenvirt/__init__.py").is_file()
+    assert not (pkg / "usr/lib/python3").exists()
+    launcher = (pkg / "usr/bin/edenvirt").read_text()
+    assert 'os.environ["PYTHONPATH"] = "/usr/lib/edenvirt"' in launcher
+
+
+def test_pkgbuild_is_not_tied_to_a_python_minor_version():
+    pkgbuild = (ROOT / "packaging/arch/PKGBUILD").read_text("utf-8")
+    assert "python<" not in pkgbuild
+    assert "/usr/lib/python" not in pkgbuild
