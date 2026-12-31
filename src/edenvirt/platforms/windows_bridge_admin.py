@@ -10,7 +10,8 @@ Segurança por Design
 - Mitigação: programas do Windows chamados por caminho absoluto, em lista e sem shell;
   SHA-256 dos arquivos do driver conferido antes de instalar; só mexe nos adaptadores
   EdenVirtTap; na placa escolhida, desliga o checksum feito pelo hardware (com ele a
-  ponte não recebe DHCP) e devolve ao remover; o PowerShell roda sem perfil, só com os
+  ponte não recebe DHCP) e devolve ao remover; deixa os adaptadores EdenVirtTap sempre
+  conectados (sem isso a VM em ponte não recebe DHCP); o PowerShell roda sem perfil, só com os
   módulos do Windows, e só recebe GUID, nome de propriedade e valor conferidos por
   expressão regular; desfaz os adaptadores novos se a instalação falhar; só apaga a ponte de
   rede se foi o EdenVirt que a criou. Se o computador perder o endereço IPv4 ou o
@@ -293,6 +294,18 @@ class Configurator:
         matches = (OFFLOAD_RE.fullmatch(item) for item in config.offload)
         return dict(m.groups() for m in matches if m)
 
+    def _stay_connected(self, device: NetDevice) -> None:
+        """Sem VM ligada o TAP fica "desconectado", e a ponte montada assim não passa o
+        tráfego da VM depois (visto em Windows 10 e 11). Vale antes de entrar na ponte.
+        """
+        code, out = self._adapter_script(
+            device.guid,
+            "Set-NetAdapterAdvancedProperty -Name $n -RegistryKeyword 'MediaStatus' "
+            "-RegistryValue 1",
+        )
+        if code != 0:
+            self.warn(f"ponte: aviso, '{device.name}' não ficou sempre conectado: {out.strip()}")
+
     # -- rede do computador ---------------------------------------------------
     def _baseline(self, card: str) -> NetStatus:
         """A rede da placa antes de mexer: nela mesma ou na ponte que já a contém."""
@@ -389,6 +402,7 @@ class Configurator:
         chosen = [adapters[name] for name in ADAPTER_NAMES[:count]]
         for device in chosen:
             self._try_enable(device.name)
+            self._stay_connected(device)
         old = self.load()
         guids = tuple(d.guid for d in chosen)
         created_bridge, members = old.created_bridge, old.bridged

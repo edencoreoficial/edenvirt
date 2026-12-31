@@ -24,6 +24,8 @@ class OffloadSystem(FakeSystem):
             return super().run(command)
         script = str(command[-1])
         self.commands.append([str(c) for c in command])
+        if "MediaStatus" in script:
+            return 0, ""
         values = next(v for g, v in self.offload.items() if g in script)
         if "Set-NetAdapterAdvancedProperty" in script:
             for name in values:
@@ -89,3 +91,27 @@ def test_tampered_stored_value_never_reaches_powershell(tmp_path):
     system.config = wb.BridgeConfig(card=CARD, offload=("x'; calc; '=3", f"{UDP}=3; calc"))
     system.configurator(tmp_path).remove()
     assert not any("calc" in " ".join(c) for c in system.commands)
+
+
+@pytest.mark.parametrize("bridge_supported", [True, False])
+def test_adapters_stay_connected_before_the_bridge(tmp_path, bridge_supported):
+    """Com o adaptador "desconectado" ao entrar na ponte, a VM não recebe DHCP.
+
+    Sem `netsh bridge` (Windows 10) a ponte é montada à mão, e o ajuste tem de valer igual.
+    """
+    system = FakeSystem([card()], bridge_supported=bridge_supported)
+    configurator = system.configurator(tmp_path)
+    if bridge_supported:
+        configurator.setup(CARD, 2)
+    else:
+        with pytest.raises(admin.ConfigureError):
+            configurator.setup(CARD, 2)
+    commands = [" ".join(c) for c in system.commands]
+    create = next((i for i, c in enumerate(commands) if "bridge create" in c), len(commands))
+    for adapter in system.config.adapters:
+        connected = [
+            i
+            for i, c in enumerate(commands)
+            if adapter in c and "-RegistryKeyword 'MediaStatus' -RegistryValue 1" in c
+        ]
+        assert connected and connected[0] < create

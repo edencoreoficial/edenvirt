@@ -13,7 +13,9 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 ### Corrigido
 - Ponte no Windows (ainda experimental, fora do instalador): a placa deixava de receber
   endereço por DHCP com o checksum calculado pelo hardware; o configurador desliga esse
-  recurso e o devolve ao remover a ponte. A VM em ponte continua sem receber endereço.
+  recurso e o devolve ao remover a ponte.
+- Ponte no Windows (experimental): a VM não recebia endereço por DHCP; os adaptadores
+  `EdenVirtTap` agora ficam sempre conectados.
 - Ponte no Windows: só uma alteração da ponte roda por vez; quando a ponte é desfeita por
   falta de rede, o Visualizador de Eventos registra o que foi visto. `scripts/diagnostico-ponte.ps1` ajuda a achar a causa da perda de rede.
 

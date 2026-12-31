@@ -48,11 +48,17 @@ precisa disso, adicione uma segunda rede ou use o modo tap com uma bridge sua
 
 A ponte **ainda não está disponível** no Windows: fica fora do instalador. Use NAT.
 
-Na versão experimental, uma causa da perda de rede foi identificada: numa placa Realtek PCIe
+Na versão experimental, duas causas de falha foram identificadas. Numa placa Realtek PCIe
 GbE, a ponte não recebia endereço por DHCP enquanto o **checksum era calculado pela placa**.
 O configurador agora desliga esse recurso na placa escolhida e devolve o valor anterior ao
-remover a ponte. Isso corrige a rede do computador, mas **a VM ainda não recebe endereço**
-pela ponte: nos testes, os quadros dela não apareceram na captura do Windows.
+remover a ponte.
+
+A VM não recebia endereço enquanto o adaptador `EdenVirtTap` entrava na ponte aparecendo como
+desconectado. O configurador agora o deixa sempre conectado (propriedade `Media Status`). Com
+esse ajuste, uma VM Alpine recebeu endereço e acessou a internet num Windows 10 LTSC, com a
+ponte montada à mão. No Windows 10 a ponte não é criada automaticamente: em "Conexões de
+Rede", selecione a placa e os adaptadores `EdenVirtTap` e escolha **Conexões de Ponte**.
+Falta validar o caminho automático no Windows 11.
 
 ## Solução de problemas
 
