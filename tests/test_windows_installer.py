@@ -2,7 +2,9 @@
 
 from pathlib import Path
 
-ISS = (Path(__file__).resolve().parents[1] / "packaging" / "windows" / "installer.iss").read_text()
+WINDOWS = Path(__file__).resolve().parents[1] / "packaging" / "windows"
+ISS = (WINDOWS / "installer.iss").read_text(encoding="utf-8")
+BUILD = (WINDOWS / "build.ps1").read_text(encoding="utf-8")
 
 
 def test_default_install_is_per_user_without_administrator():
@@ -52,8 +54,10 @@ def test_path_task_is_always_checked_by_default():
     assert "checkedonce" not in ISS
 
 
-def test_bridge_is_only_packaged_when_asked_for():
-    block = ISS.split("#ifdef WithBridge")[1].split("#else")
-    assert 'edenvirt-bridge.exe"; DestDir' in block[0] and "tap\\*" in block[0]
-    assert "[InstallDelete]" in block[1].split("#endif")[0]
-    assert ISS.count('edenvirt-bridge.exe"; DestDir') == 1
+def test_official_installer_ships_the_bridge_only_to_all_users():
+    lines = [line for line in ISS.splitlines() if line.startswith("Source:")]
+    bridge = [line for line in lines if "DestDir" in line and "Excludes" not in line]
+    assert len(bridge) == 2  # configurador e driver
+    assert all(line.endswith("Check: IsAdminInstallMode") for line in bridge)
+    assert "WithBridge" not in ISS + BUILD and "PonteExperimental" not in BUILD
+    assert "[InstallDelete]" not in ISS

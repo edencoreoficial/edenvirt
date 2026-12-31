@@ -33,7 +33,7 @@ def tap(name, n):
 
 
 class FakeSystem:
-    """netsh, devcon e pnputil de mentira, mantendo o estado que eles mudariam."""
+    """netsh, devcon, pnputil e a interface de ponte de mentira, com o estado que mudariam."""
 
     def __init__(self, devices, bridges=(), bridge_supported=True):
         self.devices = list(devices)
@@ -44,7 +44,9 @@ class FakeSystem:
         self.counter = 10
         self.warnings: list[str] = []
         self.bridge_gets_ip = True
-        self.card_bridged = False  # placa presa a uma ponte
+        self.members = {guid(98)} if bridges else set()  # adaptadores dentro da ponte
+        self.card_mac_on_bridge = False  # ponte montada na ordem errada
+        self.fail_after_create = False
 
     def status(self):
         if not self.bridges:
@@ -61,9 +63,12 @@ class FakeSystem:
         self.commands.append(cmd)
         program = Path(cmd[0]).name
         if "ms_implat" in cmd[-1]:
-            return 0, str(self.card_bridged)
+            return 0, "\n".join(self.members)
         if "ms_bridge" in cmd[-1]:
-            return 0, BRIDGE if self.card_bridged else ""
+            return 0, "\n".join(self.bridges)
+        if "InterfaceGuid+'='" in cmd[-1]:
+            own = "CARD" if self.card_mac_on_bridge else "TAP"
+            return 0, "\n".join([f"{CARD}=CARD", *(f"{b}={own}" for b in self.bridges)])
         if program == "devcon.exe":
             self.counter += 1
             self.devices.append(tap(f"Ethernet {self.counter}", self.counter))
@@ -76,16 +81,32 @@ class FakeSystem:
                              d.characteristics, d.instance_id) if d.name == old else d
                 for d in self.devices
             ]  # fmt: skip
-        elif cmd[1] == "bridge":
-            if not self.bridge_supported:
-                return 1, "comando não encontrado"
-            if cmd[2] == "create":
-                self.bridges = [BRIDGE]
-            elif cmd[2] == "destroy":
-                self.bridges = []
-            elif cmd[2] == "list":
-                return 0, "\n".join(f"{b} Network Bridge" for b in self.bridges)
         return 0, ""
+
+    # -- interface de ponte ----------------------------------------------------
+    def _hnet(self, *call):
+        if not self.bridge_supported:
+            raise OSError("interface de ponte indisponível")
+        self.commands.append(["hnet", *call])
+
+    def create(self, adapters):
+        self._hnet("create", *adapters)
+        self.bridges = [BRIDGE]
+        self.members = {a.lower() for a in adapters}
+        self.card_mac_on_bridge = False
+        if self.fail_after_create:
+            raise OSError("conflito")
+
+    def add(self, adapter):
+        self._hnet("add", adapter)
+        self.members.add(adapter.lower())
+
+    def destroy(self):
+        self._hnet("destroy")
+        self.bridges, self.members = [], set()
+
+    def hnet(self):
+        return [c[1:] for c in self.commands if c[0] == "hnet"]
 
     def configurator(self, tmp_path):
         obj = admin.Configurator(
@@ -99,6 +120,7 @@ class FakeSystem:
             pause=lambda _s: None,
             status=self.status,
             warn=self.warnings.append,
+            bridge=self,
         )
         obj.verify_driver = lambda: None
         return obj
@@ -123,10 +145,8 @@ def test_setup_creates_adapters_and_bridge(tmp_path):
     assert system.taps() == ["EdenVirtTap", "EdenVirtTap2", "OpenVPN Connect"]
     assert system.config.created_bridge == BRIDGE and system.config.enabled
     assert set(system.config.bridged) == set(system.config.adapters)
-    netsh = [c for c in system.commands if c[1:3] == ["bridge", "create"]]
-    exe = str(Path("/sys32") / "netsh.exe")
     # O TAP vai primeiro: com a placa na frente, a ponte sai com o MAC dela e a VM fica sem DHCP.
-    assert netsh == [[exe, "bridge", "create", system.config.adapters[0], CARD]]
+    assert system.hnet() == [["create", *system.config.adapters, CARD]]
 
 
 def test_remove_only_touches_what_we_created(tmp_path):
@@ -138,16 +158,18 @@ def test_remove_only_touches_what_we_created(tmp_path):
     assert system.config == wb.BridgeConfig()
 
 
-def test_existing_bridge_is_reused_and_kept(tmp_path):
+def test_bridge_with_other_adapters_is_reused_and_kept(tmp_path):
     system = FakeSystem([card()], bridges=[guid(99)])
     configurator = system.configurator(tmp_path)
     configurator.setup(CARD, 1)
     assert system.config.created_bridge == ""
-    configurator.remove()
-    assert system.bridges == [guid(99)]
+    assert [c[0] for c in system.hnet()] == ["add", "add"]
+    with pytest.raises(admin.ConfigureError) as error:
+        configurator.remove()
+    assert error.value.code == wb.BRIDGE_IN_USE and system.bridges == [guid(99)]
 
 
-def test_windows_without_netsh_bridge_asks_for_the_manual_step(tmp_path):
+def test_windows_that_refuses_the_bridge_asks_for_the_manual_step(tmp_path):
     system = FakeSystem([card()], bridge_supported=False)
     with pytest.raises(admin.ConfigureError) as error:
         system.configurator(tmp_path).setup(CARD, 1)
@@ -231,10 +253,7 @@ def test_changing_the_card_rebuilds_our_bridge(tmp_path):
     configurator.setup(CARD, 1)
     system.commands.clear()
     configurator.setup(other, 1)
-    verbs = [c[1:4] for c in system.commands if c[1] == "bridge"]
-    assert ["bridge", "destroy", BRIDGE] in verbs
-    created = [c[3:] for c in system.commands if c[1:3] == ["bridge", "create"]]
-    assert created == [[system.config.adapters[0], other]] and system.config.card == other
+    assert system.hnet() == [["destroy"], ["create", *system.config.adapters, other]]
 
 
 def test_bridge_without_ip_is_undone(tmp_path):
@@ -247,20 +266,12 @@ def test_bridge_without_ip_is_undone(tmp_path):
     assert system.config == wb.BridgeConfig()
 
 
-def test_half_built_bridge_is_undone_too(tmp_path):
+def test_half_built_bridge_is_destroyed(tmp_path):
     system = FakeSystem([card()])
-    system.bridge_gets_ip = False
-    real_run = system.run
-
-    def fail_add(command):
-        if list(command[1:3]) == ["bridge", "add"]:
-            return 1, "recusado"
-        return real_run(command)
-
-    system.run = fail_add
+    system.fail_after_create = True
     with pytest.raises(admin.ConfigureError) as error:
-        system.configurator(tmp_path).setup(CARD, 2)
-    assert error.value.code == wb.NETWORK_LOST and system.bridges == []
+        system.configurator(tmp_path).setup(CARD, 1)
+    assert error.value.code == wb.BRIDGE_BY_HAND and system.bridges == []
 
 
 def test_unreadable_network_changes_nothing(tmp_path):
@@ -314,10 +325,10 @@ def test_remove_after_the_bridge_was_deleted_by_hand(tmp_path):
     system = FakeSystem([card()])
     configurator = system.configurator(tmp_path)
     configurator.setup(CARD, 1)
-    system.bridges = []
+    system.bridges, system.members = [], set()
     system.commands.clear()
     configurator.remove()
-    assert not [c for c in system.commands if c[1:3] == ["bridge", "destroy"]]
+    assert system.hnet() == []
     assert system.taps() == [] and system.config == wb.BridgeConfig()
 
 
@@ -341,7 +352,8 @@ def by_hand(tmp_path):
     configurator = system.configurator(tmp_path)
     with pytest.raises(admin.ConfigureError):
         configurator.setup(CARD, 1)
-    system.card_bridged = True
+    system.bridges = [BRIDGE]
+    system.members = {CARD.lower(), *(g.lower() for g in system.config.adapters)}
     system.commands.clear()
     return system, configurator
 
@@ -359,7 +371,7 @@ def test_remove_touches_nothing_while_the_card_is_in_a_bridge_we_cannot_delete(t
 
 def test_remove_works_after_the_bridge_is_deleted_by_hand(tmp_path):
     system, configurator = by_hand(tmp_path)
-    system.card_bridged = False
+    system.bridges, system.members = [], set()
     configurator.remove()
     assert system.taps() == [] and system.config == wb.BridgeConfig()
 
@@ -384,7 +396,7 @@ def test_configure_succeeds_when_the_bridge_was_already_made_by_hand(tmp_path):
     system, configurator = by_hand(tmp_path)
     configurator.setup(CARD, 1)  # sem o aviso de "monte a ponte"
     assert system.config.enabled
-    assert not [c for c in system.commands if c[1:2] == ["bridge"] and c[2] in ("create", "add")]
+    assert system.hnet() == []
 
 
 @pytest.mark.parametrize(
@@ -409,3 +421,35 @@ def test_configure_reads_the_network_from_a_bridge_netsh_cannot_list(tmp_path):
     system.config = wb.BridgeConfig()  # a ponte foi feita antes de o EdenVirt gravar algo
     configurator.setup(CARD, 1)
     assert system.config.enabled and system.config.card == CARD
+
+
+def test_remove_deletes_a_bridge_made_by_hand(tmp_path):
+    system, configurator = by_hand(tmp_path)
+    system.bridge_supported = True
+    configurator.remove()
+    assert system.hnet() == [["destroy"]]
+    assert system.taps() == [] and system.config == wb.BridgeConfig()
+
+
+def test_configure_rebuilds_a_bridge_that_took_the_card_mac(tmp_path):
+    system, configurator = by_hand(tmp_path)
+    system.bridge_supported = system.card_mac_on_bridge = True
+    configurator.setup(CARD, 1)
+    assert system.hnet() == [["destroy"], ["create", *system.config.adapters, CARD]]
+
+
+def test_rebuilding_a_bridge_without_ip_still_undoes_if_the_computer_goes_offline(tmp_path):
+    """A rede "de antes" é a da placa, não a da ponte quebrada (que está sem IP)."""
+    system, configurator = by_hand(tmp_path)
+    system.bridge_supported = system.card_mac_on_bridge = True
+    system.bridge_gets_ip = False
+
+    def status():
+        if not system.bridges:
+            return [online()]
+        return [online(BRIDGE, address="", gateway="")]
+
+    configurator.status = status
+    with pytest.raises(admin.ConfigureError) as error:
+        configurator.setup(CARD, 1)
+    assert error.value.code == wb.NETWORK_LOST and system.bridges == []

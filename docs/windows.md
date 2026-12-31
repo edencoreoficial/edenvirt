@@ -47,6 +47,7 @@ Tudo em `%LOCALAPPDATA%\edenvirt`: `config` (VMs e redes), `data` (discos), `sta
 | Console serial no terminal | sim |
 | Console serial dentro da janela da GUI | ainda não |
 | Console gráfico | janela do próprio QEMU, aberta ao iniciar a VM |
+| Modo ponte ([rede-ponte.md](rede-ponte.md)) | sim, na instalação para todos os usuários |
 | Redes internas, tap, host-only | não |
 | Sandbox seccomp, SPICE | não |
 

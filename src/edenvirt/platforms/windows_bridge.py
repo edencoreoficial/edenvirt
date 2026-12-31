@@ -283,8 +283,8 @@ RESULTS = {
     ),
     10: "já há uma alteração da ponte em andamento; espere até dois minutos",
     11: (
-        'a ponte de rede ainda existe e nada foi alterado. Em "Conexões de Rede", clique com o '
-        "botão direito na Ponte de Rede, escolha Excluir e depois clique em Remover ponte"
+        'a ponte de rede tem outros adaptadores e nada foi alterado. Em "Conexões de Rede", '
+        "clique com o botão direito na Ponte de Rede, escolha Excluir e depois em Remover ponte"
     ),
     _ERROR_CANCELLED: "a autorização foi cancelada",
 }

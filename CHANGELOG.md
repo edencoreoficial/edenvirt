@@ -11,20 +11,22 @@ Versão em desenvolvimento 1.6.2.
 - Cabeçalho da janela só com a marca do EdenVirt, e botão **Sobre** com a descrição do projeto
   e o endereço no GitHub.
 
-### Corrigido
-- Ponte no Windows (experimental): com a ponte montada à mão, **Remover ponte** deixava o
-  computador sem rede. Agora, enquanto a placa estiver em uma ponte, nada é alterado e a
-  mensagem pede para excluir a Ponte de Rede antes.
-- Ponte no Windows (experimental): **Desligar** não desabilita mais os adaptadores; só impede
-  que novas VMs usem a ponte.
-- Ponte no Windows (experimental): **Configurar** não pede mais para montar a ponte à mão quando
-  ela já está montada, e o erro ao iniciar a VM diz se a ponte está desligada, se não foi
-  configurada ou se a placa não foi encontrada.
-- Ponte no Windows 10 (experimental): **Configurar** falhava com "não foi possível ler a rede da
-  placa" quando a ponte tinha sido montada à mão.
-- Ponte no Windows (experimental, fora do instalador): com a ponte criada automaticamente, a VM
-  não recebia endereço por DHCP. O configurador agora cria a ponte com o `EdenVirtTap` antes da
-  placa.
+### Adicionado
+- Modo ponte no Windows 10 e 11 no instalador, na instalação para todos os usuários. Leva o
+  driver TAP-Windows6 9.27.0 (GPLv2).
+
+### Alterado (ponte no Windows)
+- **Configurar** cria a ponte sozinho também onde não há `netsh bridge create`, e refaz a que
+  estiver com o MAC da placa (a VM ficava sem endereço).
+- **Remover ponte** apaga a ponte, inclusive a montada à mão, quando ela tem só a placa e os
+  adaptadores `EdenVirtTap`.
+
+### Corrigido (ponte no Windows)
+- **Remover ponte** podia deixar o computador sem rede com a ponte montada à mão. Se a ponte
+  tiver outros adaptadores, nada é alterado e a mensagem pede para excluí-la.
+- **Desligar** não desabilita mais os adaptadores; só impede que novas VMs usem a ponte.
+- O erro ao iniciar a VM diz se a ponte está desligada, se não foi configurada ou se a placa
+  não foi encontrada.
 
 ## [1.6.1] - 2026-12-31
 

@@ -14,7 +14,8 @@ Segurança por Design
   conectados (sem isso a VM em ponte não recebe DHCP); o PowerShell roda sem perfil, só com os
   módulos do Windows, e só recebe GUID, nome de propriedade e valor conferidos por
   expressão regular; desfaz os adaptadores novos se a instalação falhar; só apaga a ponte de
-  rede se foi o EdenVirt que a criou. Se o computador perder o endereço IPv4 ou o
+  rede cujos membros sejam apenas a placa escolhida e os adaptadores EdenVirtTap. Se o
+  computador perder o endereço IPv4 ou o
   gateway depois de montar a ponte, desfaz tudo sozinho.
 """
 
@@ -45,6 +46,7 @@ from .windows_bridge import (
     read_config,
     wired_cards,
 )
+from .windows_hnet import HNetBridge
 from .windows_netstatus import NetStatus, net_status
 
 OK, BAD_ARGS, NOT_ADMIN, NO_CARD, BAD_DRIVER, INSTALL_FAILED, FAILED = 0, 2, 3, 4, 5, 6, 8
@@ -143,6 +145,7 @@ class Configurator:
         pause: Callable[[float], None] = time.sleep,
         status: Callable[[], list[NetStatus]] = net_status,
         warn: Callable[[str], None] = lambda message: _event(message, error=True),
+        bridge: HNetBridge | None = None,
     ) -> None:
         self.driver_dir = driver_dir
         self.netsh = str(system32 / "netsh.exe")
@@ -151,6 +154,7 @@ class Configurator:
         self.run, self.devices, self.pause = run, devices, pause
         self.load, self.save, self.clear = load, save, clear
         self.status, self.warn = status, warn
+        self.bridge = bridge or HNetBridge(pause)
 
     # -- passos ---------------------------------------------------------------
     def verify_driver(self) -> None:
@@ -220,38 +224,90 @@ class Configurator:
             raise ConfigureError(INSTALL_FAILED, f"não foi possível renomear: {out.strip()}")
         return replace(device, name=name)
 
-    def _bridge_ids(self) -> list[str]:
-        code, out = self.run([self.netsh, "bridge", "list"])
-        if code != 0:
-            raise ConfigureError(BRIDGE_BY_HAND, "netsh bridge indisponível neste Windows")
-        return GUID_RE.findall(out)
+    # -- ponte de rede --------------------------------------------------------
+    def _powershell(self, body: str) -> tuple[int, str]:
+        script = '$env:PSModulePath="$PSHOME\\Modules";$ErrorActionPreference="Stop";' + body
+        return self.run([self.powershell, "-NoProfile", "-NonInteractive", "-Command", script])
+
+    def _bound(self, component: str) -> list[str]:
+        """GUIDs dos adaptadores com o protocolo ligado, em qualquer idioma do Windows."""
+        code, out = self._powershell(
+            f"Get-NetAdapterBinding -ComponentID {component}|Where-Object Enabled|"
+            "ForEach-Object{(Get-NetAdapter -Name "
+            "([WildcardPattern]::Escape($_.Name))).InterfaceGuid}"
+        )
+        return GUID_RE.findall(out) if code == 0 else []
+
+    def _bridge_adapters(self) -> list[str]:
+        """As pontes de rede que existem agora."""
+        return self._bound("ms_bridge")
+
+    def _members(self) -> set[str]:
+        """Adaptadores que estão dentro de uma ponte."""
+        return {g.lower() for g in self._bound("ms_implat")}
+
+    def _has_card_mac(self, bridge: str, card: str) -> bool:
+        """Com o MAC da placa na ponte, a VM não recebe DHCP (visto no Windows 10 e 11)."""
+        code, out = self._powershell(
+            "Get-NetAdapter|ForEach-Object{$_.InterfaceGuid+'='+$_.MacAddress}"
+        )
+        pairs = (line.strip().split("=", 1) for line in out.splitlines() if "=" in line)
+        macs = {g.lower(): mac for g, mac in pairs} if code == 0 else {}
+        mac = macs.get(bridge.lower())
+        return bool(mac) and mac == macs.get(card.lower())
+
+    def _wait_bridge(self) -> str:
+        for _ in range(10):
+            found = self._bridge_adapters()
+            if found:
+                return found[0]
+            self.pause(2)
+        raise OSError("a ponte criada não apareceu")
+
+    def _drop_bad_bridge(self, card: str, count: int, devices: list[NetDevice]) -> None:
+        """Apaga a ponte só nossa que está incompleta ou com o MAC da placa, e espera a placa
+        voltar à rede: é essa a rede "de antes" que a proteção vai exigir depois.
+        """
+        mine = {d.name: d.guid.lower() for d in own_adapters(devices)}
+        members, bridges = self._members(), self._bridge_adapters()
+        if not bridges or not members or not members <= {card.lower(), *mine.values()}:
+            return
+        wanted = {card.lower(), *(mine.get(name, name) for name in ADAPTER_NAMES[:count])}
+        if members == wanted and not self._has_card_mac(bridges[0], card):
+            return
+        try:
+            self.bridge.destroy()
+        except OSError as exc:
+            raise ConfigureError(BRIDGE_BY_HAND, f"não apaguei a ponte errada: {exc}") from exc
+        for _ in range(NETWORK_WAIT):
+            if any(s.guid.lower() == card.lower() and s.gateway for s in self.status()):
+                return
+            self.pause(1)
 
     def _join_bridge(self, config: BridgeConfig) -> BridgeConfig:
-        # Placa e adaptadores já em ponte (montada à mão): não há o que fazer nem o que avisar.
-        if all(self._in_bridge(g) for g in (config.card, *config.adapters)):
-            return config
-        pending = [g for g in config.adapters if g not in config.bridged]
-        existing = self._bridge_ids()
-        if not existing:
-            first = config.adapters[0]
-            # O TAP primeiro: a ponte herda o MAC dele e o deixa em modo promíscuo. Com a
-            # placa na frente, a VM não recebia DHCP (visto no Windows 11).
-            code, out = self.run([self.netsh, "bridge", "create", first, config.card])
-            created = self._bridge_ids() if code == 0 else []
-            if not created:
-                raise ConfigureError(BRIDGE_BY_HAND, f"netsh bridge create falhou: {out.strip()}")
-            config = replace(config, created_bridge=created[0], bridged=(first,))
+        wanted = {config.card.lower(), *(g.lower() for g in config.adapters)}
+        members, bridges = self._members(), self._bridge_adapters()
+        if bridges and members == wanted:
+            return config  # já está como deve (a errada saiu em _drop_bad_bridge)
+        creating = False
+        try:
+            if bridges:  # ponte com outros adaptadores, de quem usa o computador: só junta
+                for guid in (*config.adapters, config.card):
+                    if guid.lower() not in members:
+                        self.bridge.add(guid)
+                return config
+            creating = True
+            # O TAP primeiro: a ponte herda o MAC dele e o deixa em modo promíscuo.
+            self.bridge.create([*config.adapters, config.card])
+            config = replace(config, created_bridge=self._wait_bridge(), bridged=config.adapters)
             self.save(config)
-            existing, pending = created, [g for g in config.adapters if g != first]
-        elif existing[0] != config.created_bridge:
-            # Ponte que já existia: garante a placa nela (se já estiver, o netsh só recusa).
-            self.run([self.netsh, "bridge", "add", config.card, "to", existing[0]])
-        for guid in pending:
-            code, out = self.run([self.netsh, "bridge", "add", guid, "to", existing[0]])
-            if code != 0:
-                raise ConfigureError(BRIDGE_BY_HAND, f"netsh bridge add falhou: {out.strip()}")
-            config = replace(config, bridged=(*config.bridged, guid))
-            self.save(config)
+        except OSError as exc:
+            if creating:  # não deixa uma ponte pela metade
+                try:
+                    self.bridge.destroy()
+                except OSError as again:
+                    self.warn(f"ponte: aviso, não apaguei a ponte incompleta: {again}")
+            raise ConfigureError(BRIDGE_BY_HAND, f"o Windows não montou a ponte: {exc}") from exc
         return config
 
     # -- checksum da placa ----------------------------------------------------
@@ -300,24 +356,6 @@ class Configurator:
         matches = (OFFLOAD_RE.fullmatch(item) for item in config.offload)
         return dict(m.groups() for m in matches if m)
 
-    def _bridge_adapters(self) -> list[str]:
-        """GUIDs das pontes de rede, pelo vínculo do protocolo (não depende do netsh)."""
-        script = (
-            '$env:PSModulePath="$PSHOME\\Modules";$ErrorActionPreference="Stop";'
-            "Get-NetAdapterBinding -ComponentID ms_bridge|Where-Object Enabled|"
-            "ForEach-Object{(Get-NetAdapter -Name "
-            "([WildcardPattern]::Escape($_.Name))).InterfaceGuid}"
-        )
-        code, out = self.run([self.powershell, "-NoProfile", "-NonInteractive", "-Command", script])
-        return GUID_RE.findall(out) if code == 0 else []
-
-    def _in_bridge(self, card: str) -> bool:
-        """Membro de ponte tem o protocolo multiplexador ligado, em qualquer idioma do Windows."""
-        code, out = self._adapter_script(
-            card, "(Get-NetAdapterBinding -Name $n -ComponentID ms_implat,ms_bridge).Enabled"
-        )
-        return code == 0 and "True" in out.split()
-
     def _stay_connected(self, device: NetDevice) -> None:
         """Sem VM ligada o TAP fica "desconectado", e a ponte montada assim não passa o
         tráfego da VM depois (visto em Windows 10 e 11). Vale antes de entrar na ponte.
@@ -333,11 +371,9 @@ class Configurator:
     # -- rede do computador ---------------------------------------------------
     def _baseline(self, card: str) -> NetStatus:
         """A rede da placa antes de mexer: nela mesma ou na ponte que já a contém."""
-        wanted = [card, self.load().created_bridge, *self._existing_bridges()]
+        # Com a placa numa ponte (mesmo feita à mão), o IP do computador está na ponte.
+        wanted = [card, self.load().created_bridge, *self._bridge_adapters()]
         entries = {s.guid.lower(): s for s in self.status()}
-        if not any(guid.lower() in entries for guid in wanted if guid):
-            # Ponte feita à mão num Windows sem "netsh bridge list": o IP está nela.
-            wanted = self._bridge_adapters()
         for guid in wanted:
             if guid and guid.lower() in entries:
                 return entries[guid.lower()]
@@ -347,12 +383,6 @@ class Configurator:
             "Remova a ponte e configure de novo",
         )
 
-    def _existing_bridges(self) -> list[str]:
-        try:
-            return self._bridge_ids()
-        except ConfigureError:
-            return []
-
     def _network_back(self, before: NetStatus, ignore: str = "") -> bool:
         """Espera o computador ter de novo o que tinha (IPv4 e, se havia, gateway).
 
@@ -360,7 +390,7 @@ class Configurator:
         """
         if not before.address:
             return True  # a placa já estava sem rede: não há o que perder
-        bridges = {g.lower() for g in self._existing_bridges()}
+        bridges = {g.lower() for g in self._bridge_adapters()}
         good = 0
         for _ in range(NETWORK_WAIT):
             ok = False
@@ -393,7 +423,7 @@ class Configurator:
 
     def _seen(self, before: NetStatus, card: str) -> str:
         """O que havia quando a ponte foi recusada. Sem endereços (ver Segurança por Design)."""
-        lines = [f"pontes={self._existing_bridges()}"]
+        lines = [f"pontes={self._bridge_adapters()}"]
         for now in self.status():
             lines.append(
                 f"{now.guid}: placa={'sim' if now.guid.lower() == card.lower() else 'não'} "
@@ -411,6 +441,7 @@ class Configurator:
         if card.lower() not in {d.guid.lower() for d in wired_cards(devices)}:
             raise ConfigureError(NO_CARD, "placa não encontrada")
         self.verify_driver()
+        self._drop_bad_bridge(card, count, devices)
         before = self._baseline(card)
         adapters = {d.name: d for d in own_adapters(devices)}
         created: list[NetDevice] = []
@@ -435,7 +466,10 @@ class Configurator:
         created_bridge, members = old.created_bridge, old.bridged
         if created_bridge and old.card.lower() != card.lower():
             # Troca de placa numa ponte nossa: desfaz e monta de novo com a placa escolhida.
-            self.run([self.netsh, "bridge", "destroy", created_bridge])
+            try:
+                self.bridge.destroy()
+            except OSError as exc:
+                self.warn(f"ponte: aviso, não apaguei a ponte anterior: {exc}")
             created_bridge, members = "", ()
         same_card = old.card.lower() == card.lower()
         if old.card and not same_card:
@@ -476,16 +510,18 @@ class Configurator:
     def remove(self) -> None:
         config = self.load()
         left_over = ""
-        # Ponte apagada por fora não é erro: não há o que destruir.
-        existing = {g.lower() for g in self._existing_bridges()}
-        if config.created_bridge and config.created_bridge.lower() in existing:
-            code, out = self.run([self.netsh, "bridge", "destroy", config.created_bridge])
-            if code != 0:
-                left_over = f"apague a ponte de rede em Conexões de Rede: {out.strip()}"
+        wanted = {config.card.lower(), *(d.guid.lower() for d in own_adapters(self.devices()))}
+        members = self._members()
+        # Só apaga a ponte que é apenas nossa (placa e EdenVirtTap), feita por nós ou à mão.
+        if members and members <= wanted and self._bridge_adapters():
+            try:
+                self.bridge.destroy()
+            except OSError as exc:
+                self.warn(f"ponte: aviso, não apaguei a ponte de rede: {exc}")
             self.pause(5)  # o Windows leva uns segundos para soltar a placa
-        # Placa ainda em ponte (montada à mão, ou que não saiu): religar o checksum ou apagar o
-        # TAP agora deixa o computador sem rede. Não mexe em nada e pede para excluir a ponte.
-        if config.card and self._in_bridge(config.card):
+        # Placa ainda em ponte: religar o checksum ou apagar o TAP agora deixa o computador sem
+        # rede. Não mexe em mais nada e pede para excluir a ponte.
+        if config.card and config.card.lower() in self._members():
             raise ConfigureError(BRIDGE_IN_USE, "a placa ainda está em ponte; nada foi alterado")
         if not self._set_offload(config.card, self._saved_offload(config)):
             left_over = left_over or (

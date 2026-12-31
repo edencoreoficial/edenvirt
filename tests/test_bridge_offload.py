@@ -20,9 +20,9 @@ class OffloadSystem(FakeSystem):
         self.offload = {CARD: {UDP: "3", TCP: "3"}, guid(42): {UDP: "1"}}
 
     def run(self, command):
-        if Path(str(command[0])).name != "powershell.exe":
-            return super().run(command)
         script = str(command[-1])
+        if "ChecksumOffload" not in script and "MediaStatus" not in script:
+            return super().run(command)
         self.commands.append([str(c) for c in command])
         if "MediaStatus" in script:
             return 0, ""
@@ -107,7 +107,7 @@ def test_adapters_stay_connected_before_the_bridge(tmp_path, bridge_supported):
         with pytest.raises(admin.ConfigureError):
             configurator.setup(CARD, 2)
     commands = [" ".join(c) for c in system.commands]
-    create = next((i for i, c in enumerate(commands) if "bridge create" in c), len(commands))
+    create = next((i for i, c in enumerate(commands) if c.startswith("hnet create")), len(commands))
     for adapter in system.config.adapters:
         connected = [
             i

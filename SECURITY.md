@@ -22,7 +22,7 @@ arquivos, e qualquer caminho que exija privilégio além do acesso a `/dev/kvm`.
 `edenvirt-net` (Linux), que roda como root para configurar rede. O serviço de boot
 fica restrito a `CAP_NET_ADMIN` e `CAP_CHOWN` (entregar o dispositivo da ponte ao dono
 da VM). O `edenvirt-bridge.exe`
-(Windows) está no código, mas não é distribuído no instalador.
+(Windows), que roda elevado pelo UAC e só vai na instalação para todos os usuários.
 
 ## Agradecimentos
 

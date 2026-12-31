@@ -46,34 +46,29 @@ precisa disso, adicione uma segunda rede ou use o modo tap com uma bridge sua
 
 ## Windows 10 e 11
 
-A ponte **ainda não está disponível** no Windows: fica fora do instalador. Use NAT.
+Precisa do EdenVirt instalado **para todos os usuários** (o instalador pergunta). Na instalação
+só para o seu usuário, o botão **Ponte** não aparece.
 
-Na versão experimental, duas causas de falha foram identificadas. Numa placa Realtek PCIe
-GbE, a ponte não recebia endereço por DHCP enquanto o **checksum era calculado pela placa**.
-O configurador agora desliga esse recurso na placa escolhida e devolve o valor anterior ao
-remover a ponte.
+1. Desligue a VM, escolha a rede **Ponte** e abra **Mais > Ponte**.
+2. Escolha a placa cabeada, clique em **Configurar** e confirme o pedido de administrador.
+3. Ligue a VM.
 
-No Windows 10, a VM não recebia endereço enquanto o adaptador `EdenVirtTap` entrava na ponte
-aparecendo como desconectado. O configurador agora o deixa sempre conectado (propriedade
-`Media Status`). Com esse ajuste, uma VM Alpine recebeu endereço e acessou a internet num Windows 10 LTSC, com a
-ponte montada à mão. No Windows 10 a ponte não é criada automaticamente: em "Conexões de
-Rede", selecione a placa e os adaptadores `EdenVirtTap` e escolha **Conexões de Ponte**.
-No Windows 11, a ponte criada com a placa antes do `EdenVirtTap` saía com o endereço MAC da
-placa, o `EdenVirtTap` ficava fora do modo promíscuo e a VM não recebia endereço. O configurador
-agora põe o `EdenVirtTap` primeiro; assim, uma VM Alpine recebeu endereço e acessou a internet
-em duas montagens seguidas. Com essa ordem a ponte usa o MAC do `EdenVirtTap`, e **o roteador
-pode dar outro IP ao computador** enquanto a ponte existir.
+**Configurar** instala o adaptador virtual `EdenVirtTap` (driver TAP-Windows6 da OpenVPN) e
+monta a Ponte de Rede do Windows. **Desligar** só impede que novas VMs usem a ponte. **Remover
+ponte** apaga a ponte e o adaptador quando a ponte tem só a placa e os `EdenVirtTap`; se tiver
+outros adaptadores, exclua-a antes em "Conexões de Rede".
 
-Na ponte montada à mão, o mesmo vale: a VM só recebe endereço quando a **Ponte de Rede** usa o
-MAC do `EdenVirtTap`. Se a VM não receber IP, clique em **Configurar**, exclua a Ponte de Rede e
-monte de novo. Assim, uma VM Alpine recebeu endereço e acessou a internet num Windows 10. O MAC
-de cada adaptador aparece com `Get-NetAdapter`, no PowerShell.
+Ao montar e ao remover, a internet pode cair por até um minuto, e **o roteador pode dar outro IP
+ao computador** enquanto a ponte existir. A ponte é criada pela mesma interface que "Conexões de
+Rede" usa, que a Microsoft não documenta: se ela falhar, a mensagem pede a montagem à mão
+(selecione a placa e os adaptadores `EdenVirtTap` e escolha **Conexões de Ponte**).
 
-Os botões **Desligar**, **Ligar** e **Remover ponte** foram testados num Windows 10. Para remover,
-exclua antes a Ponte de Rede em "Conexões de Rede"; na remoção, a internet do computador pode cair
-por alguns segundos.
+Ajustes que o configurador faz para a VM receber endereço: põe o `EdenVirtTap` na ponte antes da
+placa, deixa o adaptador sempre conectado e desliga o cálculo de checksum na placa escolhida (o
+valor anterior volta ao remover).
 
-Ainda não testado: duas ou mais VMs em ponte.
+Testado num Windows 11 e num Windows 10: **Configurar**, VM Alpine recebendo endereço e
+**Remover ponte**, com o computador de volta à rede. Não testado: duas ou mais VMs em ponte.
 
 ## Solução de problemas
 
