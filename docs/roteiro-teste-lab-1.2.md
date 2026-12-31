@@ -10,7 +10,7 @@ número da versão.
 Regras do lab: um comando por vez (o terminal não aceita colar várias linhas). Não cole texto no
 console serial. A GUI só abre no terminal do XFCE dentro do `mstsc`.
 
-Antes de começar, no PC Windows: o VirtualBox só usa o KVM aninhado com o recurso
+Antes de começar, no PC Windows: o hipervisor do lab só oferece KVM aninhado com o recurso
 `HypervisorPlatform` desativado e o PC reiniciado. Ligue a VM depois disso.
 
 ## 1. Gerar o pacote 1.2.0~dev0

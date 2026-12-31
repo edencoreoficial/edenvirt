@@ -61,8 +61,8 @@ sudo ausearch -m avc -ts recent
 **Ação corretiva:** `sudo dnf install edk2-ovmf`.
 **Prevenção:** instalar pelo `.rpm`, que já traz a dependência.
 
-**Sintoma:** VM em ponte sem IP, com o Fedora rodando dentro do VirtualBox.
+**Sintoma:** VM em ponte sem IP, com o Fedora rodando dentro de uma VM de lab.
 **Causa raiz:** a placa virtual descarta quadros endereçados ao MAC da VM.
-**Ação corretiva:** modo promíscuo "Permitir Tudo" no VirtualBox e, no Fedora,
+**Ação corretiva:** modo promíscuo liberado na placa virtual da VM de lab e, no Fedora,
 `sudo ip link set PLACA promisc on`.
 **Prevenção:** só em laboratório; desfazer com `promisc off`.

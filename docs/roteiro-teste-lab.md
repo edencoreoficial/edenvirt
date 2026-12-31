@@ -9,11 +9,7 @@ Nenhuma release sai sem este roteiro concluído. Cada bloco diz em qual terminal
 Crie uma VM Debian 13 estável limpa, com 4 vCPUs, 8 GB de RAM e 40 GB de disco. Ela
 precisa de virtualização aninhada, porque o KVM vai rodar dentro dela.
 
-No VirtualBox, com a VM de lab desligada:
-
-```bash
-VBoxManage modifyvm "NOME_DA_VM_DE_LAB" --nested-hw-virt on
-```
+Ative a virtualização aninhada nas configurações do hipervisor, com a VM de lab desligada.
 
 **Terminal da VM de lab.** Confirme o suporte:
 

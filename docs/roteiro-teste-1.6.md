@@ -1,6 +1,6 @@
 # Roteiro de teste 1.6: Fedora
 
-Executado em 2026-12-26 numa VM Fedora 45 (VirtualBox, 8 GB, 4 CPUs, virtualização aninhada,
+Executado em 2026-12-26 numa VM Fedora 45 (8 GB, 4 CPUs, virtualização aninhada,
 SELinux em `Enforcing`), com o pacote 1.6.0.dev0 do GitHub Actions. O código é o da 1.6.0; só o
 número da versão mudou depois.
 
@@ -13,7 +13,7 @@ número da versão mudou depois.
 | Snapshot, exportar, importar e ligar a cópia | ok |
 | Interface gráfica | ok |
 | Host-only nos dois sentidos, inclusive após reiniciar | ok |
-| Ponte pela interface, com senha do polkit | ok (exigiu `promisc on` no Fedora dentro do VirtualBox) |
+| Ponte pela interface, com senha do polkit | ok (exigiu `promisc on` no Fedora da VM de lab) |
 | `ausearch -m avc -ts today` | sem bloqueios |
 | `dnf remove` | programa removido, VMs preservadas |
 

@@ -75,7 +75,7 @@ funcionava.
 ### Adicionado
 - Arch e derivados: `install.sh` usa o `pacman` e há um `PKGBUILD` em `packaging/arch`.
 - Firmware UEFI no caminho do Arch (`/usr/share/edk2/x64/`).
-- Documentação: instalação no Arch e, para quem testa a ponte dentro do VirtualBox, o modo
+- Documentação: instalação no Arch e, para quem testa a ponte dentro de uma VM de lab, o modo
   promíscuo também na placa do Linux convidado.
 
 ### Alterado
@@ -158,7 +158,7 @@ Esta release publica **só o pacote `.deb`**. No Windows, continue com o instala
   não traz o configurador nem o driver.
 
 ### Limitações conhecidas
-- Testado em Debian 13 dentro do VirtualBox, ainda não em Linux físico. Nesse lab a VM só
+- Testado em Debian 13 numa VM de lab, ainda não em Linux físico. Nesse lab a VM só
   recebeu IP com a placa do Linux de teste em modo promíscuo (veja `docs/rede-ponte.md`).
 
 ### Segurança
@@ -201,7 +201,7 @@ QEMU congelados na 1.1.0 continuam idênticos e os arquivos de VM antigos não m
   **Desligar** funcionou); VM criada antes da opção segue sem ela; criar, mostrar, editar,
   exportar e importar pela CLI; as duas flags juntas recusadas; caixa no assistente em todos
   os tipos de sistema.
-- Debian 13 em VirtualBox com virtualização aninhada: atualização da 1.2.1, `lintian` limpo,
+- Debian 13 em VM com virtualização aninhada: atualização da 1.2.1, `lintian` limpo,
   VM iniciada com KVM e `host,-xsave`, exportar e importar mantendo a opção.
 - Não testado: a caixa na GUI do Linux à mão (só teste automatizado), Windows 10 22H2 e
   processadores Intel.
@@ -529,7 +529,7 @@ switch encerrando sozinho.
 
 ### Adicionado
 - **Redes internas nomeadas**: `edenvirt network create|list|delete`. As VMs de uma rede conversam
-  entre si e não enxergam o host nem a internet (equivalente à "rede interna" do VirtualBox).
+  entre si e não enxergam o host nem a internet.
 - Segunda placa de rede por VM: `--internal REDE` em `create` e `edit`, `--no-internal` em
   `edit`. Modo de rede `none` para VM só com rede interna.
 - Switch de camada 2 em espaço de usuário (`edenvirt.backend.switch`), um processo por rede,

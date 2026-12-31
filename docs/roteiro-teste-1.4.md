@@ -4,11 +4,8 @@ Só publique a release com todos os itens marcados. Anote a saída do que falhar
 
 ## Linux (VM de lab Debian com KVM)
 
-Preparação no computador que roda o VirtualBox, com a VM de lab desligada:
-
-```powershell
-& "$env:ProgramFiles\Oracle\VirtualBox\VBoxManage.exe" modifyvm "edenvirt" --nic-promisc1 allow-all
-```
+Preparação no computador que roda o lab, com a VM de lab desligada: libere o modo promíscuo na
+placa virtual da VM, nas configurações do hipervisor.
 
 - [ ] `packaging/build-deb.sh` gera o pacote
 - [ ] `sudo apt install ./dist/edenvirt_1.4.0_all.deb` instala

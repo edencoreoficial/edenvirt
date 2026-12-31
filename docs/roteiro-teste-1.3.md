@@ -132,11 +132,11 @@ Antes de começar, confira a aceleração:
 ls -l /dev/kvm
 ```
 
-Se o arquivo não existir em uma VM de lab no VirtualBox sobre Windows:
+Se o arquivo não existir em uma VM de lab sobre um host Windows:
 
 - Sintoma: `/dev/kvm` ausente e `grep -cE 'vmx|svm' /proc/cpuinfo` retorna `0`.
-- Causa raiz: o hipervisor do Windows ocupa a virtualização do processador e o VirtualBox não a
-  repassa à VM (no `VBox.log` da VM aparece `fall back to NEM`).
+- Causa raiz: o hipervisor do Windows ocupa a virtualização do processador e o hipervisor do lab
+  não a repassa à VM.
 - Ação corretiva: desligar o hipervisor só durante o teste, em PowerShell como administrador,
   com `bcdedit /set hypervisorlaunchtype off` e reiniciar; depois do teste voltar com
   `bcdedit /set hypervisorlaunchtype auto` e reiniciar. Enquanto está desligado, as proteções

@@ -90,7 +90,7 @@ edenvirt-gui
 
 Edite a `teste15`, escolha **Ponte**, selecione a placa ligada à sua rede e ative. A senha de
 administrador deve ser pedida. Ligue a VM e repita `ip link set eth0 up` e `udhcpc -i eth0`.
-No VirtualBox, se o IP não vier, ligue o modo promíscuo na placa do Debian (troque PLACA):
+Numa VM de lab, se o IP não vier, ligue o modo promíscuo na placa do Debian (troque PLACA):
 
 ```bash
 sudo ip link set PLACA promisc on

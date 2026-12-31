@@ -1,7 +1,7 @@
 # Redes internas (VM com VM, sem root)
 
 Uma **rede interna** liga VMs entre si e mais nada: não enxerga o host, a rede do laboratório
-nem a internet. É o equivalente à "rede interna" do VirtualBox. Serve para montar cenários de
+nem a internet. Serve para montar cenários de
 estudo (um servidor DHCP e dois clientes, um roteador entre duas redes, um firewall no meio) sem
 precisar de root e sem tocar na sua rede real.
 
