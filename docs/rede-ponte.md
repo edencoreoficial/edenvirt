@@ -53,12 +53,13 @@ GbE, a ponte não recebia endereço por DHCP enquanto o **checksum era calculado
 O configurador agora desliga esse recurso na placa escolhida e devolve o valor anterior ao
 remover a ponte.
 
-A VM não recebia endereço enquanto o adaptador `EdenVirtTap` entrava na ponte aparecendo como
-desconectado. O configurador agora o deixa sempre conectado (propriedade `Media Status`). Com
-esse ajuste, uma VM Alpine recebeu endereço e acessou a internet num Windows 10 LTSC, com a
+No Windows 10, a VM não recebia endereço enquanto o adaptador `EdenVirtTap` entrava na ponte
+aparecendo como desconectado. O configurador agora o deixa sempre conectado (propriedade
+`Media Status`). Com esse ajuste, uma VM Alpine recebeu endereço e acessou a internet num Windows 10 LTSC, com a
 ponte montada à mão. No Windows 10 a ponte não é criada automaticamente: em "Conexões de
 Rede", selecione a placa e os adaptadores `EdenVirtTap` e escolha **Conexões de Ponte**.
-Falta validar o caminho automático no Windows 11.
+No Windows 11, com a ponte criada automaticamente, a VM **ainda não recebe endereço**: os
+quadros dela não aparecem na captura de pacotes do Windows.
 
 ## Solução de problemas
 

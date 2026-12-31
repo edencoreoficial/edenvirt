@@ -20,8 +20,9 @@ Correções e a janela principal redesenhada. Incremento PATCH: nada do que é e
 - Ponte no Windows (ainda experimental, fora do instalador): a placa deixava de receber
   endereço por DHCP com o checksum calculado pelo hardware; o configurador desliga esse
   recurso e o devolve ao remover a ponte.
-- Ponte no Windows (experimental): a VM não recebia endereço por DHCP; os adaptadores
-  `EdenVirtTap` agora ficam sempre conectados.
+- Ponte no Windows (experimental): o configurador deixa os adaptadores `EdenVirtTap` sempre
+  conectados. Num Windows 10, com a ponte montada à mão, a VM recebeu endereço; no Windows 11,
+  com a ponte criada automaticamente, ela ainda não recebe.
 - Ponte no Windows: só uma alteração da ponte roda por vez; quando a ponte é desfeita por
   falta de rede, o Visualizador de Eventos registra o que foi visto. `scripts/diagnostico-ponte.ps1` ajuda a achar a causa da perda de rede.
 
