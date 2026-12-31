@@ -130,6 +130,11 @@ def validate_path(value: object, field: str = "caminho") -> Path:
         raise ValidationError(f"{field} inválido: vazio ou com caracteres de controle")
     if "," in text:
         raise ValidationError(f"{field} inválido: vírgula não é permitida")
+    if text.startswith(("\\\\", "//")) or "://" in text:
+        raise ValidationError(
+            f"{field} não pode ser um caminho de rede (UNC) ou uma URL; "
+            "abrir esse caminho faria o sistema tentar autenticar num servidor remoto"
+        )
     path = Path(text)
     if not path.is_absolute():
         raise ValidationError(f"{field} deve ser um caminho absoluto")
