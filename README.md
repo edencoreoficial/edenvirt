@@ -122,6 +122,7 @@ edenvirt console debian13      # abre o remote-viewer (precisa de sessão com te
 edenvirt list
 edenvirt snapshot create debian13 limpo   # com a VM desligada
 edenvirt stop debian13
+edenvirt clone debian13 debian13-b         # cópia independente (docs/clonar.md)
 edenvirt delete debian13 --disk           # pede para digitar o nome da VM
 ```
 
@@ -187,11 +188,12 @@ qual item você quer pegar, para não duplicar esforço.
   distros ([docs/uso-cli.md](docs/uso-cli.md)).
 - **Console gráfico embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
 - **Snapshots a quente**, com a VM ligada.
-- **RHEL, AlmaLinux e Rocky:** previstos para a 1.7.0.
+- **RHEL, AlmaLinux e Rocky 9 e 10:** previstos para a 1.8.0.
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
 - **Windows 10 e 11 como host** (WHPX): disponível na 1.2.0 ([docs/windows.md](docs/windows.md)).
   Falta testar o Windows 10 e processadores Intel, e levar ao Windows a rede interna, o tap, o
-  host-only e o console serial dentro da janela. **macOS** (HVF) e **ARM** ficam para depois, sem versão definida.
+  host-only e o console serial dentro da janela.
+- **macOS** em Apple Silicon (HVF, com VMs ARM64): previsto para a 1.9.0.
 - **Documentação:** revisão de texto, exemplos e traduções.
 
 ## Como contribuir

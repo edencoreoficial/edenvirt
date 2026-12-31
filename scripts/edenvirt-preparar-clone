@@ -1,0 +1,212 @@
+#!/bin/bash -p
+# edenvirt-preparar-clone: dá identidade própria a um Linux clonado. Roda DENTRO do clone.
+#
+# Segurança por Design
+# - Privilégios: precisa de root, porque troca arquivos de /etc. Recusa rodar fora de uma
+#   máquina virtual, para ninguém trocar a identidade do computador por engano.
+# - Arquivos sensíveis: chaves de host SSH (/etc/ssh/ssh_host_*), /etc/machine-id,
+#   /etc/hostname, /etc/hosts e concessões DHCP. As chaves novas nascem com modo 600.
+# - Mitigação: o nome é validado antes de qualquer mudança; tudo o que é trocado vai antes
+#   para um backup só do root (700); nenhuma chave é impressa nem registrada; as chaves
+#   antigas só saem do lugar depois que as novas foram geradas. Não usa a rede.
+# - Rollback: copiar os arquivos do backup de volta (sudo cp -af PASTA/etc/. /etc/) e
+#   reiniciar. Depois de conferir o clone, apague a pasta: ela tem as chaves do original.
+#
+# Uso: sudo ./edenvirt-preparar-clone NOVO_HOSTNAME [--yes] [--force]
+#   --yes    não pede confirmação
+#   --force  prepara de novo um clone que já foi preparado
+#
+# Idempotente: numa VM já preparada, rodar de novo não altera nada (salvo com --force).
+
+set -euo pipefail
+umask 077
+((EUID != 0)) || export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+readonly PROG="edenvirt-preparar-clone"
+readonly HOSTNAME_RE='^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$'
+
+SYSROOT="" # só os testes mudam: raiz onde ficam etc/ e var/
+NEW_HOSTNAME=""
+ASSUME_YES=0
+FORCE=0
+BACKUP_DIR=""
+
+say() { printf '[%s] %s\n' "${PROG}" "$*"; }
+log() {
+  say "$*"
+  printf '%s %s\n' "$(date '+%Y-%m-%dT%H:%M:%S%z')" "$*" >>"${SYSROOT}/var/log/${PROG}.log"
+}
+die() {
+  printf '[%s] ERRO: %s\n' "${PROG}" "$*" >&2
+  exit 1
+}
+usage() { printf 'Uso: sudo %s NOVO_HOSTNAME [--yes] [--force]\n' "${PROG}"; }
+
+parse_args() {
+  local arg
+  for arg in "$@"; do
+    case "${arg}" in
+      --yes) ASSUME_YES=1 ;;
+      --force) FORCE=1 ;;
+      -h | --help)
+        usage
+        exit 0
+        ;;
+      -*) die "opção desconhecida: ${arg}" ;;
+      *)
+        [[ -z "${NEW_HOSTNAME}" ]] || die "informe só um nome"
+        NEW_HOSTNAME="${arg}"
+        ;;
+    esac
+  done
+  [[ -n "${NEW_HOSTNAME}" ]] || die "informe o novo nome da máquina. $(usage)"
+  [[ "${NEW_HOSTNAME}" =~ ${HOSTNAME_RE} ]] ||
+    die "nome inválido: use 1 a 63 caracteres entre a-z, 0-9 e '-', sem '-' nas pontas"
+}
+
+check_environment() {
+  [[ "$(id -u)" -eq 0 ]] || die "precisa de root: rode com sudo"
+  command -v systemd-detect-virt >/dev/null 2>&1 ||
+    die "este sistema não usa systemd: siga o roteiro manual em docs/clonar.md"
+  systemd-detect-virt --quiet --vm ||
+    die "isto não é uma máquina virtual. Rode dentro do clone, nunca no computador."
+}
+
+# O EdenVirt dá um UUID a cada clone: é ele que diz se este clone já foi preparado.
+vm_uuid() {
+  local uuid=""
+  uuid="$(cat "${SYSROOT}/sys/class/dmi/id/product_uuid" 2>/dev/null)" || true
+  [[ "${uuid}" != "00000000-0000-0000-0000-000000000000" ]] || uuid=""
+  printf '%s' "${uuid}"
+}
+
+already_prepared() {
+  local uuid marker="${SYSROOT}/var/lib/${PROG}/uuid"
+  uuid="$(vm_uuid)"
+  [[ -n "${uuid}" && -r "${marker}" && "$(cat "${marker}")" == "${uuid}" ]]
+}
+
+confirm() {
+  ((ASSUME_YES == 0)) || return 0
+  local answer=""
+  say "vou trocar chaves SSH, machine-id e o nome desta máquina ($(uname -n) -> ${NEW_HOSTNAME})."
+  read -r -p "Digite 'sim' para continuar: " answer || true
+  [[ "${answer}" == "sim" ]] || die "cancelado; nada foi alterado"
+}
+
+# Copia o arquivo para o backup, com o caminho completo dentro da pasta.
+backup() {
+  local path="$1"
+  [[ -e "${SYSROOT}${path}" || -L "${SYSROOT}${path}" ]] || return 0
+  # --parents mantém o modo das pastas: sem isso, restaurar deixaria o /etc como 700.
+  (cd "${SYSROOT}/" && cp -a --parents ".${path}" "${BACKUP_DIR}/")
+}
+
+start_backup() {
+  mkdir -p "${SYSROOT}/var/backups" "${SYSROOT}/var/log"
+  BACKUP_DIR="$(mktemp -d "${SYSROOT}/var/backups/${PROG}-$(date '+%Y%m%d-%H%M%S')-XXXXXX")"
+  log "backup em ${BACKUP_DIR#"${SYSROOT}"}"
+}
+
+renew_ssh_keys() {
+  local old=() key name work
+  for key in "${SYSROOT}"/etc/ssh/ssh_host_*_key "${SYSROOT}"/etc/ssh/ssh_host_*_key.pub; do
+    [[ ! -f "${key}" ]] || old+=("${key}")
+  done
+  if ((${#old[@]} == 0)); then
+    log "sem chaves de host SSH: nada a trocar"
+    return 0
+  fi
+  # Gera todas numa pasta à parte: se falhar, o acesso por SSH continua como estava.
+  work="$(mktemp -d "${SYSROOT}/etc/ssh/.novas-XXXXXX")"
+  mkdir -p "${work}/etc/ssh"
+  if ! ssh-keygen -A -f "${work}" >/dev/null 2>&1; then
+    rm -rf "${work}"
+    die "não consegui gerar as chaves SSH; as antigas continuam no lugar"
+  fi
+  for key in "${old[@]}"; do
+    name="${key#"${SYSROOT}"}"
+    backup "${name}"
+    rm -f "${key}"
+  done
+  mv "${work}"/etc/ssh/ssh_host_* "${SYSROOT}/etc/ssh/"
+  rm -rf "${work}"
+  chmod 0644 "${SYSROOT}"/etc/ssh/ssh_host_*_key.pub
+  [[ -n "${SYSROOT}" ]] || ! command -v restorecon >/dev/null 2>&1 || restorecon -R /etc/ssh
+  log "chaves de host SSH trocadas"
+}
+
+renew_machine_id() {
+  local dbus="${SYSROOT}/var/lib/dbus/machine-id"
+  backup /etc/machine-id
+  backup /var/lib/dbus/machine-id
+  # O systemd reaproveita a cópia do D-Bus: ela precisa sair antes.
+  rm -f "${dbus}" "${SYSROOT}/etc/machine-id"
+  if ! systemd-machine-id-setup ${SYSROOT:+--root="${SYSROOT}"} >/dev/null 2>&1; then
+    cp -a "${BACKUP_DIR}/etc/machine-id" "${SYSROOT}/etc/machine-id" 2>/dev/null || true
+    die "não consegui gerar o machine-id; o antigo voltou ao lugar"
+  fi
+  chmod 0444 "${SYSROOT}/etc/machine-id"
+  [[ ! -d "$(dirname "${dbus}")" ]] || ln -s /etc/machine-id "${dbus}"
+  log "machine-id trocado"
+}
+
+# As concessões guardam o endereço e o identificador DHCP do original.
+drop_dhcp_leases() {
+  local lease
+  for lease in "${SYSROOT}"/var/lib/dhcp/*.leases "${SYSROOT}"/var/lib/dhclient/*.leases \
+    "${SYSROOT}"/var/lib/NetworkManager/*.lease; do
+    [[ -f "${lease}" ]] || continue
+    backup "${lease#"${SYSROOT}"}"
+    rm -f "${lease}"
+  done
+  log "concessões DHCP antigas removidas"
+}
+
+set_hostname() {
+  local hosts="${SYSROOT}/etc/hosts" tmp
+  backup /etc/hostname
+  backup /etc/hosts
+  printf '%s\n' "${NEW_HOSTNAME}" >"${SYSROOT}/etc/hostname"
+  chmod 0644 "${SYSROOT}/etc/hostname"
+  if [[ -f "${hosts}" ]]; then
+    tmp="$(mktemp "${hosts}.XXXXXX")"
+    # Debian e derivados: a linha 127.0.1.1 leva o nome da própria máquina.
+    awk -v name="${NEW_HOSTNAME}" \
+      '$1 == "127.0.1.1" { print "127.0.1.1\t" name; next } { print }' "${hosts}" >"${tmp}"
+    cat "${tmp}" >"${hosts}" # mantém dono, modo e contexto do SELinux
+    rm -f "${tmp}"
+  fi
+  log "nome da máquina: ${NEW_HOSTNAME}"
+}
+
+mark_prepared() {
+  local uuid
+  uuid="$(vm_uuid)"
+  [[ -n "${uuid}" ]] || return 0
+  mkdir -p "${SYSROOT}/var/lib/${PROG}"
+  printf '%s\n' "${uuid}" >"${SYSROOT}/var/lib/${PROG}/uuid"
+}
+
+main() {
+  parse_args "$@"
+  check_environment
+  if already_prepared && ((FORCE == 0)); then
+    say "este clone já foi preparado; nada a fazer (use --force para repetir)."
+    return 0
+  fi
+  confirm
+  start_backup
+  renew_ssh_keys
+  renew_machine_id
+  drop_dhcp_leases
+  set_hostname
+  mark_prepared
+  log "pronto. Reinicie o clone para tudo valer: sudo reboot"
+  say "confira também IP fixo (/etc/network, netplan, NetworkManager) e, depois, apague o backup."
+}
+
+# Só executa quando chamado direto; os testes carregam as funções com `source`.
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import re
 import secrets
+import uuid
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -117,6 +118,22 @@ def generate_mac() -> str:
     """MAC unicast com o prefixo 52:54:00, o mesmo que o QEMU usa por padrão."""
     tail = secrets.token_bytes(3)
     return "52:54:00:" + ":".join(f"{b:02x}" for b in tail)
+
+
+def validate_uuid(value: object) -> str:
+    """UUID na forma canônica (minúsculas, com hífens). O UUID zerado é recusado."""
+    try:
+        parsed = uuid.UUID(value) if isinstance(value, str) else None
+    except ValueError:
+        parsed = None
+    if parsed is None or parsed.int == 0 or str(parsed) != str(value).lower():
+        raise ValidationError("UUID inválido")
+    return str(parsed)
+
+
+def generate_uuid() -> str:
+    """UUID aleatório que identifica a VM para o sistema convidado (SMBIOS)."""
+    return str(uuid.uuid4())
 
 
 def validate_path(value: object, field: str = "caminho") -> Path:

@@ -16,6 +16,7 @@ from .validation import (
     NETWORK_MODES,
     OS_TYPES,
     generate_mac,
+    generate_uuid,
     validate_bool,
     validate_choice,
     validate_cpus,
@@ -26,6 +27,7 @@ from .validation import (
     validate_memory_mb,
     validate_name,
     validate_path,
+    validate_uuid,
 )
 
 BRIDGE_OBSOLETE = (
@@ -44,6 +46,7 @@ _TOP_KEYS = {
     "disk",
     "network",
     "internal",
+    "uuid",
 }
 _REQUIRED_TOP_KEYS = {"name", "os_type", "memory_mb", "cpus", "disk"}
 
@@ -172,6 +175,9 @@ class VMConfig:
     uefi: bool = True
     internal: InternalConfig | None = None
     cpu_compat: bool = False  # CPU sem XSAVE, para convidados que travam no WHPX
+    # Vazio nas VMs criadas antes da 1.7.0. Nunca é preenchido sozinho: mudar o UUID de um
+    # Windows já instalado pode exigir nova ativação.
+    uuid: str = ""
 
     def __post_init__(self) -> None:
         validate_name(self.name)
@@ -188,6 +194,8 @@ class VMConfig:
             raise ValidationError("sem rede principal, a VM precisa de uma rede interna")
         if self.iso is not None:
             object.__setattr__(self, "iso", validate_path(self.iso, "iso"))
+        if self.uuid:
+            object.__setattr__(self, "uuid", validate_uuid(self.uuid))
 
     @classmethod
     def create(
@@ -224,6 +232,7 @@ class VMConfig:
             uefi=uefi,
             internal=InternalConfig(network=internal) if internal else None,
             cpu_compat=cpu_compat,
+            uuid=generate_uuid(),
         )
 
     def to_dict(self) -> dict[str, Any]:
@@ -236,6 +245,8 @@ class VMConfig:
         }
         if self.cpu_compat:  # só é gravado quando ligado: arquivos antigos não mudam
             data["cpu_compat"] = True
+        if self.uuid:
+            data["uuid"] = self.uuid
         if self.iso is not None:
             data["iso"] = str(self.iso)
         data["disk"] = self.disk.to_dict()
@@ -261,6 +272,7 @@ class VMConfig:
             cpus=data["cpus"],
             uefi=data.get("uefi", True),
             cpu_compat=data.get("cpu_compat", False),
+            uuid=validate_uuid(data["uuid"]) if "uuid" in data else "",
             iso=Path(data["iso"]) if data.get("iso") else None,
             disk=DiskConfig.from_dict(data["disk"]),
             network=NetworkConfig.from_dict(data.get("network", {})),

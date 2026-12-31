@@ -3,6 +3,24 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+Versão em desenvolvimento 1.7.0. Incremento MINOR: recurso novo, sem quebrar o que já funcionava.
+
+### Adicionado
+- Clonar VM: `edenvirt clone NOME NOVO_NOME`, **Clonar** no menu **Mais** e `vm.clone` na API. O
+  clone é completo e independente, com MAC e UUID novos. Guia em `docs/clonar.md`.
+- `scripts/edenvirt-preparar-clone`: roda dentro de um Linux clonado e troca chaves de host SSH,
+  `machine-id` e nome da máquina, com backup.
+
+### Alterado
+- Cada VM nova, clonada ou importada tem um UUID próprio, visível para o sistema convidado. As VMs
+  já existentes continuam como estão, porque mudar o UUID de um Windows instalado pode exigir nova
+  ativação.
+- Uma VM criada na 1.7.0 não abre em versão anterior do EdenVirt, que não conhece o campo `uuid`.
+  Para voltar de versão, apague a linha `uuid` em `~/.config/edenvirt/vms/NOME.toml`.
+- RHEL, AlmaLinux e Rocky passam para a 1.8.0. O macOS em Apple Silicon fica previsto para a 1.9.0.
+
 ## [1.6.2] - 2026-12-31
 
 Modo ponte no Windows 10 e 11, agora automático e incluído no instalador.
