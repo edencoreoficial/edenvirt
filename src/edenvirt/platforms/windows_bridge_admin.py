@@ -32,6 +32,7 @@ from pathlib import Path
 from .windows_bridge import (
     ADAPTER_NAMES,
     BRIDGE_BY_HAND,
+    BRIDGE_IN_USE,
     BUSY,
     CONFIG_KEY,
     GUID_RE,
@@ -226,11 +227,16 @@ class Configurator:
         return GUID_RE.findall(out)
 
     def _join_bridge(self, config: BridgeConfig) -> BridgeConfig:
+        # Placa e adaptadores já em ponte (montada à mão): não há o que fazer nem o que avisar.
+        if all(self._in_bridge(g) for g in (config.card, *config.adapters)):
+            return config
         pending = [g for g in config.adapters if g not in config.bridged]
         existing = self._bridge_ids()
         if not existing:
             first = config.adapters[0]
-            code, out = self.run([self.netsh, "bridge", "create", config.card, first])
+            # O TAP primeiro: a ponte herda o MAC dele e o deixa em modo promíscuo. Com a
+            # placa na frente, a VM não recebia DHCP (visto no Windows 11).
+            code, out = self.run([self.netsh, "bridge", "create", first, config.card])
             created = self._bridge_ids() if code == 0 else []
             if not created:
                 raise ConfigureError(BRIDGE_BY_HAND, f"netsh bridge create falhou: {out.strip()}")
@@ -294,6 +300,24 @@ class Configurator:
         matches = (OFFLOAD_RE.fullmatch(item) for item in config.offload)
         return dict(m.groups() for m in matches if m)
 
+    def _bridge_adapters(self) -> list[str]:
+        """GUIDs das pontes de rede, pelo vínculo do protocolo (não depende do netsh)."""
+        script = (
+            '$env:PSModulePath="$PSHOME\\Modules";$ErrorActionPreference="Stop";'
+            "Get-NetAdapterBinding -ComponentID ms_bridge|Where-Object Enabled|"
+            "ForEach-Object{(Get-NetAdapter -Name "
+            "([WildcardPattern]::Escape($_.Name))).InterfaceGuid}"
+        )
+        code, out = self.run([self.powershell, "-NoProfile", "-NonInteractive", "-Command", script])
+        return GUID_RE.findall(out) if code == 0 else []
+
+    def _in_bridge(self, card: str) -> bool:
+        """Membro de ponte tem o protocolo multiplexador ligado, em qualquer idioma do Windows."""
+        code, out = self._adapter_script(
+            card, "(Get-NetAdapterBinding -Name $n -ComponentID ms_implat,ms_bridge).Enabled"
+        )
+        return code == 0 and "True" in out.split()
+
     def _stay_connected(self, device: NetDevice) -> None:
         """Sem VM ligada o TAP fica "desconectado", e a ponte montada assim não passa o
         tráfego da VM depois (visto em Windows 10 e 11). Vale antes de entrar na ponte.
@@ -311,6 +335,9 @@ class Configurator:
         """A rede da placa antes de mexer: nela mesma ou na ponte que já a contém."""
         wanted = [card, self.load().created_bridge, *self._existing_bridges()]
         entries = {s.guid.lower(): s for s in self.status()}
+        if not any(guid.lower() in entries for guid in wanted if guid):
+            # Ponte feita à mão num Windows sem "netsh bridge list": o IP está nela.
+            wanted = self._bridge_adapters()
         for guid in wanted:
             if guid and guid.lower() in entries:
                 return entries[guid.lower()]
@@ -439,8 +466,11 @@ class Configurator:
         mine = own_adapters(self.devices())
         if not mine:
             raise ConfigureError(FAILED, "a ponte ainda não foi configurada")
-        for device in mine:
-            self._set_admin(device.name, "enabled" if enabled else "disabled")
+        # Desligar só registra: desabilitar um adaptador que está na ponte já deixou o computador
+        # sem rede. Ligar ainda habilita, para desfazer o que versões anteriores desabilitaram.
+        if enabled:
+            for device in mine:
+                self._try_enable(device.name)
         self.save(replace(self.load(), enabled=enabled))
 
     def remove(self) -> None:
@@ -452,6 +482,11 @@ class Configurator:
             code, out = self.run([self.netsh, "bridge", "destroy", config.created_bridge])
             if code != 0:
                 left_over = f"apague a ponte de rede em Conexões de Rede: {out.strip()}"
+            self.pause(5)  # o Windows leva uns segundos para soltar a placa
+        # Placa ainda em ponte (montada à mão, ou que não saiu): religar o checksum ou apagar o
+        # TAP agora deixa o computador sem rede. Não mexe em nada e pede para excluir a ponte.
+        if config.card and self._in_bridge(config.card):
+            raise ConfigureError(BRIDGE_IN_USE, "a placa ainda está em ponte; nada foi alterado")
         if not self._set_offload(config.card, self._saved_offload(config)):
             left_over = left_over or (
                 "reative o checksum em Propriedades avançadas da placa de rede"

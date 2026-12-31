@@ -978,21 +978,26 @@ def test_window_has_brand_header_and_icon(harness):
     assert not window.windowIcon().isNull()
 
 
-def test_brand_logo_follows_the_theme(qapp):
-    from PySide6.QtGui import QColor, QPalette
+def test_header_shows_only_the_edenvirt_brand(harness):
+    from PySide6.QtWidgets import QLabel
 
-    from edenvirt.gui.branding import BrandHeader
+    brand = harness().window.brand
+    images = [w for w in brand.findChildren(QLabel) if w.pixmap() and not w.pixmap().isNull()]
+    assert images == [brand.mark]
 
-    header = BrandHeader()
-    dark = QPalette(header.palette())
-    dark.setColor(QPalette.ColorRole.Window, QColor("#202020"))
-    header.setPalette(dark)
-    assert header.current_file.name == "edencore-logo-claro.png"
-    light = QPalette(header.palette())
-    light.setColor(QPalette.ColorRole.Window, QColor("#f4f4f4"))
-    header.setPalette(light)
-    assert header.current_file.name == "edencore-logo-escuro.png"
-    assert not header.logo.pixmap().isNull()
+
+def test_about_tells_the_project_and_links_to_github(harness, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+
+    from edenvirt import __version__
+
+    shown: list[str] = []
+    monkeypatch.setattr(QMessageBox, "about", lambda parent, title, text: shown.append(text))
+    window = harness().window
+    assert window.act["about"].isEnabled()
+    window.act["about"].trigger()
+    assert 'href="https://github.com/edencoreoficial/edenvirt"' in shown[0]
+    assert __version__ in shown[0] and "EdenCore" in shown[0]
 
 
 def test_bridge_button_activates_with_the_chosen_card(harness, svc, monkeypatch):

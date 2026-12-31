@@ -3,6 +3,29 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
+## [Não publicado]
+
+Versão em desenvolvimento 1.6.2.
+
+### Alterado
+- Cabeçalho da janela só com a marca do EdenVirt, e botão **Sobre** com a descrição do projeto
+  e o endereço no GitHub.
+
+### Corrigido
+- Ponte no Windows (experimental): com a ponte montada à mão, **Remover ponte** deixava o
+  computador sem rede. Agora, enquanto a placa estiver em uma ponte, nada é alterado e a
+  mensagem pede para excluir a Ponte de Rede antes.
+- Ponte no Windows (experimental): **Desligar** não desabilita mais os adaptadores; só impede
+  que novas VMs usem a ponte.
+- Ponte no Windows (experimental): **Configurar** não pede mais para montar a ponte à mão quando
+  ela já está montada, e o erro ao iniciar a VM diz se a ponte está desligada, se não foi
+  configurada ou se a placa não foi encontrada.
+- Ponte no Windows 10 (experimental): **Configurar** falhava com "não foi possível ler a rede da
+  placa" quando a ponte tinha sido montada à mão.
+- Ponte no Windows (experimental, fora do instalador): com a ponte criada automaticamente, a VM
+  não recebia endereço por DHCP. O configurador agora cria a ponte com o `EdenVirtTap` antes da
+  placa.
+
 ## [1.6.1] - 2026-12-31
 
 Correções e a janela principal redesenhada. Incremento PATCH: nada do que é estável muda.

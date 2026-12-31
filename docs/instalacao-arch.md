@@ -18,11 +18,11 @@ rede podem falhar.
 Baixe o pacote e a soma da [release](https://github.com/edencoreoficial/edenvirt/releases/latest):
 
 ```bash
-curl -fLO https://github.com/edencoreoficial/edenvirt/releases/download/v1.6.1/edenvirt-1.6.1-1-any.pkg.tar.zst
+curl -fLO https://github.com/edencoreoficial/edenvirt/releases/download/v1.6.2/edenvirt-1.6.2-1-any.pkg.tar.zst
 ```
 
 ```bash
-curl -fLO https://github.com/edencoreoficial/edenvirt/releases/download/v1.6.1/SHA256SUMS-arch
+curl -fLO https://github.com/edencoreoficial/edenvirt/releases/download/v1.6.2/SHA256SUMS-arch
 ```
 
 Confira. Só continue se a resposta for `OK`, porque o pacote não é assinado:
@@ -32,7 +32,7 @@ sha256sum -c SHA256SUMS-arch
 ```
 
 ```bash
-sudo pacman -U ./edenvirt-1.6.1-1-any.pkg.tar.zst
+sudo pacman -U ./edenvirt-1.6.2-1-any.pkg.tar.zst
 ```
 
 Para a interface gráfica e o console:

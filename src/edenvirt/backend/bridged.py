@@ -111,6 +111,8 @@ def _windows_status() -> dict[str, Any]:
         "missing": missing,
         "card": card,
         "per_vm": False,  # a ponte é do computador, não de cada VM
+        "enabled": config.enabled,
+        "configured": bool(mine) and bool(config.card),
         "adapters": len(mine),
     }
 
@@ -149,10 +151,12 @@ def _open_windows(busy: frozenset[str]) -> Bridge:
             "em 'Ponte' e em 'Configurar'"
         )
     if not info["ready"]:
-        raise BackendError(
-            "a ponte está desligada ou não foi configurada. Na janela, selecione a VM e use "
-            "o botão 'Ponte'"
-        )
+        where = "Na janela, selecione a VM, clique em 'Ponte' e em "
+        if not info["configured"]:
+            raise BackendError(f"a ponte ainda não foi configurada. {where}'Configurar'")
+        if not info["enabled"]:
+            raise BackendError(f"a ponte está desligada. {where}'Ligar'")
+        raise BackendError(f"a placa da ponte não foi encontrada. {where}'Configurar'")
     mine = windows_bridge.own_adapters(windows_bridge.net_devices())
     free = next((d.name for d in mine if d.name not in busy), "")
     if not free:

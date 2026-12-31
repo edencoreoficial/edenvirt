@@ -1,5 +1,6 @@
 """Ponte no Windows com o sistema simulado: nada aqui toca em rede ou registro."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,7 @@ class FakeSystem:
         self.counter = 10
         self.warnings: list[str] = []
         self.bridge_gets_ip = True
+        self.card_bridged = False  # placa presa a uma ponte
 
     def status(self):
         if not self.bridges:
@@ -58,6 +60,10 @@ class FakeSystem:
         cmd = [str(c) for c in command]
         self.commands.append(cmd)
         program = Path(cmd[0]).name
+        if "ms_implat" in cmd[-1]:
+            return 0, str(self.card_bridged)
+        if "ms_bridge" in cmd[-1]:
+            return 0, BRIDGE if self.card_bridged else ""
         if program == "devcon.exe":
             self.counter += 1
             self.devices.append(tap(f"Ethernet {self.counter}", self.counter))
@@ -119,7 +125,8 @@ def test_setup_creates_adapters_and_bridge(tmp_path):
     assert set(system.config.bridged) == set(system.config.adapters)
     netsh = [c for c in system.commands if c[1:3] == ["bridge", "create"]]
     exe = str(Path("/sys32") / "netsh.exe")
-    assert netsh == [[exe, "bridge", "create", CARD, system.config.adapters[0]]]
+    # O TAP vai primeiro: com a placa na frente, a ponte sai com o MAC dela e a VM fica sem DHCP.
+    assert netsh == [[exe, "bridge", "create", system.config.adapters[0], CARD]]
 
 
 def test_remove_only_touches_what_we_created(tmp_path):
@@ -226,7 +233,8 @@ def test_changing_the_card_rebuilds_our_bridge(tmp_path):
     configurator.setup(other, 1)
     verbs = [c[1:4] for c in system.commands if c[1] == "bridge"]
     assert ["bridge", "destroy", BRIDGE] in verbs
-    assert ["bridge", "create", other] in verbs and system.config.card == other
+    created = [c[3:] for c in system.commands if c[1:3] == ["bridge", "create"]]
+    assert created == [[system.config.adapters[0], other]] and system.config.card == other
 
 
 def test_bridge_without_ip_is_undone(tmp_path):
@@ -325,3 +333,79 @@ def test_vm_in_bridge_mode_is_told_to_use_nat_without_the_configurator(windows, 
     monkeypatch.setattr(wb, "configurator", lambda: None)
     with pytest.raises(BackendError, match="mude a rede para NAT"):
         bridged.open_bridge("52:54:00:00:00:01", -1)
+
+
+def by_hand(tmp_path):
+    """Windows 10: o netsh não monta a ponte e a pessoa junta a placa e o TAP à mão."""
+    system = FakeSystem([card()], bridge_supported=False)
+    configurator = system.configurator(tmp_path)
+    with pytest.raises(admin.ConfigureError):
+        configurator.setup(CARD, 1)
+    system.card_bridged = True
+    system.commands.clear()
+    return system, configurator
+
+
+def test_remove_touches_nothing_while_the_card_is_in_a_bridge_we_cannot_delete(tmp_path):
+    """Religar o checksum ou apagar o TAP com a placa na ponte deixa o computador sem rede."""
+    system, configurator = by_hand(tmp_path)
+    saved = system.config
+    with pytest.raises(admin.ConfigureError) as error:
+        configurator.remove()
+    assert error.value.code == wb.BRIDGE_IN_USE
+    assert system.taps() == ["EdenVirtTap"] and system.config == saved
+    assert not [c for c in system.commands if "Set-NetAdapter" in c[-1] or "pnputil" in c[0]]
+
+
+def test_remove_works_after_the_bridge_is_deleted_by_hand(tmp_path):
+    system, configurator = by_hand(tmp_path)
+    system.card_bridged = False
+    configurator.remove()
+    assert system.taps() == [] and system.config == wb.BridgeConfig()
+
+
+def test_switching_off_never_touches_the_adapters(tmp_path):
+    """Desabilitar o TAP que está na ponte já derrubou a rede do computador."""
+    system, configurator = by_hand(tmp_path)
+    configurator.switch(False)
+    assert not system.config.enabled
+    assert not [c for c in system.commands if c[1:3] == ["interface", "set"]]
+
+
+def test_switching_on_goes_on_when_netsh_refuses(tmp_path):
+    system, configurator = by_hand(tmp_path)
+    real_run = system.run
+    system.run = lambda c: (1, "não existe") if "admin=enabled" in c else real_run(c)
+    configurator.switch(True)
+    assert system.config.enabled
+
+
+def test_configure_succeeds_when_the_bridge_was_already_made_by_hand(tmp_path):
+    system, configurator = by_hand(tmp_path)
+    configurator.setup(CARD, 1)  # sem o aviso de "monte a ponte"
+    assert system.config.enabled
+    assert not [c for c in system.commands if c[1:2] == ["bridge"] and c[2] in ("create", "add")]
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected"),
+    [
+        ({"enabled": False}, "está desligada.*'Ligar'"),
+        ({"adapters": (), "card": ""}, "não foi configurada.*'Configurar'"),
+        ({"card": guid(99)}, "placa da ponte não foi encontrada.*'Configurar'"),
+    ],
+)
+def test_vm_start_says_why_the_bridge_is_not_ready(windows, monkeypatch, changes, expected):
+    config = replace(wb.read_config(), **changes)
+    monkeypatch.setattr(wb, "read_config", lambda: config)
+    with pytest.raises(BackendError, match=expected):
+        bridged.open_bridge("52:54:00:00:00:01", -1)
+
+
+def test_configure_reads_the_network_from_a_bridge_netsh_cannot_list(tmp_path):
+    """Windows 10: sem 'netsh bridge list', o IP do computador está só na Ponte de Rede."""
+    system, configurator = by_hand(tmp_path)
+    configurator.status = lambda: [online(BRIDGE)]
+    system.config = wb.BridgeConfig()  # a ponte foi feita antes de o EdenVirt gravar algo
+    configurator.setup(CARD, 1)
+    assert system.config.enabled and system.config.card == CARD

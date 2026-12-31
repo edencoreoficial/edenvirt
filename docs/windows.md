@@ -1,4 +1,4 @@
-# EdenVirt no Windows 10 e 11 (1.6.1)
+# EdenVirt no Windows 10 e 11 (1.6.2)
 
 O EdenVirt roda no Windows 10 e 11 de 64 bits usando o QEMU com a aceleração WHPX (Windows
 Hypervisor Platform), a mesma que o Hyper-V usa. Esta página explica a instalação, o que

@@ -282,8 +282,13 @@ RESULTS = {
         "Se a placa usa IP fixo, a ponte não herda essa configuração"
     ),
     10: "já há uma alteração da ponte em andamento; espere até dois minutos",
+    11: (
+        'a ponte de rede ainda existe e nada foi alterado. Em "Conexões de Rede", clique com o '
+        "botão direito na Ponte de Rede, escolha Excluir e depois clique em Remover ponte"
+    ),
     _ERROR_CANCELLED: "a autorização foi cancelada",
 }
 BRIDGE_BY_HAND = 7
 NETWORK_LOST = 9
 BUSY = 10
+BRIDGE_IN_USE = 11

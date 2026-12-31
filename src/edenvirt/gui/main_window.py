@@ -71,6 +71,8 @@ from .serial_console import SerialConsoleWindow
 from .widgets import ROW_HEIGHT, DetailsView, VMItemDelegate, state_color, state_text
 from .wizard import NewVMWizard
 
+PROJECT_URL = "https://github.com/edencoreoficial/edenvirt"
+
 REFRESH_MS = 3000
 COPY_TIMEOUT = 6 * 3600.0  # exportar e importar copiam o disco inteiro
 STOP_TIMEOUT = 30.0
@@ -166,8 +168,10 @@ class MainWindow(QMainWindow):
         self.brand = BrandHeader()
         self.setMenuWidget(self.brand)  # faixa no topo
         self.act: dict[str, QAction] = {}
+        self._add_action("about", "Sobre", self._about)
         self._add_action("import", "Importar", self._import_vm)
         self._add_action("new", "Nova VM", self._new_vm)
+        self.brand.add_action(self.act["about"])
         self.brand.add_action(self.act["import"])
         self.brand.add_action(self.act["new"], primary=True)
 
@@ -417,6 +421,17 @@ class MainWindow(QMainWindow):
         action.triggered.connect(slot)
         self.act[key] = action
 
+    def _about(self) -> None:
+        QMessageBox.about(
+            self,
+            "Sobre o EdenVirt",
+            f"<h3>EdenVirt {__version__}</h3>"
+            "<p>Gerenciador de máquinas virtuais da EdenCore, sobre QEMU (KVM no Linux, WHPX no "
+            "Windows).</p>"
+            "<p>Projeto de código aberto (licença MIT), para operação real e uso didático.</p>"
+            f'<p><a href="{PROJECT_URL}">{PROJECT_URL}</a></p>',
+        )
+
     def _show_list_column(self) -> None:
         """A lista mostra só a primeira coluna; o delegate desenha o resto."""
         for column in range(1, self.model.columnCount()):
@@ -447,7 +462,7 @@ class MainWindow(QMainWindow):
                 free = not self._bridge_running
                 action.setEnabled(bool(name) and name not in self._busy and free)
             else:
-                action.setEnabled(key in ("new", "import") or key in allowed)
+                action.setEnabled(key in ("about", "new", "import") or key in allowed)
         self._update_heading(name, state)
         self.empty.setVisible(self.model.rowCount() == 0)
         can_snap = "snapshots" in allowed

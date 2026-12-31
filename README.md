@@ -26,11 +26,11 @@ didático.
 
 ## Estado do projeto
 
-Versão **1.6.1** para Linux desktop: Debian e derivados, com pacote `.deb`
+Versão **1.6.2** para Linux desktop: Debian e derivados, com pacote `.deb`
 ([instalação](docs/instalacao-deb.md)); Fedora, com pacote `.rpm`
 ([instalação no Fedora](docs/instalacao-fedora.md)); e Arch, com pacote pronto ou `PKGBUILD`
 ([instalação no Arch](docs/instalacao-arch.md)). Para **Windows 10 e 11** de 64 bits há o instalador
-`EdenVirt-1.6.1-setup.exe`, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
+`EdenVirt-1.6.2-setup.exe`, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
 "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
 tap e host-only (no Windows, por enquanto só NAT). O instalador do Windows não é assinado, então o
 SmartScreen avisa na primeira execução, e o QEMU precisa estar instalado (o EdenVirt não o leva
