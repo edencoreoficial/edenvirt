@@ -51,7 +51,7 @@ Correções e a janela principal redesenhada. Incremento PATCH: nada do que é e
   conectados. Num Windows 10, com a ponte montada à mão, a VM recebeu endereço; no Windows 11,
   com a ponte criada automaticamente, ela ainda não recebe.
 - Ponte no Windows: só uma alteração da ponte roda por vez; quando a ponte é desfeita por
-  falta de rede, o Visualizador de Eventos registra o que foi visto. `scripts/diagnostico-ponte.ps1` ajuda a achar a causa da perda de rede.
+  falta de rede, o Visualizador de Eventos registra o que foi visto.
 
 ## [1.6.0] - 2026-12-26
 
