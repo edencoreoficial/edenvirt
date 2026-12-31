@@ -68,6 +68,7 @@ class BridgeConfig:
     created_bridge: str = ""  # GUID da ponte de rede, se fomos nós que a criamos
     enabled: bool = False
     bridged: tuple[str, ...] = ()  # adaptadores que já estão na ponte de rede
+    offload: tuple[str, ...] = ()  # "propriedade=valor" que a placa tinha antes da ponte
 
 
 def _value(key: Any, name: str, default: Any) -> Any:
@@ -149,6 +150,7 @@ def read_config() -> BridgeConfig:
                 created_bridge=str(_value(key, "CreatedBridge", "")),
                 enabled=bool(_value(key, "Enabled", 0)),
                 bridged=tuple(_value(key, "Bridged", []) or []),
+                offload=tuple(_value(key, "Offload", []) or []),
             )
     except OSError:
         return BridgeConfig()
@@ -279,7 +281,9 @@ RESULTS = {
         "a ponte deixaria este computador sem internet e foi desfeita. Confira a conexão. "
         "Se a placa usa IP fixo, a ponte não herda essa configuração"
     ),
+    10: "já há uma alteração da ponte em andamento; espere até dois minutos",
     _ERROR_CANCELLED: "a autorização foi cancelada",
 }
 BRIDGE_BY_HAND = 7
 NETWORK_LOST = 9
+BUSY = 10

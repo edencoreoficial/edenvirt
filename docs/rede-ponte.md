@@ -46,8 +46,13 @@ precisa disso, adicione uma segunda rede ou use o modo tap com uma bridge sua
 
 ## Windows 10 e 11
 
-A ponte **ainda não está disponível** no Windows. Nos testes em hardware o computador ficou
-sem internet ou o próprio Windows não montou a ponte, e a causa não foi determinada. Use NAT.
+A ponte **ainda não está disponível** no Windows: fica fora do instalador. Use NAT.
+
+Na versão experimental, uma causa da perda de rede foi identificada: numa placa Realtek PCIe
+GbE, a ponte não recebia endereço por DHCP enquanto o **checksum era calculado pela placa**.
+O configurador agora desliga esse recurso na placa escolhida e devolve o valor anterior ao
+remover a ponte. Isso corrige a rede do computador, mas **a VM ainda não recebe endereço**
+pela ponte: nos testes, os quadros dela não apareceram na captura do Windows.
 
 ## Solução de problemas
 

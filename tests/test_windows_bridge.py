@@ -57,7 +57,7 @@ class FakeSystem:
     def run(self, command):
         cmd = [str(c) for c in command]
         self.commands.append(cmd)
-        program = cmd[0].rsplit("/", 1)[-1]
+        program = Path(cmd[0]).name
         if program == "devcon.exe":
             self.counter += 1
             self.devices.append(tap(f"Ethernet {self.counter}", self.counter))
@@ -118,7 +118,8 @@ def test_setup_creates_adapters_and_bridge(tmp_path):
     assert system.config.created_bridge == BRIDGE and system.config.enabled
     assert set(system.config.bridged) == set(system.config.adapters)
     netsh = [c for c in system.commands if c[1:3] == ["bridge", "create"]]
-    assert netsh == [["/sys32/netsh.exe", "bridge", "create", CARD, system.config.adapters[0]]]
+    exe = str(Path("/sys32") / "netsh.exe")
+    assert netsh == [[exe, "bridge", "create", CARD, system.config.adapters[0]]]
 
 
 def test_remove_only_touches_what_we_created(tmp_path):
@@ -196,6 +197,7 @@ def windows(monkeypatch):
     monkeypatch.setattr(wb, "net_devices", lambda: devices)
     monkeypatch.setattr(wb, "read_config", lambda: config)
     monkeypatch.setattr(wb, "configurator", lambda: Path("edenvirt-bridge.exe"))
+    monkeypatch.setattr(wb, "bridge_exists", lambda: None)  # sem consultar o Windows real
 
 
 def test_each_running_vm_gets_a_free_adapter(windows):

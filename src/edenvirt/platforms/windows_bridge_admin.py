@@ -9,7 +9,10 @@ Segurança por Design
   HKLM\\SOFTWARE\\EdenCore\\EdenVirt\\Bridge e no log de eventos do Windows.
 - Mitigação: programas do Windows chamados por caminho absoluto, em lista e sem shell;
   SHA-256 dos arquivos do driver conferido antes de instalar; só mexe nos adaptadores
-  EdenVirtTap; desfaz os adaptadores novos se a instalação falhar; só apaga a ponte de
+  EdenVirtTap; na placa escolhida, desliga o checksum feito pelo hardware (com ele a
+  ponte não recebe DHCP) e devolve ao remover; o PowerShell roda sem perfil, só com os
+  módulos do Windows, e só recebe GUID, nome de propriedade e valor conferidos por
+  expressão regular; desfaz os adaptadores novos se a instalação falhar; só apaga a ponte de
   rede se foi o EdenVirt que a criou. Se o computador perder o endereço IPv4 ou o
   gateway depois de montar a ponte, desfaz tudo sozinho.
 """
@@ -17,6 +20,7 @@ Segurança por Design
 from __future__ import annotations
 
 import hashlib
+import re
 import subprocess
 import sys
 import time
@@ -27,6 +31,7 @@ from pathlib import Path
 from .windows_bridge import (
     ADAPTER_NAMES,
     BRIDGE_BY_HAND,
+    BUSY,
     CONFIG_KEY,
     GUID_RE,
     MAX_ADAPTERS,
@@ -51,6 +56,8 @@ DRIVER_FILES = {
     "tap0901.sys": "581dcaace05d5c1ac9512457ff50565aca5d904d2c209bd3fc369ca4d4a0d2b1",
     "devcon.exe": "bee3a63db18565ab77ad5714594b658c1d47c7e475009b25d430df9ed634ea46",
 }
+
+OFFLOAD_RE = re.compile(r"(\*(?:IP|TCP|UDP)ChecksumOffloadIPv[46])=([0-3])")
 
 Runner = Callable[[Sequence[str]], "tuple[int, str]"]
 
@@ -100,6 +107,7 @@ def write_config(config: BridgeConfig) -> None:
             ("CreatedBridge", winreg.REG_SZ, config.created_bridge),  # type: ignore[attr-defined,unused-ignore]
             ("Enabled", winreg.REG_DWORD, int(config.enabled)),  # type: ignore[attr-defined,unused-ignore]
             ("Bridged", winreg.REG_MULTI_SZ, list(config.bridged)),  # type: ignore[attr-defined,unused-ignore]
+            ("Offload", winreg.REG_MULTI_SZ, list(config.offload)),  # type: ignore[attr-defined,unused-ignore]
         )
         for name, kind, value in values:
             winreg.SetValueEx(key, name, 0, kind, value)  # type: ignore[attr-defined,unused-ignore]
@@ -137,6 +145,7 @@ class Configurator:
         self.driver_dir = driver_dir
         self.netsh = str(system32 / "netsh.exe")
         self.pnputil = str(system32 / "pnputil.exe")
+        self.powershell = str(system32 / "WindowsPowerShell" / "v1.0" / "powershell.exe")
         self.run, self.devices, self.pause = run, devices, pause
         self.load, self.save, self.clear = load, save, clear
         self.status, self.warn = status, warn
@@ -238,6 +247,52 @@ class Configurator:
             self.save(config)
         return config
 
+    # -- checksum da placa ----------------------------------------------------
+    def _adapter_script(self, card: str, body: str) -> tuple[int, str]:
+        """Roda `body` com $n = nome da placa de GUID `card` (conferido antes de entrar)."""
+        if not GUID_RE.fullmatch(card):
+            return 1, "placa inválida"
+        script = (
+            '$env:PSModulePath="$PSHOME\\Modules";$ErrorActionPreference="Stop";'
+            f"$a=Get-NetAdapter|Where-Object{{$_.InterfaceGuid -eq '{card}'}};"
+            "$n=[WildcardPattern]::Escape($a.Name);"
+        ) + body
+        return self.run([self.powershell, "-NoProfile", "-NonInteractive", "-Command", script])
+
+    def _offload_on(self, card: str) -> dict[str, str]:
+        """Propriedades de checksum ligadas na placa, com o valor de cada uma."""
+        code, out = self._adapter_script(
+            card,
+            "Get-NetAdapterAdvancedProperty -Name $n|"
+            "Where-Object{$_.RegistryKeyword -like '*ChecksumOffload*' -and "
+            "$_.RegistryValue[0] -ne '0'}|"
+            "ForEach-Object{$_.RegistryKeyword+'='+$_.RegistryValue[0]}",
+        )
+        if code != 0:
+            self.warn(f"ponte: aviso, não li o checksum da placa: {out.strip()}")
+            return {}
+        return dict(m.groups() for line in out.split() if (m := OFFLOAD_RE.fullmatch(line)))
+
+    def _set_offload(self, card: str, values: dict[str, str]) -> bool:
+        if not values:
+            return True
+        code, out = self._adapter_script(
+            card,
+            ";".join(
+                f"Set-NetAdapterAdvancedProperty -Name $n -RegistryKeyword '{name}' "
+                f"-RegistryValue {value}"
+                for name, value in values.items()
+            ),
+        )
+        if code != 0:
+            self.warn(f"ponte: aviso, não alterei o checksum da placa: {out.strip()}")
+        return code == 0
+
+    @staticmethod
+    def _saved_offload(config: BridgeConfig) -> dict[str, str]:
+        matches = (OFFLOAD_RE.fullmatch(item) for item in config.offload)
+        return dict(m.groups() for m in matches if m)
+
     # -- rede do computador ---------------------------------------------------
     def _baseline(self, card: str) -> NetStatus:
         """A rede da placa antes de mexer: nela mesma ou na ponte que já a contém."""
@@ -285,12 +340,28 @@ class Configurator:
         if self._network_back(before, ignore=card):
             return
         addressing = "DHCP" if before.dhcp else "IP fixo"
+        try:  # o registro nunca pode impedir o desfazer
+            self.warn(f"ponte: diagnóstico antes de desfazer: {self._seen(before, card)}")
+        except (OSError, subprocess.SubprocessError):
+            pass
         self.remove()
         restored = "a rede voltou" if self._network_back(before) else "a rede NÃO voltou"
         raise ConfigureError(
             NETWORK_LOST,
             f"a ponte ficou sem IPv4 ou gateway (placa com {addressing}); desfeita, {restored}",
         )
+
+    def _seen(self, before: NetStatus, card: str) -> str:
+        """O que havia quando a ponte foi recusada. Sem endereços (ver Segurança por Design)."""
+        lines = [f"pontes={self._existing_bridges()}"]
+        for now in self.status():
+            lines.append(
+                f"{now.guid}: placa={'sim' if now.guid.lower() == card.lower() else 'não'} "
+                f"mac_igual={'sim' if now.mac == before.mac else 'não'} "
+                f"ipv4={'sim' if now.address else 'não'} "
+                f"gateway={'sim' if now.gateway else 'não'}"
+            )
+        return "; ".join(lines)
 
     # -- verbos ---------------------------------------------------------------
     def setup(self, card: str, count: int) -> None:
@@ -325,14 +396,24 @@ class Configurator:
             # Troca de placa numa ponte nossa: desfaz e monta de novo com a placa escolhida.
             self.run([self.netsh, "bridge", "destroy", created_bridge])
             created_bridge, members = "", ()
+        same_card = old.card.lower() == card.lower()
+        if old.card and not same_card:
+            self._set_offload(old.card, self._saved_offload(old))
+        found = self._offload_on(card)
+        original = {**found, **(self._saved_offload(old) if same_card else {})}
         config = BridgeConfig(
             adapters=guids,
             card=card,
             created_bridge=created_bridge,
             enabled=True,
             bridged=tuple(g for g in members if g in guids),
+            offload=tuple(f"{name}={value}" for name, value in original.items()),
         )
-        self.save(config)
+        self.save(config)  # antes de mexer na placa, para "remove" sempre saber devolver
+        if found:
+            self._set_offload(card, dict.fromkeys(found, "0"))
+            self.pause(3)  # a placa reinicia ao mudar a propriedade
+            self._network_back(before)
         try:
             self._join_bridge(config)
         finally:
@@ -357,6 +438,10 @@ class Configurator:
             code, out = self.run([self.netsh, "bridge", "destroy", config.created_bridge])
             if code != 0:
                 left_over = f"apague a ponte de rede em Conexões de Rede: {out.strip()}"
+        if not self._set_offload(config.card, self._saved_offload(config)):
+            left_over = left_over or (
+                "reative o checksum em Propriedades avançadas da placa de rede"
+            )
         for device in own_adapters(self.devices()):
             self._remove_device(device)
         self.clear()
@@ -402,12 +487,28 @@ def _event(message: str, *, error: bool) -> None:
         pass
 
 
+def _acquire_lock() -> bool:
+    """Trava entre processos: só um configurador mexe na rede por vez.
+
+    O Windows libera a trava quando o processo termina.
+    """
+    import ctypes
+
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined,unused-ignore]
+    kernel32.CreateMutexW.restype = ctypes.c_void_p
+    handle = kernel32.CreateMutexW(None, False, "Global\\EdenCore.EdenVirt.Bridge")
+    return bool(handle) and ctypes.get_last_error() != 183  # type: ignore[attr-defined,unused-ignore]
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = list(sys.argv[1:] if argv is None else argv)
     try:
         verb, card, count = parse(arguments)
         if not _is_admin():
             return NOT_ADMIN
+        if not _acquire_lock():
+            _event(f"ponte: '{verb}' recusado, há outra alteração em andamento", error=True)
+            return BUSY
         driver_dir = Path(sys.executable).resolve().parent / "tap"
         configurator = Configurator(driver_dir, _system32())
         if verb == "setup":
