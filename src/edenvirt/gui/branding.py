@@ -16,8 +16,8 @@ from __future__ import annotations
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QFont, QIcon, QPalette, QPixmap
-from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QWidget
+from PySide6.QtGui import QAction, QFont, QIcon, QPalette, QPixmap
+from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QToolButton, QWidget
 
 RESOURCES = Path(__file__).resolve().parent / "resources"
 ICON_SIZES = (16, 32, 48, 64, 128, 256)
@@ -77,6 +77,14 @@ class BrandHeader(QWidget):
         layout.addStretch(1)
         self.current_file: Path | None = None
         self.reload()
+
+    def add_action(self, action: QAction, *, primary: bool = False) -> None:
+        """Botão de ação geral, à direita da faixa."""
+        button = QToolButton()
+        button.setDefaultAction(action)
+        button.setProperty("primary", primary)
+        button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.layout().addWidget(button)
 
     def _show(self, label: QLabel, path: Path) -> None:
         """Põe a imagem no rótulo, reduzida com suavização para a escala da tela."""

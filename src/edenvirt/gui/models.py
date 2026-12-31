@@ -31,9 +31,16 @@ class VMListModel(QAbstractTableModel):
         return None
 
     def data(self, index: _Index, role: int = Qt.ItemDataRole.DisplayRole) -> Any:
-        if not index.isValid() or role != Qt.ItemDataRole.DisplayRole:
+        if not index.isValid():
             return None
         item = self._items[index.row()]
+        if role == Qt.ItemDataRole.UserRole:
+            return item
+        if role == Qt.ItemDataRole.AccessibleTextRole:
+            state = "erro" if item.get("state") == "error" else state_label(item["state"])
+            return f"{item['name']}, {state}"
+        if role != Qt.ItemDataRole.DisplayRole:
+            return None
         column = index.column()
         if item.get("state") == "error":
             if column == 0:

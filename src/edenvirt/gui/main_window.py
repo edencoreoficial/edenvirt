@@ -17,22 +17,24 @@ from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QItemSelectionModel, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QFontDatabase
+from PySide6.QtGui import QAction, QCloseEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QFileDialog,
     QHBoxLayout,
+    QHeaderView,
     QInputDialog,
+    QLabel,
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QMenu,
     QMessageBox,
-    QPlainTextEdit,
     QPushButton,
     QSplitter,
     QTableView,
     QTabWidget,
-    QToolBar,
+    QToolButton,
     QVBoxLayout,
     QWidget,
 )
@@ -41,7 +43,7 @@ from .. import __version__
 from ..core.errors import EdenVirtError
 from ..platforms import CAP_BRIDGE, current
 from .backend import Backend
-from .branding import BrandHeader, window_icon
+from .branding import BrandHeader, is_dark, window_icon
 from .bridge_dialog import BridgeDialog, WindowsBridgeDialog
 from .dialogs import DeleteDialog, EditVMDialog
 from .logic import (
@@ -66,11 +68,15 @@ from .logic import (
 )
 from .models import VMListModel
 from .serial_console import SerialConsoleWindow
+from .widgets import ROW_HEIGHT, DetailsView, VMItemDelegate, state_color, state_text
 from .wizard import NewVMWizard
 
 REFRESH_MS = 3000
 COPY_TIMEOUT = 6 * 3600.0  # exportar e importar copiam o disco inteiro
 STOP_TIMEOUT = 30.0
+# Ações da VM com botão visível; as demais ficam no menu "Mais".
+BAR_ACTIONS = ("start", "show", "serial", "pause", "resume", "stop", "edit")
+MENU_ACTIONS = ("bridge", "rename", "export", "", "force", "delete")
 SNAPSHOT_HINT = "Desligue a VM para criar, restaurar ou apagar snapshots."
 
 
@@ -89,7 +95,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.setWindowTitle("EdenVirt")
         self.setWindowIcon(window_icon())
-        self.resize(980, 640)
+        self.resize(1040, 660)
         self.backend = backend
         self._launcher = launcher
         self._viewers: list[Any] = []
@@ -98,6 +104,8 @@ class MainWindow(QMainWindow):
         # True do clique em Nova VM ou Editar até o formulário fechar: sem isto, cada clique
         # durante a leitura de taps e redes abria mais um formulário por cima do anterior.
         self._form_pending = False
+        # True enquanto o configurador da ponte roda (até minutos, com a rede fora do ar).
+        self._bridge_running = False
         self._current: str | None = None
         self._current_state: str | None = None
         self._resetting = False
@@ -112,13 +120,25 @@ class MainWindow(QMainWindow):
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setObjectName("vmList")
+        self.table.setShowGrid(False)
+        self.table.setMouseTracking(True)
+        self.table.setAccessibleName("Máquinas virtuais")
+        self.table.setItemDelegate(VMItemDelegate(self.table))
+        self.table.horizontalHeader().setVisible(False)
         self.table.verticalHeader().setVisible(False)
+        self.table.verticalHeader().setDefaultSectionSize(ROW_HEIGHT)
         self.table.selectionModel().selectionChanged.connect(self._on_selection)
+        self.model.modelReset.connect(self._show_list_column)
+        self.empty = QLabel("Nenhuma VM ainda.\nUse 'Nova VM' ou 'Importar'.", self.table)
+        self.empty.setProperty("muted", True)
+        self.empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        empty_layout = QVBoxLayout(self.table)
+        empty_layout.addWidget(self.empty)
+        self.empty.hide()
+        self._show_list_column()
 
-        self.details = QPlainTextEdit()
-        self.details.setReadOnly(True)
-        self.details.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
+        self.details = DetailsView()
         self.details.setPlainText("Selecione uma VM.")
         self.snapshot_list = QListWidget()
         self.btn_snap_create = QPushButton("Criar")
@@ -135,6 +155,7 @@ class MainWindow(QMainWindow):
         snap_buttons.addStretch(1)
         snap_page = QWidget()
         snap_layout = QVBoxLayout(snap_page)
+        snap_layout.setContentsMargins(0, 12, 0, 0)
         snap_layout.addWidget(self.snapshot_list)
         snap_layout.addLayout(snap_buttons)
 
@@ -142,36 +163,84 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.details, "Detalhes")
         self.tabs.addTab(snap_page, "Snapshots")
 
-        splitter = QSplitter(Qt.Orientation.Vertical)
-        splitter.addWidget(self.table)
-        splitter.addWidget(self.tabs)
-        splitter.setStretchFactor(0, 3)
-        splitter.setStretchFactor(1, 2)
-        self.setCentralWidget(splitter)
         self.brand = BrandHeader()
-        self.setMenuWidget(self.brand)  # faixa no topo, acima da barra de ações
-
+        self.setMenuWidget(self.brand)  # faixa no topo
         self.act: dict[str, QAction] = {}
-        toolbar = QToolBar("Ações")
-        toolbar.setMovable(False)
-        self.addToolBar(toolbar)
-        self._add_action(toolbar, "new", "Nova VM", self._new_vm)
-        self._add_action(toolbar, "import", "Importar", self._import_vm)
-        toolbar.addSeparator()
-        self._add_action(toolbar, "start", "Iniciar", self._start_vm)
-        self._add_action(toolbar, "stop", "Desligar", self._stop_vm)
-        self._add_action(toolbar, "force", "Forçar desligamento", self._force_vm)
-        self._add_action(toolbar, "pause", "Pausar", self._pause_vm)
-        self._add_action(toolbar, "resume", "Retomar", self._resume_vm)
-        toolbar.addSeparator()
-        self._add_action(toolbar, "show", "Mostrar", self._show_vm)
-        self._add_action(toolbar, "serial", "Console serial", self._serial_vm)
-        self._add_action(toolbar, "edit", "Editar", self._edit_vm)
+        self._add_action("import", "Importar", self._import_vm)
+        self._add_action("new", "Nova VM", self._new_vm)
+        self.brand.add_action(self.act["import"])
+        self.brand.add_action(self.act["new"], primary=True)
+
+        self._add_action("start", "Iniciar", self._start_vm)
+        self._add_action("stop", "Desligar", self._stop_vm)
+        self._add_action("force", "Forçar desligamento", self._force_vm)
+        self._add_action("pause", "Pausar", self._pause_vm)
+        self._add_action("resume", "Retomar", self._resume_vm)
+        self._add_action("show", "Mostrar", self._show_vm)
+        self._add_action("serial", "Console serial", self._serial_vm)
+        self._add_action("edit", "Editar", self._edit_vm)
         if current().supports(CAP_BRIDGE):
-            self._add_action(toolbar, "bridge", "Ponte", self._bridge_vm)
-        self._add_action(toolbar, "rename", "Renomear", self._rename_vm)
-        self._add_action(toolbar, "export", "Exportar", self._export_vm)
-        self._add_action(toolbar, "delete", "Apagar", self._delete_vm)
+            self._add_action("bridge", "Ponte", self._bridge_vm)
+        self._add_action("rename", "Renomear", self._rename_vm)
+        self._add_action("export", "Exportar", self._export_vm)
+        self._add_action("delete", "Apagar", self._delete_vm)
+
+        self.title = QLabel()
+        self.title.setObjectName("vmTitle")
+        self.title.setTextFormat(Qt.TextFormat.PlainText)
+        self.badge = QLabel()
+        heading = QHBoxLayout()
+        heading.setSpacing(12)
+        heading.addWidget(self.title)
+        heading.addWidget(self.badge)
+        heading.addStretch(1)
+
+        bar = QHBoxLayout()
+        self._bar: dict[str, QToolButton] = {}
+        for key in BAR_ACTIONS:
+            button = QToolButton()
+            button.setDefaultAction(self.act[key])
+            button.setProperty("primary", key in ("start", "show", "resume"))
+            button.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+            self._bar[key] = button
+            bar.addWidget(button)
+        menu = QMenu(self)
+        for key in MENU_ACTIONS:
+            if not key:
+                menu.addSeparator()
+            elif key in self.act:
+                menu.addAction(self.act[key])
+        self.more = QToolButton()
+        self.more.setText("Mais  ▾")
+        self.more.setMenu(menu)
+        self.more.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.more.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        bar.addWidget(self.more)
+        bar.addStretch(1)
+
+        panel = QWidget()
+        panel_layout = QVBoxLayout(panel)
+        panel_layout.setContentsMargins(24, 18, 24, 12)
+        panel_layout.setSpacing(14)
+        panel_layout.addLayout(heading)
+        panel_layout.addLayout(bar)
+        panel_layout.addWidget(self.tabs, 1)
+
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setMinimumWidth(240)
+        side_layout = QVBoxLayout(sidebar)
+        side_layout.setContentsMargins(0, 8, 0, 8)
+        side_layout.addWidget(self.table)
+
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.addWidget(sidebar)
+        splitter.addWidget(panel)
+        splitter.setChildrenCollapsible(False)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([300, 740])
+        self.setCentralWidget(splitter)
+        self.table.setFocus()
         self._update_actions()
 
         self.timer = QTimer(self)
@@ -343,11 +412,31 @@ class MainWindow(QMainWindow):
         return str(value) if value else None
 
     # -- ações -----------------------------------------------------------------
-    def _add_action(self, toolbar: QToolBar, key: str, text: str, slot: Callable[[], None]) -> None:
+    def _add_action(self, key: str, text: str, slot: Callable[[], None]) -> None:
         action = QAction(text, self)
         action.triggered.connect(slot)
-        toolbar.addAction(action)
         self.act[key] = action
+
+    def _show_list_column(self) -> None:
+        """A lista mostra só a primeira coluna; o delegate desenha o resto."""
+        for column in range(1, self.model.columnCount()):
+            self.table.setColumnHidden(column, True)
+        self.table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+
+    def _update_heading(self, name: str | None, state: str | None) -> None:
+        self.title.setText(name or "Nenhuma VM selecionada")
+        self.badge.setVisible(bool(name))
+        if name and state:
+            color = state_color(state, is_dark(self.palette()))
+            self.badge.setText(state_text(state))
+            self.badge.setStyleSheet(
+                f"color: {color}; border: 1px solid {color}; border-radius: 9px; padding: 1px 9px;"
+            )
+        # Botões que não fazem sentido no estado somem; durante uma operação ficam esmaecidos.
+        fits = available_actions(state or "unknown")
+        for key, button in self._bar.items():
+            button.setVisible(key in fits)
+        self.more.setVisible(bool(name))
 
     def _update_actions(self) -> None:
         name = self._current
@@ -355,9 +444,12 @@ class MainWindow(QMainWindow):
         allowed = available_actions(state or "unknown", busy=name in self._busy)
         for key, action in self.act.items():
             if key == "bridge":
-                action.setEnabled(bool(name) and name not in self._busy)
+                free = not self._bridge_running
+                action.setEnabled(bool(name) and name not in self._busy and free)
             else:
                 action.setEnabled(key in ("new", "import") or key in allowed)
+        self._update_heading(name, state)
+        self.empty.setVisible(self.model.rowCount() == 0)
         can_snap = "snapshots" in allowed
         has_item = can_snap and self._selected_snapshot() is not None
         self.btn_snap_create.setEnabled(can_snap)
@@ -587,6 +679,9 @@ class MainWindow(QMainWindow):
         self._change_bridge(info["vm"]["mac"], card, then)
 
     def _open_windows_bridge(self, info: dict[str, Any], then: Callable[[], None] | None) -> None:
+        if self._bridge_running:
+            self._warn("Já há uma alteração da ponte em andamento. Espere ela terminar.")
+            return
         dialog = WindowsBridgeDialog(info, self)
         dialog.exec()
         if not dialog.verb:
@@ -598,7 +693,12 @@ class MainWindow(QMainWindow):
             self._warn(str(exc))
             return
 
+        def running(value: bool) -> None:
+            self._bridge_running = value
+            self._update_actions()
+
         def done(result: tuple[str, bool]) -> None:
+            running(False)
             error, by_hand = result
             if by_hand:
                 open_network_connections()
@@ -610,8 +710,11 @@ class MainWindow(QMainWindow):
                 then()
 
         def fail(_code: str, message: str) -> None:
+            running(False)
             self._warn(message)
 
+        running(True)
+        self.statusBar().showMessage("Alterando a ponte... a internet pode cair por até um minuto.")
         self.backend.run(lambda: run_windows_bridge(arguments), done, fail)
 
     def _change_bridge(self, mac: str, card: str, then: Callable[[], None] | None = None) -> None:

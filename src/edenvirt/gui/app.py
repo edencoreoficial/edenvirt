@@ -63,6 +63,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         from PySide6.QtWidgets import QApplication
 
+        from . import theme
         from .backend import Backend
         from .branding import window_icon
         from .main_window import MainWindow
@@ -82,6 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     # No Linux o nome do .desktop liga a janela ao ícone e ao menu (Wayland exige).
     app.setDesktopFileName("edenvirt")
     app.setWindowIcon(window_icon())
+    theme.apply(app)
     interrupt_timer = install_interrupt_handler(app)
     window = MainWindow(Backend())
     window.show()

@@ -38,10 +38,11 @@ suspende o processo e a janela fica congelada (retome com `fg` ou encerre com `k
 
 ## A janela
 
-- **Lista de VMs:** nome, sistema, memória, CPUs e estado. Atualiza a cada 3 segundos, então
-  mudanças feitas pela CLI aparecem sozinhas.
-- **Barra de ações:** só ficam ativas as ações que fazem sentido para o estado da VM
-  selecionada.
+- **Lista de VMs** (à esquerda): nome, sistema, memória, CPUs e estado. Atualiza a cada 3
+  segundos, então mudanças feitas pela CLI aparecem sozinhas.
+- **Nova VM** e **Importar** ficam na faixa do topo.
+- **Painel da VM** (à direita): mostra os botões que fazem sentido para o estado da VM. Ponte,
+  Renomear, Exportar, Forçar desligamento e Apagar ficam no menu **Mais**.
 
 | Estado | Ações liberadas |
 |---|---|

@@ -5,6 +5,11 @@ versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
 ## [Não publicado]
 
+### Alterado
+- Janela principal redesenhada: lista de VMs à esquerda com o estado de cada uma, painel da VM
+  à direita, botões conforme o estado, o restante no menu **Mais**, e tema claro ou escuro
+  conforme o sistema.
+
 ### Corrigido
 - Ponte no Windows (ainda experimental, fora do instalador): a placa deixava de receber
   endereço por DHCP com o checksum calculado pelo hardware; o configurador desliga esse
