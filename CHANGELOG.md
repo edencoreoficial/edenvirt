@@ -21,6 +21,10 @@ Versão em desenvolvimento 1.6.2.
 - **Remover ponte** apaga a ponte, inclusive a montada à mão, quando ela tem só a placa e os
   adaptadores `EdenVirtTap`.
 
+### Corrigido (instalador do Windows)
+- Atualizar ou desinstalar com uma VM UEFI ligada falhava no meio, com arquivo em uso. O
+  instalador agora lista as VMs antes de copiar, e só força o desligamento se você escolher.
+
 ### Corrigido (ponte no Windows)
 - **Remover ponte** podia deixar o computador sem rede com a ponte montada à mão. Se a ponte
   tiver outros adaptadores, nada é alterado e a mensagem pede para excluí-la.

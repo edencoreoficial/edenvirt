@@ -33,6 +33,12 @@ adicionar o comando `edenvirt` ao PATH. Para compilar você mesmo, veja `packagi
 Get-FileHash .\EdenVirt-X.Y.Z-setup.exe -Algorithm SHA256
 ```
 
+## Atualizar ou desinstalar
+
+Desligue as VMs antes. Se alguma estiver usando arquivos do programa (VMs UEFI), o instalador
+mostra quais são e pede para desligá-las. Há a opção de forçar, que equivale a tirar a VM da
+tomada. Na instalação silenciosa ele não força: termina sem alterar nada.
+
 ## Onde ficam os arquivos
 
 Tudo em `%LOCALAPPDATA%\edenvirt`: `config` (VMs e redes), `data` (discos), `state` (logs) e `run`

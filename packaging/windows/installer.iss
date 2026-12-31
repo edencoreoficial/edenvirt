@@ -53,6 +53,8 @@ Root: HKCU; Subkey: "Environment"; ValueType: expandsz; ValueName: "Path"; Value
 Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Control\Session Manager\Environment"; ValueType: expandsz; ValueName: "Path"; ValueData: "{code:PathWithApp|}"; Tasks: addpath; Check: IsAdminInstallMode and NeedsPath(ExpandConstant('{app}'))
 
 [Code]
+#include "running_vms.iss"
+
 { Segurança por Design: no PATH só mexe na entrada que este instalador adicionou. No modo
   "só para mim" nada exige administrador. No modo "para todos" os arquivos ficam em Program
   Files, onde um usuário comum não os troca, e uma instalação antiga na pasta do usuário nunca
@@ -159,7 +161,7 @@ end;
 
 { O daemon e a GUI podem estar abertos numa atualização ou desinstalação. O daemon não tem
   janela, então o Gerenciador de Reinicialização do Windows não consegue fechá-lo. Encerra os
-  dois (no modo "para todos", os de todos os usuários). As VMs continuam: o QEMU é independente. }
+  dois (no modo "para todos", os de todos os usuários). As VMs são tratadas à parte. }
 procedure StopEdenVirt();
 var
   ResultCode: Integer;
@@ -170,11 +172,19 @@ begin
        ewWaitUntilTerminated, ResultCode);
 end;
 
-function NextButtonClick(CurPageID: Integer): Boolean;
+{ Antes de copiar: confere as VMs com o EdenVirt ainda aberto e só então o encerra. }
+function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
-  if CurPageID = wpReady then
-    StopEdenVirt();
-  Result := True;
+  Result := '';
+  if CloseRunningVms(ExpandConstant('{app}'), WizardSilent) then
+    StopEdenVirt()
+  else
+    Result := 'Há VMs ligadas. Desligue-as e rode o instalador de novo.';
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := CloseRunningVms(ExpandConstant('{app}'), UninstallSilent);
 end;
 
 { Na desinstalação para todos, desfaz a ponte (adaptadores EdenVirtTap e a ponte criada). }
