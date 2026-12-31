@@ -3,7 +3,13 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não publicado]
+## [1.6.1] - 2026-12-31
+
+Correções e a janela principal redesenhada. Incremento PATCH: nada do que é estável muda.
+
+### Segurança
+- Disco ou ISO com caminho de rede (`\\servidor\pasta`) ou URL é recusado antes de qualquer
+  acesso. No Windows, conferir se o arquivo existia já tentava autenticar no servidor remoto.
 
 ### Alterado
 - Janela principal redesenhada: lista de VMs à esquerda com o estado de cada uma, painel da VM

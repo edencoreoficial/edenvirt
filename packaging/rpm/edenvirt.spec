@@ -17,7 +17,7 @@
 %global libroot %{_prefix}/lib/edenvirt
 
 Name:           edenvirt
-Version:        1.6.0
+Version:        1.6.1
 Release:        1%{?dist}
 Summary:        Gerenciador de máquinas virtuais da EdenCore sobre QEMU/KVM
 License:        MIT
