@@ -1,8 +1,8 @@
 # Roteiro de teste 1.7: clone de VM
 
 **Executado em 2027-01-01** num Debian 13 com KVM (virtualização aninhada): 14 de 14 aprovados, com
-convidados Debian 13, AlmaLinux 9 em `Enforcing` e Windows Server 2025. No item 9 os IPs foram
-manuais; DHCP na rede interna não foi testado.
+convidados Debian 13, AlmaLinux 9 em `Enforcing` e Windows Server 2025. O item 9 passou
+com IP manual e com DHCP (`dnsmasq` em uma VM da rede interna e NetworkManager na outra).
 
 Os itens 1, 5 e 6 foram repetidos e aprovados no mesmo dia, depois dos ajustes no comando `clone` e no
 `edenvirt-preparar-clone`.
