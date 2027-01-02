@@ -31,8 +31,8 @@ Versão **1.7.0** para Linux desktop: Debian e derivados, com pacote `.deb`
 ([instalação no Fedora](docs/instalacao-fedora.md)); e Arch, com pacote pronto ou `PKGBUILD`
 ([instalação no Arch](docs/instalacao-arch.md)). Para **Windows 10 e 11** de 64 bits há o instalador
 `EdenVirt-1.7.0-setup.exe`, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
-"Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
-tap e host-only (no Windows, por enquanto só NAT). O instalador do Windows não é assinado, então o
+"Nova VM", snapshots, clone de VM, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
+tap e host-only (no Windows, só NAT e ponte). O instalador do Windows não é assinado, então o
 SmartScreen avisa na primeira execução, e o QEMU precisa estar instalado (o EdenVirt não o leva
 junto). O Windows foi testado no 11 (build 26300, em máquina física e virtual); Windows 10 e
 processadores Intel ainda não foram testados. O projeto, antes chamado edenvm-manager, passou a se chamar
