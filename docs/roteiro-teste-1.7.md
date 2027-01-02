@@ -7,6 +7,12 @@ com IP manual e com DHCP (`dnsmasq` em uma VM da rede interna e NetworkManager n
 Os itens 1, 5 e 6 foram repetidos e aprovados no mesmo dia, depois dos ajustes no comando `clone` e no
 `edenvirt-preparar-clone`.
 
+Pacotes da 1.7.0 testados em 2027-01-02, com a mesma VM Debian 13 levada em `.evm`:
+
+- **`.deb` em Debian 13 recém-instalado:** instalação, importação, `clone` e `start` do clone com KVM.
+  A tela do clone não foi conferida.
+- **Instalador no Windows, com WHPX:** importação, `clone`, recusa com a VM ligada e login no clone.
+
 Rode numa VM Debian estável limpa, com virtualização aninhada. Use uma VM Linux já instalada chamada `modelo`, com SSH.
 
 ```bash
