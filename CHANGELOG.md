@@ -11,7 +11,10 @@ Versão em desenvolvimento 1.7.0. Incremento MINOR: recurso novo, sem quebrar o 
 - Clonar VM: `edenvirt clone NOME NOVO_NOME`, **Clonar** no menu **Mais** e `vm.clone` na API. O
   clone é completo e independente, com MAC e UUID novos. Guia em `docs/clonar.md`.
 - `scripts/edenvirt-preparar-clone`: roda dentro de um Linux clonado e troca chaves de host SSH,
-  `machine-id` e nome da máquina, com backup.
+  `machine-id` e nome da máquina, com backup. As chaves novas já levam o nome novo no comentário.
+- Solução de problemas: `stop` em Linux com ambiente gráfico, volta para a 1.6.2, teclado sem
+  resposta no console gráfico, instalação do Windows que cai no UEFI Shell e primeiro boot demorado
+  de clone Windows. `docs/redes-internas.md` explica o uso com NetworkManager.
 
 ### Alterado
 - Cada VM nova, clonada ou importada tem um UUID próprio, visível para o sistema convidado. As VMs

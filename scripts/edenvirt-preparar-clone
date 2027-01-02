@@ -124,6 +124,12 @@ renew_ssh_keys() {
     rm -rf "${work}"
     die "não consegui gerar as chaves SSH; as antigas continuam no lugar"
   fi
+  # O ssh-keygen -A grava o nome atual da máquina no comentário, que aqui ainda é o do original.
+  # É só um rótulo: se a troca falhar (OpenSSH anterior ao 7.8), as chaves novas valem igual.
+  for key in "${work}"/etc/ssh/ssh_host_*_key; do
+    ssh-keygen -q -c -P '' -C "root@${NEW_HOSTNAME}" -f "${key}" >/dev/null 2>&1 ||
+      log "comentário de ${key##*/} mantido: este ssh-keygen não sabe trocá-lo"
+  done
   for key in "${old[@]}"; do
     name="${key#"${SYSROOT}"}"
     backup "${name}"

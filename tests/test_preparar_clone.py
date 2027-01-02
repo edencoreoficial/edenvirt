@@ -58,6 +58,8 @@ def test_changes_the_identity_and_keeps_a_private_backup(root):
     key = root / "etc/ssh/ssh_host_ed25519_key"
     assert "OPENSSH PRIVATE KEY" in key.read_text() and key.stat().st_mode & 0o777 == 0o600
     assert key.with_suffix(".pub").stat().st_mode & 0o777 == 0o644
+    publics = list((root / "etc/ssh").glob("ssh_host_*_key.pub"))
+    assert publics and all(p.read_text().endswith(" root@web-02\n") for p in publics)
     assert (root / "etc/machine-id").read_text().strip() == "b" * 32
     assert os.readlink(root / "var/lib/dbus/machine-id") == "/etc/machine-id"
     assert (root / "etc/hostname").read_text() == "web-02\n"
@@ -109,6 +111,15 @@ def test_ssh_failure_keeps_the_old_keys(root):
     key = root / "etc/ssh/ssh_host_ed25519_key"
     assert key.read_text() == "chave privada antiga\n"
     assert not list((root / "etc/ssh").glob(".novas-*"))
+
+
+def test_old_ssh_keygen_still_gets_new_keys(root):
+    # Antes do OpenSSH 7.8 o `-c` recusa chaves em formato PEM: só o rótulo fica como estava.
+    fake = 'ssh-keygen() { [[ " $* " != *" -c "* ]] && command ssh-keygen "$@"; }'
+    done = run(root, "web-02", "--yes", before=fake)
+    assert done.returncode == 0 and "mantido" in done.stdout
+    assert "OPENSSH PRIVATE KEY" in (root / "etc/ssh/ssh_host_ed25519_key").read_text()
+    assert (root / "etc/hostname").read_text() == "web-02\n"
 
 
 def test_machine_id_failure_restores_the_old_one(root):

@@ -191,9 +191,24 @@ def test_copy_refuses_when_it_does_not_fit(svc, tmp_path, monkeypatch):
 def test_clone_through_cli(edenvirt, fake_copy):  # noqa: F811
     make(edenvirt.svc)
     code, out, _ = edenvirt("clone", "orig", "copia")
-    assert code == 0 and "clonada em 'copia'" in out and "edenvirt start copia" in out
+    assert (
+        code == 0
+        and "Clonando 'orig'" in out
+        and "clonada em 'copia'" in out
+        and "edenvirt start copia" in out
+    )
     assert "Aviso:" in out and "edenvirt-preparar-clone" in out
     code, out, _ = edenvirt("show", "copia")
     assert "UUID:" in out
-    code, _, err = edenvirt("clone", "orig", "copia")
-    assert code == 1 and "já existe" in err
+    code, out, err = edenvirt("clone", "orig", "copia")
+    assert code == 1 and "já existe" in err and "Clonando" not in out
+
+
+def test_cli_refuses_running_vm_without_announcing_the_copy(edenvirt, fake_copy):  # noqa: F811
+    make(edenvirt.svc)
+    call(edenvirt.svc, "vm.start", name="orig")
+    code, out, err = edenvirt("clone", "orig", "copia")
+    assert code == 1 and "desligue a VM 'orig'" in err and out == ""
+    code, out, err = edenvirt("clone", "fantasma", "copia")
+    assert code == 1 and "não encontrada" in err and out == ""
+    call(edenvirt.svc, "vm.stop", name="orig", force=True, timeout=1)

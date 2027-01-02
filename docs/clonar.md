@@ -50,7 +50,7 @@ SSH, o `machine-id` e o nome da máquina, e apaga as concessões DHCP antigas.
 **Dentro do clone**, baixe, leia e rode (troque `web-02` pelo nome novo):
 
 ```bash
-curl -fLO https://raw.githubusercontent.com/edencoreoficial/edenvirt/v1.7.0/scripts/edenvirt-preparar-clone
+curl -fLO https://raw.githubusercontent.com/edencoreoficial/edenvirt/main/scripts/edenvirt-preparar-clone
 less edenvirt-preparar-clone
 sudo bash edenvirt-preparar-clone web-02
 sudo reboot
@@ -111,7 +111,8 @@ Em BSD, Linux sem systemd e appliances, troque à mão, conforme a documentaçã
 
 **Sintoma:** `desligue a VM 'modelo' antes de cloná-la`.
 **Causa raiz:** copiar um disco em uso geraria um clone corrompido.
-**Ação corretiva:** `edenvirt stop modelo` e repita.
+**Ação corretiva:** `edenvirt stop modelo` e repita. Se o `stop` não desligar um Linux com ambiente
+gráfico, veja [solucao-de-problemas.md](solucao-de-problemas.md#a-vm-não-desliga-com-o-stop).
 **Prevenção:** mantenha uma VM modelo que fica sempre desligada.
 
 **Sintoma:** `sem espaço livre para copiar o disco`.
@@ -123,3 +124,10 @@ Em BSD, Linux sem systemd e appliances, troque à mão, conforme a documentaçã
 **Causa raiz:** o mesmo `machine-id` gera o mesmo identificador DHCP, ou o IP é fixo.
 **Ação corretiva:** rode o `edenvirt-preparar-clone` no clone e reinicie; se for IP fixo, troque-o.
 **Prevenção:** prepare o clone antes de colocá-lo na rede.
+
+**Sintoma:** o primeiro boot de um clone Windows fica vários minutos em tela preta.
+**Causa raiz:** depois do Sysprep, o Windows refaz a detecção de hardware e a configuração inicial. Em
+virtualização aninhada (o EdenVirt dentro de outra VM), isso passou de 10 minutos no nosso lab.
+**Ação corretiva:** espere. Forçar o desligamento nessa fase pode estragar a instalação do clone. Se
+precisar recomeçar, apague o clone e clone de novo a original, que continua generalizada.
+**Prevenção:** ligue um clone por vez e dê a ele pelo menos 4 GB de memória e 2 CPUs.

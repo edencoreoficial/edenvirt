@@ -46,6 +46,42 @@ na hora (ela é registrada ao salvar).
   ```
 - Não liga ao host. Para isso, use tap.
 
+### VM com NetworkManager (Debian com ambiente gráfico, AlmaLinux, Rocky, Fedora)
+
+O NetworkManager gerencia todas as placas e pode apagar o IP posto com `ip addr add`, porque tenta
+DHCP numa rede que não tem DHCP. Nos exemplos, `enp0s2` é a placa NAT e `enp0s3` a da rede interna;
+confira os nomes com `ip -br link`.
+
+**Teste rápido** (vale até reiniciar a VM): tire a placa interna do NetworkManager antes do IP.
+
+```bash
+sudo nmcli dev set enp0s3 managed no
+sudo ip link set enp0s3 up
+sudo ip addr add 10.10.0.1/24 dev enp0s3
+```
+
+**Configuração permanente:** um perfil para cada placa. `Wired connection 1` é o nome do perfil que o
+NetworkManager cria sozinho; em português pode ser `Conexão cabeada 1`. Veja o seu com
+`nmcli con show`.
+
+```bash
+# Prende o perfil existente (DHCP do NAT) à primeira placa
+sudo nmcli con mod "Wired connection 1" connection.interface-name enp0s2
+# Cria o perfil da rede interna, com IP fixo e sem rota padrão
+sudo nmcli con add type ethernet ifname enp0s3 con-name interna \
+  ipv4.method manual ipv4.addresses 10.10.0.1/24 ipv4.never-default yes ipv6.method disabled
+sudo nmcli con up "Wired connection 1"
+sudo nmcli con up interna
+```
+
+Se você usou o teste rápido antes, devolva a placa com `sudo nmcli dev set enp0s3 managed yes`.
+
+**Sintoma:** depois de ligar a VM a uma rede interna, a placa NAT fica sem IP e sem internet.
+**Causa raiz:** o perfil único do NetworkManager não está preso a uma placa. Ele pode subir na placa
+interna, que não tem DHCP, e a placa NAT fica sem perfil.
+**Ação corretiva:** aplique a configuração permanente acima.
+**Prevenção:** prenda o perfil à placa NAT antes de acrescentar a segunda placa.
+
 ## Como funciona
 
 Cada rede interna tem um processo pequeno, o **switch** (`python -m edenvirt.backend.switch`),

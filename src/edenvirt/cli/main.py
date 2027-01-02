@@ -409,7 +409,10 @@ def cmd_import(client: Client, args: argparse.Namespace) -> int:
 
 
 def cmd_clone(client: Client, args: argparse.Namespace) -> int:
-    print(f"Clonando '{args.name}' (pode levar alguns minutos em discos grandes)...")
+    # Quem recusa é o daemon; aqui só se evita anunciar uma cópia que não vai começar.
+    states = {vm["name"]: vm["state"] for vm in client.call("vm.list")}
+    if states.get(args.name) == "stopped" and args.new_name not in states:
+        print(f"Clonando '{args.name}' (pode levar alguns minutos em discos grandes)...")
     result = client.call(
         "vm.clone", {"name": args.name, "new_name": args.new_name}, timeout=_LONG_CALL_TIMEOUT
     )
