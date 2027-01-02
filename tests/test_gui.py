@@ -15,7 +15,7 @@ from conftest import create_vm_with_disk  # noqa: E402
 from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication, QDialogButtonBox  # noqa: E402
 
-from edenvirt.backend import bridged  # noqa: E402
+from edenvirt.backend import bridged, disk  # noqa: E402
 from edenvirt.core.errors import EdenVirtError  # noqa: E402
 from edenvirt.daemon.client import DaemonError, DaemonUnavailableError  # noqa: E402
 from edenvirt.daemon.server import _error_code  # noqa: E402
@@ -120,8 +120,8 @@ def harness(qapp, svc):
 
 
 def enabled(window):
-    # "bridge" só existe no Linux e tem teste próprio
-    return {k for k, a in window.act.items() if a.isEnabled() and k != "bridge"}
+    # "bridge" só existe no Linux e tem teste próprio; "about" está sempre ligada
+    return {k for k, a in window.act.items() if a.isEnabled() and k not in ("bridge", "about")}
 
 
 def trigger(window, key):
@@ -153,7 +153,7 @@ def test_actions_follow_selected_state(harness, svc):
     w = h.window
     assert enabled(w) == {"new", "import"}
     h.select("vm1")
-    wait_actions(w, {"new", "import", "start", "edit", "rename", "delete", "export"})
+    wait_actions(w, {"new", "import", "start", "edit", "rename", "clone", "delete", "export"})
     assert "Memória:   1024 MB" in w.details.toPlainText()
 
 
@@ -772,6 +772,33 @@ def test_rename_error_from_daemon_is_shown(harness, svc):
     assert names_in_table(h.window) == ["a"] and not h.window._busy
 
 
+# -- clonar -------------------------------------------------------------------
+def test_clone_vm_through_window(harness, svc, monkeypatch):
+    monkeypatch.setattr(disk, "list_snapshots", lambda *_: [])
+    monkeypatch.setattr(disk, "copy_disk", lambda src, dst, _s: dst.write_bytes(b"copia"))
+    create_vm_with_disk(svc, "modelo")
+    h = harness().open()
+    h.select("modelo")
+    suggested = []
+    h.window._ask_text = lambda _t, _l, default: suggested.append(default) or default
+    trigger(h.window, "clone")
+    wait_until(lambda: names_in_table(h.window) == ["modelo", "modelo-clone"])
+    wait_until(lambda: any("machine-id" in w for w in h.warnings))
+    assert suggested == ["modelo-clone"] and not h.window._busy
+
+
+def test_clone_vm_invalid_or_cancelled_changes_nothing(harness, svc):
+    create_vm_with_disk(svc, "a")
+    h = harness().open()
+    h.select("a")
+    for answer in ("a", "Inválido!", None):
+        h.answers.append(answer)
+        trigger(h.window, "clone")
+    settle(h.window)
+    assert len(h.warnings) == 2 and names_in_table(h.window) == ["a"]
+    assert not [c for c in h.client.calls if c[0] == "vm.clone"]
+
+
 def test_dialog_internal_network_choose_and_create(qapp, monkeypatch):
     import edenvirt.gui.dialogs as dlg
 
@@ -887,7 +914,7 @@ def test_export_and_import_through_window(harness, svc, monkeypatch, tmp_path):
     monkeypatch.setattr(w, "_pick_save_file", lambda _name: str(out))
     assert "export" not in enabled(w)
     h.select("vm1")
-    wait_actions(w, {"new", "import", "start", "edit", "rename", "delete", "export"})
+    wait_actions(w, {"new", "import", "start", "edit", "rename", "clone", "delete", "export"})
     trigger(w, "export")
     wait_until(lambda: (tmp_path / "vm1.evm").is_file())
     settle(w)
@@ -929,7 +956,7 @@ def test_export_cancel_does_nothing(harness, svc, monkeypatch):
     w = h.window
     monkeypatch.setattr(w, "_pick_save_file", lambda _name: "")
     h.select("vm1")
-    wait_actions(w, {"new", "import", "start", "edit", "rename", "delete", "export"})
+    wait_actions(w, {"new", "import", "start", "edit", "rename", "clone", "delete", "export"})
     trigger(w, "export")
     settle(w)
     assert h.warnings == [] and not w._busy

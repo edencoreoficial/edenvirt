@@ -33,6 +33,7 @@ from ..core.models import InternalConfig, NetworkConfig, VMConfig
 from ..core.netstore import NetStore
 from ..core.store import VMStore
 from ..core.validation import (
+    generate_uuid,
     validate_bool,
     validate_disk_gb,
     validate_hostonly,
@@ -59,6 +60,23 @@ _EDITABLE = {
     "disk_gb",
     "internal",
     "cpu_compat",
+}
+
+
+# O disco do clone é uma cópia exata: a identidade gravada dentro do sistema vem junto.
+_CLONE_IDENTITY = {
+    "linux": (
+        "O clone nasce com as mesmas chaves SSH, machine-id e nome do original. Rode nele o "
+        "edenvirt-preparar-clone antes de usar as duas VMs na mesma rede (docs/clonar.md)."
+    ),
+    "windows": (
+        "Se o Windows original não passou pelo Sysprep, o clone tem o mesmo SID e nome de "
+        "computador, e a autenticação entre as duas máquinas pode falhar (docs/clonar.md)."
+    ),
+    "other": (
+        "O clone nasce com a mesma identidade do original (nome, chaves e licença). "
+        "Troque-a antes de usar as duas VMs na mesma rede (docs/clonar.md)."
+    ),
 }
 
 
@@ -147,6 +165,7 @@ class VMService:
             "vm.create": self._create,
             "vm.update": self._update,
             "vm.rename": self._rename,
+            "vm.clone": self._clone,
             "vm.export": self._export,
             "vm.import_info": self._import_info,
             "vm.import": self._import,
@@ -578,6 +597,86 @@ class VMService:
             shutil.rmtree(rt.run_dir, ignore_errors=True)
         log.info("api: VM %s renomeada para %s", old_name, new_name)
         return {**self._describe(new, "stopped"), "old_name": old_name}
+
+    # -- clonar --------------------------------------------------------------
+    def _clone(self, params: dict[str, Any]) -> dict[str, Any]:
+        """Copia uma VM parada: disco próprio, MAC e UUID novos, sem snapshots."""
+        _only(params, {"name", "new_name"}, {"name", "new_name"})
+        name = validate_name(params["name"])
+        new_name = validate_name(params["new_name"])
+        if name == new_name:
+            raise ValidationError("o clone precisa de um nome diferente do original")
+        rt = self._rt(name)
+        self._rt(new_name)  # recusa cedo um nome que estoura o limite do socket
+        with contextlib.ExitStack() as stack:
+            for locked in sorted((name, new_name)):  # ordem fixa evita impasse
+                stack.enter_context(self._vm_lock(locked))
+            source = self._store.load(name)
+            self._require_stopped(rt, "cloná-la")
+            self._require_free_name(new_name)
+            clone, warnings = self._plan_clone(source, new_name)
+            vms_dir = self._data_root / "vms"
+            vms_dir.mkdir(parents=True, exist_ok=True, mode=0o700)
+            # A cópia nasce numa pasta temporária: se falhar no meio, nada fica no lugar da VM.
+            staging = Path(tempfile.mkdtemp(prefix=".clone-", dir=vms_dir))
+            current().restrict_dir(staging)
+            try:
+                if source.disk.path.is_file():
+                    if disk.list_snapshots(source.disk.path, self._settings):
+                        warnings.append(
+                            "Os snapshots não vão para o clone: só o estado atual do disco."
+                        )
+                    disk.copy_disk(source.disk.path, staging / clone.disk.path.name, self._settings)
+                    warnings.append(_CLONE_IDENTITY[source.os_type])
+                else:
+                    warnings.append(
+                        "A VM original ainda não tem disco: o clone leva só a configuração, "
+                        "e o disco dele nasce no primeiro uso."
+                    )
+                if source.uefi and rt.vars_path.is_file() and not rt.vars_path.is_symlink():
+                    copied = staging / rt.vars_path.name
+                    shutil.copyfile(rt.vars_path, copied)
+                    current().restrict_file(copied)
+                vm_dir = vms_dir / new_name
+                os.rename(staging, vm_dir)
+                try:
+                    self._store.save(clone)
+                except BaseException:
+                    shutil.rmtree(vm_dir, ignore_errors=True)
+                    self._store.delete(new_name)
+                    raise
+            finally:
+                shutil.rmtree(staging, ignore_errors=True)
+        log.info("api: VM %s clonada para %s", name, new_name)
+        return {**self._describe(clone, "stopped"), "source": name, "warnings": warnings}
+
+    def _plan_clone(self, source: VMConfig, new_name: str) -> tuple[VMConfig, list[str]]:
+        """Configuração do clone: tudo igual, menos o que identifica a VM."""
+        warnings: list[str] = []
+        net = source.network
+        mode = net.mode
+        if mode == "tap":
+            mode = "nat"
+            warnings.append(
+                f"O tap '{net.tap}' é de uma VM só: o clone ficou em NAT, com acesso à internet. "
+                "Para isolá-lo, escolha outro tap em Editar antes de ligar."
+            )
+        elif mode == "bridge":
+            warnings.append(
+                "O clone tem MAC novo: se ele não ligar, configure a ponte também para ele."
+            )
+        internal = source.internal
+        clone = dataclasses.replace(
+            source,
+            name=new_name,
+            disk=dataclasses.replace(
+                source.disk, path=self._data_root / "vms" / new_name / "disk.qcow2"
+            ),
+            network=NetworkConfig(mode=mode, hostonly=net.hostonly),
+            internal=InternalConfig(network=internal.network) if internal else None,
+            uuid=generate_uuid(),
+        )
+        return clone, warnings
 
     # -- exportar e importar (arquivo .evm) ----------------------------------
     def _name_taken(self, name: str) -> bool:

@@ -51,7 +51,7 @@ STATE_LABELS = {
 # Ações por estado. "snapshots" libera criar, restaurar e apagar e "edit" libera a edição
 # (o daemon só aceita as duas com a VM parada). Estado "error" ou desconhecido não libera nada.
 _ACTIONS_BY_STATE: dict[str, frozenset[str]] = {
-    "stopped": frozenset({"start", "edit", "rename", "delete", "snapshots", "export"}),
+    "stopped": frozenset({"start", "edit", "rename", "clone", "delete", "snapshots", "export"}),
     "running": frozenset({"stop", "force", "pause", "show", "serial"}),
     "paused": frozenset({"resume", "force"}),
 }
@@ -440,6 +440,17 @@ def validate_rename(new_name: str, current: str, existing_names: frozenset[str] 
     if new_name in existing_names:
         raise ValidationError(f"já existe uma VM chamada '{new_name}'")
     return new_name
+
+
+def suggest_clone_name(name: str, existing_names: frozenset[str] | set[str]) -> str:
+    """Primeiro nome livre no formato NOME-clone, NOME-clone2..., dentro de 32 caracteres."""
+    number = 1
+    while True:
+        suffix = "-clone" if number == 1 else f"-clone{number}"
+        candidate = name[: 32 - len(suffix)] + suffix
+        if candidate not in existing_names:
+            return candidate
+        number += 1
 
 
 def validate_snapshot(name: str) -> str:

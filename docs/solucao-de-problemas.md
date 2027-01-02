@@ -203,9 +203,30 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Sintoma:** `a VM 'x' não desligou em 60s; ... Para forçar agora: edenvirt stop x --force`.
 - **Causa raiz:** o `stop` envia um pedido ACPI e o sistema convidado o ignora (sem sistema
   instalado, sem serviço ACPI, travado ou ainda inicializando).
-- **Ação corretiva:** desligue pelo próprio sistema da VM e repita. Se não for possível, use
-  `edenvirt stop x --force`, que encerra o QEMU e pode perder dados não gravados.
-- **Prevenção:** instale `acpid` (ou equivalente) no sistema convidado.
+  Num Linux com ambiente gráfico, a área de trabalho assume o botão de energia e pode só abrir um
+  aviso ou não fazer nada.
+- **Ação corretiva:** desligue pelo próprio sistema da VM (`sudo poweroff`) e repita. Se não for
+  possível, use `edenvirt stop x --force`, que encerra o QEMU e pode perder dados não gravados.
+- **Prevenção:** instale `acpid` (ou equivalente) no sistema convidado. Se a VM não precisa de tela
+  gráfica, deixe-a em modo texto, em que o `stop` funciona: `sudo systemctl set-default
+  multi-user.target` e reinicie (para voltar: `graphical.target`).
+
+## VM em erro depois de voltar para a 1.6.2
+
+- **Sintoma:** `edenvirt list` mostra a VM com `erro: ... campos desconhecidos em VM: uuid`.
+- **Causa raiz:** a VM foi criada, clonada ou importada na 1.7.0 ou mais nova, que grava o campo
+  `uuid`. A 1.6.2 não conhece esse campo e recusa o arquivo. O disco está intacto.
+- **Ação corretiva:** atualize de novo para a 1.7.0. Para ficar na 1.6.2, guarde uma cópia do arquivo
+  e apague só a linha `uuid`:
+  ```bash
+  cd ~/.config/edenvirt/vms
+  cp -a NOME.toml ~/NOME.toml.1.7
+  sed -i '/^uuid = /d' NOME.toml
+  ```
+  Ao atualizar outra vez, devolva a linha `uuid` da cópia com a VM desligada: sem ela, o sistema
+  convidado vê outro identificador de máquina, e um Windows pode pedir nova ativação.
+- **Prevenção:** antes de voltar de versão, exporte as VMs importantes ou copie a pasta
+  `~/.config/edenvirt/vms`.
 
 ## Console gráfico não abre
 
@@ -215,6 +236,26 @@ Formato: Sintoma, Causa Raiz, Ação Corretiva, Prevenção.
 - **Ação corretiva:** `sudo apt-get install -y virt-viewer`, ou use o console serial:
   `edenvirt console NOME --serial` (precisa do `socat`).
 - **Prevenção:** o `install.sh` instala o `virt-viewer`.
+
+## Teclado sem resposta no console gráfico
+
+- **Sintoma:** a imagem da VM aparece e o mouse pode funcionar, mas nada do que você digita chega a
+  ela.
+- **Causa raiz:** provável, não confirmada: a janela do visualizador (`remote-viewer`) perdeu a
+  captura do teclado. A VM continua funcionando.
+- **Ação corretiva:** feche a janela e rode `edenvirt console NOME` de novo. Fechar a janela não
+  desliga a VM.
+- **Prevenção:** clique dentro da tela da VM antes de digitar.
+
+## Instalação do Windows cai no UEFI Shell
+
+- **Sintoma:** com a ISO do Windows, a VM abre o `UEFI Interactive Shell` em vez do instalador.
+- **Causa raiz:** o DVD mostra "Press any key to boot from CD or DVD" por poucos segundos. Sem tecla,
+  o firmware desiste do DVD.
+- **Ação corretiva:** no shell, digite `exit`. No menu do firmware, entre em **Boot Manager**,
+  escolha o **DVD-ROM** e aperte Enter várias vezes, até o instalador começar.
+- **Prevenção:** abra o console logo após o `start`, clique na tela e aperte Enter quando a mensagem
+  aparecer. No EdenVirt para Windows, veja também [windows.md](windows.md#solução-de-problemas).
 
 ## Console serial da GUI sem resposta
 

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import logging
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,7 @@ log = logging.getLogger("edenvirt.backend.disk")
 
 _GIB = 2**30
 _LONG_TIMEOUT = 6 * 3600.0
+_FREE_MARGIN = 256 * 1024 * 1024  # sobra mínima no volume depois da cópia
 
 
 @dataclass(frozen=True)
@@ -67,6 +69,31 @@ def convert_compact(src: Path, dst: Path, settings: BackendSettings) -> None:
             str(source),
             str(target),
         ],
+        timeout=_LONG_TIMEOUT,
+    )
+    current().restrict_file(target)
+
+
+def copy_disk(src: Path, dst: Path, settings: BackendSettings) -> None:
+    """Copia o estado ativo do disco para `dst`, sem snapshots e independente do original.
+
+    Confere antes o espaço livre no destino, para não encher o volume no meio da cópia.
+    """
+    source = validate_path(src, "disco")
+    target = validate_path(dst, "destino")
+    command = [settings.qemu_img, "measure", "--output=json", "-f", "qcow2", "-O", "qcow2"]
+    try:
+        needed = int(json.loads(_run([*command, str(source)]))["required"])
+    except (ValueError, KeyError, TypeError) as exc:
+        raise BackendError("saída inesperada do qemu-img measure") from exc
+    free = shutil.disk_usage(target.parent).free
+    if needed + _FREE_MARGIN > free:
+        raise BackendError(
+            f"sem espaço livre para copiar o disco: são necessários "
+            f"{(needed + _FREE_MARGIN) >> 20} MiB e há {free >> 20} MiB"
+        )
+    _run(
+        [settings.qemu_img, "convert", "-f", "qcow2", "-O", "qcow2", str(source), str(target)],
         timeout=_LONG_TIMEOUT,
     )
     current().restrict_file(target)

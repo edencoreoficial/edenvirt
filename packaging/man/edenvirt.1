@@ -42,6 +42,9 @@ desliga na hora.
 .B snapshot list|create|restore|delete NOME [SNAPSHOT]
 Snapshots, com a VM desligada.
 .TP
+.B clone NOME NOVO
+Copia uma VM parada para uma VM nova e independente, com MAC e UUID proprios. Os snapshots nao vao.
+.TP
 .B export NOME ARQUIVO.evm, import ARQUIVO.evm [--name NOME]
 Exporta e importa uma VM em arquivo
 .BR .evm .

@@ -122,6 +122,8 @@ def cmd_show(client: Client, args: argparse.Namespace) -> int:
     print(f"Memória:   {info['memory_mb']} MB")
     print(f"CPUs:      {info['cpus']}")
     print(f"Firmware:  {'UEFI' if info['uefi'] else 'BIOS'}")
+    if info.get("uuid"):
+        print(f"UUID:      {info['uuid']}")
     if info.get("cpu_compat"):
         print("CPU:       modo de compatibilidade (sem XSAVE)")
     print(f"Disco:     {info['disk']['path']} ({info['disk']['size_gb']} GB)")
@@ -406,6 +408,20 @@ def cmd_import(client: Client, args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_clone(client: Client, args: argparse.Namespace) -> int:
+    # Quem recusa é o daemon; aqui só se evita anunciar uma cópia que não vai começar.
+    states = {vm["name"]: vm["state"] for vm in client.call("vm.list")}
+    if states.get(args.name) == "stopped" and args.new_name not in states:
+        print(f"Clonando '{args.name}' (pode levar alguns minutos em discos grandes)...")
+    result = client.call(
+        "vm.clone", {"name": args.name, "new_name": args.new_name}, timeout=_LONG_CALL_TIMEOUT
+    )
+    new_name = result["name"]
+    print(f"VM '{args.name}' clonada em '{new_name}'. Para ligar: edenvirt start {new_name}")
+    _print_warnings(result)
+    return 0
+
+
 def cmd_start(client: Client, args: argparse.Namespace) -> int:
     result = client.call("vm.start", {"name": args.name})
     print(f"VM '{args.name}' " + ("iniciada." if result["started"] else "já estava ligada."))
@@ -601,6 +617,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     p = add("rename", "renomeia uma VM parada (move a pasta e o disco)", cmd_rename)
     p.add_argument("new_name", metavar="NOVO_NOME", help="novo nome da VM")
+
+    p = add("clone", "copia uma VM parada para uma VM nova e independente", cmd_clone)
+    p.add_argument("new_name", metavar="NOVO_NOME", help="nome do clone")
 
     p = add("export", "exporta uma VM parada para um arquivo .evm", cmd_export)
     p.add_argument("file", metavar="ARQUIVO.evm", help="arquivo de destino (termina em .evm)")

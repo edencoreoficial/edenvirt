@@ -35,6 +35,7 @@ O disco é criado na primeira vez que a VM liga, em
 | `edenvirt pause NOME` / `resume NOME` | Pausa e retoma. |
 | `edenvirt status NOME [--json]` | Mostra o estado. |
 | `edenvirt rename NOME NOVO_NOME` | Renomeia uma VM desligada (move a pasta e o disco). |
+| `edenvirt clone NOME NOVO_NOME` | Copia uma VM desligada para uma VM nova e independente. Veja [clonar.md](clonar.md). |
 | `edenvirt export NOME ARQUIVO.evm [--force]` | Exporta uma VM desligada (configuração, disco e UEFI) para um arquivo. |
 | `edenvirt import ARQUIVO.evm [--name NOME]` | Cria uma VM a partir de um arquivo `.evm`. Veja [exportar-importar.md](exportar-importar.md). |
 | `edenvirt edit NOME [opções]` | Altera uma VM desligada (memória, CPUs, ISO, rede, aumento de disco). Veja "Editar uma VM". |

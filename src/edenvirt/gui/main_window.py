@@ -61,6 +61,7 @@ from .logic import (
     run_windows_bridge,
     serial_socket_path,
     stop_error_hint,
+    suggest_clone_name,
     validate_rename,
     validate_snapshot,
     viewer_command,
@@ -78,7 +79,7 @@ COPY_TIMEOUT = 6 * 3600.0  # exportar e importar copiam o disco inteiro
 STOP_TIMEOUT = 30.0
 # Ações da VM com botão visível; as demais ficam no menu "Mais".
 BAR_ACTIONS = ("start", "show", "serial", "pause", "resume", "stop", "edit")
-MENU_ACTIONS = ("bridge", "rename", "export", "", "force", "delete")
+MENU_ACTIONS = ("bridge", "rename", "clone", "export", "", "force", "delete")
 SNAPSHOT_HINT = "Desligue a VM para criar, restaurar ou apagar snapshots."
 
 
@@ -186,6 +187,7 @@ class MainWindow(QMainWindow):
         if current().supports(CAP_BRIDGE):
             self._add_action("bridge", "Ponte", self._bridge_vm)
         self._add_action("rename", "Renomear", self._rename_vm)
+        self._add_action("clone", "Clonar", self._clone_vm)
         self._add_action("export", "Exportar", self._export_vm)
         self._add_action("delete", "Apagar", self._delete_vm)
 
@@ -842,6 +844,30 @@ class MainWindow(QMainWindow):
             {"name": name, "new_name": new_name},
             f"VM '{name}' renomeada para '{new_name}'.",
             on_success=select_new,
+        )
+
+    def _clone_vm(self) -> None:
+        name = self._current
+        if not name:
+            return
+        names = self.model.names()
+        text = self._ask_text(
+            "Clonar VM", f"Nome para o clone de '{name}':", suggest_clone_name(name, names)
+        )
+        if text is None:
+            return
+        try:
+            new_name = validate_rename(text, name, names)
+        except EdenVirtError as exc:
+            self._warn(str(exc))
+            return
+        self.statusBar().showMessage(f"Clonando '{name}'... pode levar alguns minutos.")
+        self._run(
+            name,
+            "vm.clone",
+            {"name": name, "new_name": new_name},
+            f"VM '{name}' clonada em '{new_name}'.",
+            timeout=COPY_TIMEOUT,
         )
 
     def _start_vm(self) -> None:

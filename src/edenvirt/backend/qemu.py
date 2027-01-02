@@ -84,6 +84,7 @@ def build_command(
     cmd: list[str] = [
         settings.qemu_binary,
         "-name", vm.name,
+        *(["-uuid", vm.uuid] if vm.uuid else []),
         "-nodefaults",
         "-no-user-config",
         *(["-sandbox", sandbox] if sandbox is not None else []),

@@ -26,11 +26,11 @@ didático.
 
 ## Estado do projeto
 
-Versão **1.6.2** para Linux desktop: Debian e derivados, com pacote `.deb`
+Versão **1.7.0** para Linux desktop: Debian e derivados, com pacote `.deb`
 ([instalação](docs/instalacao-deb.md)); Fedora, com pacote `.rpm`
 ([instalação no Fedora](docs/instalacao-fedora.md)); e Arch, com pacote pronto ou `PKGBUILD`
 ([instalação no Arch](docs/instalacao-arch.md)). Para **Windows 10 e 11** de 64 bits há o instalador
-`EdenVirt-1.6.2-setup.exe`, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
+`EdenVirt-1.7.0-setup.exe`, com aceleração WHPX ([docs/windows.md](docs/windows.md)). Inclui VMs com QEMU, assistente
 "Nova VM", snapshots, exportar e importar em arquivo `.evm`, console serial e redes NAT, internas,
 tap e host-only (no Windows, por enquanto só NAT). O instalador do Windows não é assinado, então o
 SmartScreen avisa na primeira execução, e o QEMU precisa estar instalado (o EdenVirt não o leva
@@ -122,6 +122,7 @@ edenvirt console debian13      # abre o remote-viewer (precisa de sessão com te
 edenvirt list
 edenvirt snapshot create debian13 limpo   # com a VM desligada
 edenvirt stop debian13
+edenvirt clone debian13 debian13-b         # cópia independente (docs/clonar.md)
 edenvirt delete debian13 --disk           # pede para digitar o nome da VM
 ```
 
@@ -187,11 +188,12 @@ qual item você quer pegar, para não duplicar esforço.
   distros ([docs/uso-cli.md](docs/uso-cli.md)).
 - **Console gráfico embutido:** cliente SPICE ou VNC dentro da janela, no lugar do `remote-viewer`.
 - **Snapshots a quente**, com a VM ligada.
-- **RHEL, AlmaLinux e Rocky:** previstos para a 1.7.0.
+- **RHEL, AlmaLinux e Rocky 9 e 10:** previstos para a 1.8.0.
 - **Windows 11 como convidado:** TPM com `swtpm` e Secure Boot.
 - **Windows 10 e 11 como host** (WHPX): disponível na 1.2.0 ([docs/windows.md](docs/windows.md)).
   Falta testar o Windows 10 e processadores Intel, e levar ao Windows a rede interna, o tap, o
-  host-only e o console serial dentro da janela. **macOS** (HVF) e **ARM** ficam para depois, sem versão definida.
+  host-only e o console serial dentro da janela.
+- **macOS** em Apple Silicon (HVF, com VMs ARM64): previsto para a 1.9.0.
 - **Documentação:** revisão de texto, exemplos e traduções.
 
 ## Como contribuir
