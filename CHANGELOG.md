@@ -3,9 +3,9 @@
 Formato baseado em [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/) e
 versionamento [SemVer](https://semver.org/lang/pt-BR/).
 
-## [Não lançado]
+## [1.7.0] - 2027-01-02
 
-Versão em desenvolvimento 1.7.0. Incremento MINOR: recurso novo, sem quebrar o que já funcionava.
+Clone de VM. Incremento MINOR: recurso novo, sem quebrar o que já funcionava.
 
 ### Adicionado
 - Clonar VM: `edenvirt clone NOME NOVO_NOME`, **Clonar** no menu **Mais** e `vm.clone` na API. O

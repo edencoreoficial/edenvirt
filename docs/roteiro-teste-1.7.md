@@ -4,8 +4,8 @@
 convidados Debian 13, AlmaLinux 9 em `Enforcing` e Windows Server 2025. No item 9 os IPs foram
 manuais; DHCP na rede interna não foi testado.
 
-**Falta antes da release:** repetir os itens 1, 5 e 6, porque o comando `clone` e o
-`edenvirt-preparar-clone` foram ajustados depois dessa execução.
+Os itens 1, 5 e 6 foram repetidos e aprovados no mesmo dia, depois dos ajustes no comando `clone` e no
+`edenvirt-preparar-clone`.
 
 Rode numa VM Debian estável limpa, com virtualização aninhada. Use uma VM Linux já instalada chamada `modelo`, com SSH.
 
